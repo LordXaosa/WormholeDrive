@@ -1,0 +1,205 @@
+using System.ComponentModel;
+using Keen.Game2.Simulation.StreamedUI.Terminal.ControlPanel.BlockDetails;
+using Keen.VRage.Core.Game.GameSystems.GameTimes;
+using Keen.VRage.DCS.Annotations;
+using ITimer = Keen.VRage.Core.Game.GameSystems.GameTimes.ITimer;
+using Keen.VRage.Core.Game.Components;
+
+namespace WormholeDrive.Game.Drive;
+
+/// <summary>The server's half of the panel: copies the drive's state in twice a second and takes the player's choices to it.</summary>
+[BlockDetailProvider]
+public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, IDisposable
+{
+    // The game fills only [Component] and [Definition] fields of a panel before its constructor runs; services come from
+    // the drive's session, as the game's own panels get them.
+    [Component]
+    private WormholeDriveComponent _drive = null!;
+
+    private readonly IDisposable? _refresh;
+    private int _openSeen, _closeSeen, _chargeSeen, _escortSeen, _blockSeen, _showSeen, _backwardsSeen, _heatSeen, _iceSeen, _hydrogenSeen, _drainSeen, _alarmSeen;
+    private DateTime _switchedAt;
+    private bool _copying;
+
+    public WormholeDriveDetailModelServer()
+    {
+        _copying = true;
+        JumpKm = _drive.JumpKm;
+        GateMetres = _drive.GateMetres;
+        foreach (Rules.AlarmSound one in Rules.AlarmSounds.All)
+            AlarmChoices.Add(one.Name);
+        Alarm = _drive.Alarm;
+        (GateRight, GateUp, GateAhead, GateTurn) = (_drive.GatePlace.Right, _drive.GatePlace.Up, _drive.GatePlace.Ahead, _drive.GatePlace.Turn);
+        _copying = false;
+        Refresh();
+        _refresh = _drive.World.Get<ITimer>().StartTimer(TimeSpan.FromSeconds(0.5), Refresh);
+        PropertyChanged += OnPropertyChanged;
+    }
+
+    public void Dispose()
+    {
+        _refresh?.Dispose();
+        PropertyChanged -= OnPropertyChanged;
+    }
+
+    private void Refresh()
+    {
+        _copying = true;
+        try
+        {
+            Server.PanelView view = Server.PanelView.Of(_drive);
+            Status = view.Status;
+            IsStation = view.IsStation;
+            MaxJumpKm = view.MaxJumpKm;
+            MaxGateMetres = view.MaxGateMetres;
+            CanOpen = view.CanOpen;
+            CanClose = view.CanClose;
+            DebugOn = view.Rules.Debug;
+            if (Alarm != _drive.Alarm) Alarm = _drive.Alarm;
+            if (DateTime.UtcNow - _switchedAt > TimeSpan.FromSeconds(2)) // (what was just switched here is on its way to the rules)
+                ShowRules(view.Rules);
+            CanOpenBackwards = view.CanOpen && view.Rules.Debug && !view.IsStation;
+            if (JumpKm != _drive.JumpKm) JumpKm = _drive.JumpKm;
+            if (GateMetres != _drive.GateMetres) GateMetres = _drive.GateMetres;
+            if (!Destinations.SequenceEqual(view.Destinations))
+            {
+                Destinations.Clear();
+                foreach (string name in view.Destinations)
+                    Destinations.Add(name);
+            }
+        }
+        finally
+        {
+            _copying = false;
+        }
+    }
+
+    private void ShowRules(Rules.WormholeConfig rules)
+    {
+        CriticalExplodes = Rules.DebugRules.Read(rules, nameof(CriticalExplodes));
+        Cooling = Rules.DebugRules.Read(rules, nameof(Cooling));
+        StationCooling = Rules.DebugRules.Read(rules, nameof(StationCooling));
+        RingBlast = Rules.DebugRules.Read(rules, nameof(RingBlast));
+        RingCuts = Rules.DebugRules.Read(rules, nameof(RingCuts));
+        WarheadsCollapse = Rules.DebugRules.Read(rules, nameof(WarheadsCollapse));
+        PassThroughBystanders = Rules.DebugRules.Read(rules, nameof(PassThroughBystanders));
+        WaitsForShips = Rules.DebugRules.Read(rules, nameof(WaitsForShips));
+        DarkPassage = Rules.DebugRules.Read(rules, nameof(DarkPassage));
+        OneDrivePerShip = Rules.DebugRules.Read(rules, nameof(OneDrivePerShip));
+        QuickTrips = Rules.DebugRules.Read(rules, nameof(QuickTrips));
+    }
+
+    private void Switch(string rule, bool on)
+    {
+        _switchedAt = DateTime.UtcNow;
+        _drive.Switched.Enqueue((rule, on));
+    }
+
+    private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_copying)
+            return;
+        switch (e.PropertyName)
+        {
+            // Players' games send these: held to the slider's range here, so a broken or modified game can't send nonsense.
+            case nameof(JumpKm):
+                _drive.JumpKm = float.IsFinite(JumpKm) ? Math.Clamp(JumpKm, 1f, MaxJumpKm) : _drive.JumpKm;
+                break;
+            case nameof(GateMetres):
+                _drive.GateMetres = float.IsFinite(GateMetres) ? Math.Clamp(GateMetres, 10f, MaxGateMetres) : _drive.GateMetres;
+                _drive.ShowGate = true;
+                break;
+            case nameof(GateRight) or nameof(GateUp) or nameof(GateAhead) or nameof(GateTurn):
+                _drive.GatePlace = new Rules.GatePlace(GateRight, GateUp, GateAhead, GateTurn).Sane();
+                _drive.ShowGate = true;
+                break;
+            case nameof(ShowPresses) when ShowPresses != _showSeen:
+                _showSeen = ShowPresses;
+                _drive.ShowGate = true;
+                break;
+            case nameof(Destination):
+                _drive.Destination = Destination ?? "";
+                break;
+            case nameof(OpenPresses) when OpenPresses != _openSeen:
+                _openSeen = OpenPresses;
+                _drive.Order = DriveOrder.Open;
+                break;
+            case nameof(ClosePresses) when ClosePresses != _closeSeen:
+                _closeSeen = ClosePresses;
+                _drive.Order = DriveOrder.Close;
+                break;
+            case nameof(ChargePresses) when ChargePresses != _chargeSeen:
+                _chargeSeen = ChargePresses;
+                _drive.Order = DriveOrder.ChargeNow;
+                break;
+            case nameof(EscortPresses) when EscortPresses != _escortSeen:
+                _escortSeen = EscortPresses;
+                _drive.Order = DriveOrder.Escorts;
+                break;
+            case nameof(BackwardsPresses) when BackwardsPresses != _backwardsSeen:
+                _backwardsSeen = BackwardsPresses;
+                _drive.Order = DriveOrder.OpenBackwards;
+                break;
+            case nameof(HeatPresses) when HeatPresses != _heatSeen:
+                _heatSeen = HeatPresses;
+                _drive.Order = DriveOrder.Heat;
+                break;
+            case nameof(IcePresses) when IcePresses != _iceSeen:
+                _iceSeen = IcePresses;
+                _drive.Order = DriveOrder.Ice;
+                break;
+            case nameof(HydrogenPresses) when HydrogenPresses != _hydrogenSeen:
+                _hydrogenSeen = HydrogenPresses;
+                _drive.Order = DriveOrder.Hydrogen;
+                break;
+            case nameof(DrainPresses) when DrainPresses != _drainSeen:
+                _drainSeen = DrainPresses;
+                _drive.Order = DriveOrder.Drain;
+                break;
+            case nameof(AlarmPresses) when AlarmPresses != _alarmSeen:
+                _alarmSeen = AlarmPresses;
+                _drive.Order = DriveOrder.TryAlarm;
+                break;
+            case nameof(Alarm):
+                _drive.Alarm = Rules.AlarmSounds.Find(Alarm).Name;
+                break;
+            case nameof(CriticalExplodes):
+                Switch(nameof(CriticalExplodes), CriticalExplodes);
+                break;
+            case nameof(Cooling):
+                Switch(nameof(Cooling), Cooling);
+                break;
+            case nameof(StationCooling):
+                Switch(nameof(StationCooling), StationCooling);
+                break;
+            case nameof(RingBlast):
+                Switch(nameof(RingBlast), RingBlast);
+                break;
+            case nameof(RingCuts):
+                Switch(nameof(RingCuts), RingCuts);
+                break;
+            case nameof(WarheadsCollapse):
+                Switch(nameof(WarheadsCollapse), WarheadsCollapse);
+                break;
+            case nameof(PassThroughBystanders):
+                Switch(nameof(PassThroughBystanders), PassThroughBystanders);
+                break;
+            case nameof(WaitsForShips):
+                Switch(nameof(WaitsForShips), WaitsForShips);
+                break;
+            case nameof(DarkPassage):
+                Switch(nameof(DarkPassage), DarkPassage);
+                break;
+            case nameof(OneDrivePerShip):
+                Switch(nameof(OneDrivePerShip), OneDrivePerShip);
+                break;
+            case nameof(QuickTrips):
+                Switch(nameof(QuickTrips), QuickTrips);
+                break;
+            case nameof(BlockPresses) when BlockPresses != _blockSeen:
+                _blockSeen = BlockPresses;
+                _drive.Order = DriveOrder.Block;
+                break;
+        }
+    }
+}

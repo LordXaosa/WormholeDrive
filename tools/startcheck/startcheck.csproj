@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- net10.0 and these settings: what SE2 Online's Linux server runs on (which drops the Windows parts; this PC's game files need them). -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><UseWPF>true</UseWPF><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><PlatformTarget>x64</PlatformTarget>
+    <ServerGarbageCollection>true</ServerGarbageCollection><MetadataUpdaterSupport>false</MetadataUpdaterSupport></PropertyGroup>
+</Project>

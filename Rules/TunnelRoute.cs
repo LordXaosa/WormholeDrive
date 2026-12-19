@@ -1,0 +1,64 @@
+namespace WormholeDrive.Rules;
+
+public enum Landmark { Nothing, Bridge, Crossed, Fork }
+
+/// <summary>
+/// What a trip flies past inside the tunnel: bridges of bent space from wall to wall, and forks where another tunnel peels
+/// away. Only to look at: the ship can't steer in there, so the tunnel itself drifts to take it over, under or into a branch.
+/// The trip is cut into stretches with at most one landmark in the middle of each. WormholeField.hlsli (WhatLies) draws the
+/// same route from the same seed.
+/// </summary>
+public static class TunnelRoute
+{
+    /// <summary>How long a stretch is and how fast the walls go by, in the tunnel's radii (and radii a second).</summary>
+    public const double Stretch = 30, Speed = 6;
+    /// <summary>Nothing this close to the end, so a trip doesn't end in the middle of something.</summary>
+    private const double ClearEnd = 12;
+    private const int MostStretches = 63;
+
+    public static Landmark WhatLies(int stretch, int seed)
+    {
+        if (stretch <= 0)
+            return Landmark.Nothing;
+        if (stretch == 1)
+            return Landmark.Bridge;
+        if (stretch == 3)
+            return Landmark.Crossed;
+        if (stretch % 6 == 2)
+            return Landmark.Fork;
+        double h = MouthCycle.KnotHash(seed, stretch, 200);
+        return h < 0.45 ? Landmark.Bridge : h < 0.80 ? Landmark.Crossed : Landmark.Nothing;
+    }
+
+    /// <summary>How many stretches, from the first, may hold something on a trip this long.</summary>
+    public static int Stretches(double seconds) =>
+        (int)Math.Clamp(Math.Floor((seconds * Speed - ClearEnd) / Stretch + 0.5), 0, MostStretches);
+
+    /// <summary>
+    /// For the shader, the tunnel's per-object colour: how far along (bits 0-17, in 1/128 radii) and where the end it shows is
+    /// in the tunnel's gas (18-31, in 1/160 radii). In a mouth's plane there is nothing to come, and the first field carries
+    /// the age of a ship's ripple over it instead (<see cref="PackRipple"/>).
+    /// </summary>
+    public static uint Pack(double elapsed, double held, int stretches)
+    {
+        uint path = stretches > 0 ? (uint)Math.Clamp(Math.Round(Whole(elapsed) * Speed * 128), 0, (1 << 18) - 1) : 0;
+        return path | (uint)Math.Clamp(Math.Round(Math.Abs(Whole(held)) * 160), 0, (1 << 14) - 1) << 18;
+    }
+
+    /// <summary>The same at a mouth's plane: no end further off, and the ripple's age in 1/1024 s plus 1 (0 = none).</summary>
+    public static uint PackRipple(double? age) =>
+        age is { } a && a >= 0 && a < Wake.Seconds ? (uint)Math.Round(a * 1024) + 1 : 0;
+
+    /// <summary>
+    /// The tunnel's radius with its last 13 bits (a 1000th of it) saying what the mesh stands on (0-1), how many stretches may
+    /// hold something (2-7) and which route (8-11), and whether the viewer is inside a ship (12): the
+    /// tunnel's light isn't laid over the cabin round them. Everything placed by the radius must use the number returned here.
+    /// </summary>
+    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false)
+    {
+        int bits = BitConverter.SingleToInt32Bits((float)Math.Clamp(double.IsFinite(radius) ? radius : 60, 1, 5000)) & ~0x1FFF;
+        return BitConverter.Int32BitsToSingle(bits | (int)anchor | Math.Clamp(stretches, 0, MostStretches) << 2 | (seed & 15) << 8 | (indoors ? 1 << 12 : 0));
+    }
+
+    private static double Whole(double value) => double.IsFinite(value) ? value : 0;
+}

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework><PlatformTarget>x64</PlatformTarget><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  <SE2Bin>C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers2\Game2</SE2Bin></PropertyGroup>
+  <ItemGroup><Reference Include="Vortice.Dxc;Vortice.DirectX;SharpGen.Runtime;SharpGen.Runtime.COM"><HintPath>$(SE2Bin)\%(Identity).dll</HintPath><Private>false</Private></Reference></ItemGroup>
+</Project>

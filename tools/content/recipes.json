@@ -1,0 +1,68 @@
+{
+  "_": "What each drive is built from: first what it needs to work, then what completes it. Names as in the game; amounts are exact as long as the items weigh more than about two thirds of the block.",
+  "items": {
+    "Ultra-Resistant Plate": "62bca1f8-0804-4b60-bc36-86b7ee574162",
+    "Gravity Core": "9acbe3d1-5f4f-498c-a9d2-b6dad770eae1",
+    "Mainframe": "bfe7e4fb-0d2e-4ab7-9eab-da62414828ca",
+    "Ion Accelerator": "47c67c0d-e811-4cd5-836f-d038bbd6335a",
+    "Advanced Compressor": "b9597c67-6f50-46c4-97ae-82d545c1e94e",
+    "Laser": "6349a444-c59e-4478-9f0c-bac84690feb8",
+    "Superconductor": "396fb13b-d437-41dc-92ad-2578656e1f6b",
+    "Titanium Blades": "e1e751c2-d6a3-468e-9402-a84052050105",
+    "Radiation Shielding": "f40fb282-ca03-49ae-a0e6-cb8e4b3b26b5",
+    "Enriched Uranium": "677cc316-b5d8-4967-ad1e-712cf56295a6",
+    "Reactor Core": "34ccd0d7-e9be-4154-ac93-5c6a0fa63733"
+  },
+  "Small": {
+    "seconds": 3.0,
+    "critical": {
+      "Ultra-Resistant Plate": 10,
+      "Gravity Core": 2,
+      "Mainframe": 2,
+      "Ion Accelerator": 1,
+      "Advanced Compressor": 1,
+      "Laser": 2,
+      "Superconductor": 4
+    },
+    "optional": {
+      "Ultra-Resistant Plate": 6
+    }
+  },
+  "Large": {
+    "seconds": 3.0,
+    "critical": {
+      "Ultra-Resistant Plate": 36,
+      "Gravity Core": 7,
+      "Mainframe": 6,
+      "Ion Accelerator": 3,
+      "Advanced Compressor": 4,
+      "Laser": 6,
+      "Superconductor": 20,
+      "Titanium Blades": 4,
+      "Radiation Shielding": 6,
+      "Enriched Uranium": 6
+    },
+    "optional": {
+      "Ultra-Resistant Plate": 18
+    }
+  },
+  "Station": {
+    "seconds": 3.0,
+    "critical": {
+      "Ultra-Resistant Plate": 50,
+      "Gravity Core": 12,
+      "Mainframe": 10,
+      "Ion Accelerator": 6,
+      "Advanced Compressor": 8,
+      "Laser": 10,
+      "Superconductor": 32,
+      "Titanium Blades": 6,
+      "Radiation Shielding": 10,
+      "Enriched Uranium": 12,
+      "Reactor Core": 4
+    },
+    "optional": {
+      "Ultra-Resistant Plate": 30
+    }
+  }
+}

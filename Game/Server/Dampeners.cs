@@ -1,0 +1,56 @@
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Simulation.WorldObjects.Movement;
+using Keen.VRage.Core;
+using Keen.VRage.Core.Game.Data;
+using Keen.VRage.DCS.Components;
+
+namespace WormholeDrive.Game.Server;
+
+/// <summary>
+/// The dampeners of everything that travels together, off from going in until it has flown clear of the exit, and then as
+/// they were. Left on, they would burn against the speed the ship is given and stop it dead the moment it is let go.
+/// </summary>
+internal sealed class Dampeners
+{
+    private readonly List<Entity> _on;
+    private bool _released;
+
+    private Dampeners(List<Entity> on) => _on = on;
+
+    /// <summary>The names of the grids that had them on, to put a ship found after a restart right.</summary>
+    public string[] Names => _on.Select(Name).Distinct().ToArray();
+
+    public static Dampeners Log(Travellers group) => new(group.Grids.Where(g => g.Data.Has<DampeningData>()).ToList());
+
+    public static Dampeners LogStranded(Travellers group, IReadOnlyCollection<string> names) => new(group.Grids.Where(g => names.Contains(Name(g))).ToList());
+
+    /// <summary>Takes over what another has held of the same ship, so it all comes back on together.</summary>
+    public void Join(Dampeners other)
+    {
+        _on.AddRange(other._on.Except(_on).ToList());
+        other._released = true;
+    }
+
+    /// <summary>Off, whoever switches them on meanwhile.</summary>
+    public void Hold()
+    {
+        if (_released)
+            return;
+        foreach (Entity grid in _on)
+            if (!grid.Gone())
+                grid.Data.TryRemove<DampeningData>();
+    }
+
+    /// <summary>Puts them back on. Once: after that this does nothing.</summary>
+    public void Release()
+    {
+        if (_released)
+            return;
+        _released = true;
+        foreach (Entity grid in _on)
+            if (!grid.Gone() && !grid.Data.Has<DampeningData>())
+                grid.Data.Set(default(DampeningData));
+    }
+
+    private static string Name(Entity grid) => grid.Get<CubeGridComponent>().DisplayName.RawText ?? "";
+}

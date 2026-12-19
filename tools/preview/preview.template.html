@@ -1,0 +1,610 @@
+<!doctype html><meta charset="utf-8"><title>Wormhole preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#cfe3ff;font:100%/1.4 system-ui,sans-serif;overflow:hidden}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+/* One dock at the bottom: a timeline of the loop, and the few controls left now the camera is free. */
+#dock{position:fixed;left:50%;bottom:max(.75rem,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 1.5rem),max(58rem,42vw));
+  display:flex;align-items:center;gap:.25rem;padding:.2rem .3rem;border:1px solid #ffffff1c;border-radius:.75rem;background:#060c16d0;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 .5rem 2rem #0009;font:clamp(.8rem,.7rem + .28vw,1.1rem)/1.25 system-ui,sans-serif;color:#cfe3ff}
+#dock .time{flex:1;min-width:9rem;display:flex;flex-direction:column;justify-content:center;gap:.18rem;padding:.1rem .55rem}
+#dock .row{display:flex;justify-content:space-between;gap:.75rem;white-space:nowrap;overflow:hidden}
+#dock .phase{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#dock .clock,#dock .hint{color:#8fa9cc;font-variant-numeric:tabular-nums}
+#dock .hint{font-size:.86em;overflow:hidden;text-overflow:ellipsis}
+#dock .track{position:relative;height:.22rem;border-radius:1rem;background:#ffffff14;overflow:hidden}
+#dock .fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#2f6fe0,#9fd0ff)}
+#dock .sep{width:1px;align-self:stretch;margin:.35rem .1rem;background:#ffffff18}
+#dock button{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.25rem;min-width:2.25rem;padding:0 .65rem;
+  border:1px solid transparent;border-radius:.6rem;background:transparent;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}
+@media (hover:hover){#dock button:hover{background:#ffffff12}}
+#dock button[aria-pressed=true]{background:#1d4c91;border-color:#6fb0ff55}
+#dock button:disabled{opacity:.7;cursor:default}
+#dock button:focus-visible{outline:2px solid #9fd0ff;outline-offset:1px}
+#dock .pick{display:inline-flex;align-items:center}
+#dock .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#dock select{min-height:2.25rem;max-width:11em;padding:0 1.7rem 0 .65rem;border:1px solid #ffffff1c;border-radius:.6rem;color:inherit;font:inherit;cursor:pointer;
+  background:#0b1424 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238fa9cc' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right .5rem center/.75rem;appearance:none}
+#dock select:focus-visible{outline:2px solid #9fd0ff;outline-offset:1px}
+#dock select option{background:#0b1424;color:#cfe3ff}
+#dock svg{width:1.1rem;height:1.1rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Middling windows: the secondary buttons go to icons (their names stay as tooltips and for screen readers). */
+@media (max-width:72rem){#dock #reset .label,#dock #ride .label,#dock #export .label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#dock #reset,#dock #ride,#dock #export{padding:0}}
+/* Narrow windows and phones: icons only, the timeline keeps the rest of the width. */
+@media (max-width:44rem){#dock button .label{display:none}#dock button{padding:0}#dock .sep{display:none}#dock .time{min-width:0}#dock select{max-width:7.5em}}
+@media (max-width:26rem){#dock .clock{display:none}#dock .time{padding:0 .4rem}}
+</style>
+<canvas id="c"></canvas><div id="dock" role="toolbar" aria-label="Preview controls"></div>
+<script id="fs" type="x">#version 300 es
+precision highp float; precision highp sampler3D; precision highp int;
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define lerp mix
+#define frac fract
+#define saturate(x) clamp(x,0.0,1.0)
+#define atan2 atan
+uniform sampler3D noiseTexture; uniform vec2 size; uniform float time, stage, seed, arcDir, arcLife, way; uniform vec3 eye; uniform mat3 view, sky; uniform int scene, steps; uniform float fov, backZ, frontZ, flash, skyOn, wakeAge, eyeOut, tunnelZ, path, cells, routeSeed; uniform vec2 wakeAt; uniform samplerCube skyTex;
+out vec4 colour;
+float CloudNoise(vec3 p){ return textureLod(noiseTexture,p,0.0).r; }
+vec3 MadeUpStars(vec3 d);
+// The game's sky at the demo's exposure (how bright it is in the game is a guess).
+vec3 Exposed(vec3 k){ k*=.16; float m=max(k.r,max(k.g,k.b)); return k/(1.+m*.9); }
+float3 SkyAlong(float3 dir, float lod){ return skyOn>.5?Exposed(textureLod(skyTex,dir,lod).rgb):MadeUpStars(dir); }
+/*FIELD*/
+// The sky: the game's own (Starfield, as loadSky read it), or made-up stars until it is in or if it can't be.
+vec3 Stars(vec3 d){ return skyOn>.5?Exposed(texture(skyTex,d).rgb):MadeUpStars(d); }
+vec3 MadeUpStars(vec3 d){
+  vec3 c=vec3(0.0015,0.002,0.0045);
+  for(int k=0;k<2;k++){ float s=k==0?90.:210.; vec3 a=abs(d); vec2 uv; float f;
+    if(a.x>a.y&&a.x>a.z){uv=d.yz/a.x;f=sign(d.x)+1.;}else if(a.y>a.z){uv=d.xz/a.y;f=sign(d.y)+4.;}else{uv=d.xy/a.z;f=sign(d.z)+7.;}
+    vec2 g=uv*s; vec2 id=floor(g); float h=Hash(id+f*37.+float(k)*11.); if(h>.985){ vec2 o=vec2(Hash(id+1.7),Hash(id+9.2))*.7+.15; float q=length(fract(g)-o); c+=vec3(.8,.9,1.)*exp(-q*q*(k==0?70.:38.))*pow((h-.985)/.015,4.)*2.6; } }
+  return c; }
+void Over(inout vec3 back, vec4 front){ back = back*(1.-front.w)+front.xyz; }
+void main(){
+  vec2 px=(gl_FragCoord.xy-.5*size)/(.5*size.y); vec3 ray=normalize(view*vec3(px*tan(fov*.5),1.));
+  WormholeLook look; look.rimTint=vec3(.10,.42,1.); look.deepTint=vec3(.20,.13,.42); look.lightTint=vec3(1.,.74,.66);
+  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.ride=scene>=1?1.:0.;
+  look.dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  vec3 c;
+  if(scene>=1){   // (the ride is the same tunnel with no ends in sight)
+    // On the way through (Follow): the tunnel with its mouths at the ends; through the one behind, the sky you left,
+    // through the one ahead, the sky of where you arrive (the exit faces the other way, and its sky is another).
+    vec2 lean; vec4 pv=Passage(eye,ray,look,backZ,frontZ,lean); vec3 out1=normalize(ray+vec3(lean,0.));
+    vec3 st=ray.z<0.?Stars(out1):Stars(sky*vec3(-out1.x,out1.y,-out1.z));
+    c=st*(1.-pv.w)+pv.rgb; }
+  else {
+    vec3 o=eye;
+    // Space bends round the mouth: the background is looked up where the warp pushed it from (the game refracts the same way).
+    vec3 starRay=ray; float th=-o.z/ray.z; if(th>0.){ vec2 xy=o.xy+ray.xy*th; float rr=length(xy); vec2 sd; float w=Warp(rr,ShockR(xy,ray,look,sd),look); if(rr>1e-3&&abs(w)>1e-4){ vec2 from=xy-xy/rr*w*3.; starRay=normalize(vec3(from,0.)-o); } }
+    c=Stars(sky*starRay);
+    // The opening, and the game's two upright cards through the axis (near edge on they draw the cloud and the shock),
+    // the cards last. Each line of sight uses the card it crosses more squarely, as in the game.
+    bool onX=abs(ray.x)>=abs(ray.y); float tc=onX?-o.x/ray.x:-o.y/ray.y; vec3 pc=o+ray*tc;
+    bool card=tc>0.&&abs(onX?pc.y:pc.x)<10.&&abs(pc.z)<4.;
+    float td=-o.z/ray.z; vec2 xyd=o.xy+ray.xy*td; bool disc=td>0.&&length(xyd)<14.;
+    // The cloud goes over the opening from any angle, as the opening's own share of it does.
+    if(disc) Over(c,Mouth(xyd,ray.z>0.?ray:vec3(ray.xy,-ray.z),ray.z>0.?1.:0.,look,steps));
+    if(card) Over(c,CardVolume(onX?vec3(0.,pc.y,pc.z):vec3(pc.x,0.,pc.z),ray,look));
+    }
+  // Crossing a mouth's plane: the rim's own blue light washing in from the edges of the view as it sweeps past. No white-out:
+  // both sides of the plane show the same thing, so there is nothing to hide.
+  c+=vec3(.22,.56,1.)*flash*(.06+.48*dot(px,px));
+  colour=vec4(c,1.);
+}
+</script>
+<script>
+const VS=`#version 300 es
+void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`;
+const BLUR=`#version 300 es
+precision highp float;uniform sampler2D t;uniform vec2 d;uniform float cut;out vec4 c;void main(){vec2 s=1./vec2(textureSize(t,0));vec2 uv=gl_FragCoord.xy/vec2(textureSize(t,0))*(cut>0.?1.:1.);vec3 a=vec3(0);float w=0.;for(int i=-9;i<=9;i++){float g=exp(-float(i*i)/32.);vec3 x=textureLod(t,(gl_FragCoord.xy*(cut>0.?4.:1.))*s+d*s*float(i)*(cut>0.?2.:1.),0.).rgb;if(cut>0.)x=max(x-cut,0.);a+=x*g;w+=g;}c=vec4(a/w,1);}`;
+const FINAL=`#version 300 es
+precision highp float;uniform sampler2D a,b,w;uniform vec2 size;out vec4 c;vec3 f(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}void main(){vec2 uv=gl_FragCoord.xy/size;vec3 x=texture(a,uv).rgb+texture(b,uv).rgb*.30+texture(w,uv).rgb*.22;c=vec4(pow(f(x),vec3(1./2.2)),1.);}`;
+const cv=document.getElementById('c'),gl=cv.getContext('webgl2',{preserveDrawingBuffer:true,powerPreference:'high-performance'});gl.getExtension('EXT_color_buffer_float');gl.getExtension('OES_texture_float_linear');
+function prog(f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw document.title='SHADER ERROR',new Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);return p}
+const main=prog(document.getElementById('fs').textContent),blur=prog(BLUR),fin=prog(FINAL);
+const raw=Uint8Array.from(atob('/*NOISE*/'),c=>c.charCodeAt(0)),tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,tex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,128,128,128,0,gl.RED,gl.UNSIGNED_BYTE,raw);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_3D,k,gl.LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,k,gl.REPEAT);
+let T=[];function target(w,h){const t=gl.createTexture(),f=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);for(const k of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f,w,h}}
+const S=window.S={view:'front',yaw:.5,pitch:.06,dist:2.6,t:null,steps:28,open:null,loop:true,orbit:true,loopStart:performance.now()/1000};
+const VIEWS={front:[.0,.0,2.5],angle:[.62,.10,2.6],side:[1.35,.12,2.7],behind:[2.6,.1,2.8],near:[.25,.05,1.15],ride:[0,0,0],'ride, looking aside':[1.0,.15,0]};
+// The life of a mouth, as Rules/MouthCycle.cs runs it (Stage): 7 s opening (space warps, arcs rip a slit, it bursts into
+// the ring), open (20 s in the game, 8 s here), 8 s closing (shrinks, squeezes to a slit, pinches shut), its ripple, a pause.
+const OPEN=10,HOLD=10,CLOSE=10,AFTER=4,LOOP=OPEN+HOLD+CLOSE+AFTER+1.3;
+// Bolts as Rules/ArcStorm.cs throws them (same rates), from a fixed random sequence so a moment always looks the same.
+function Rate(s){ return s<.38?.05+.25*s/.38 : s<1?.6-.3*(s-.38)/.62 : s<=1?.08 : s<2?.2+.6*(s-1) : 0; }
+const STRIKES=(()=>{ let a=0x9e3779b9; const rnd=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const out=[]; let until=0, last=-1, dt=1/60;
+  for(let t=0;t<LOOP;t+=dt){ const s=Cycle(t), tore=last>=0&&last<.38&&s>=.38; last=s;
+    if(t<until&&!tore)continue; if(!tore&&rnd()>=1-Math.exp(-Rate(s)*dt))continue;
+    const len=.22+.25*rnd(); out.push({at:t,dir:Math.floor(rnd()*64),len}); until=t+len; }
+  return out; })();
+function StrikeAt(t){ for(let i=STRIKES.length-1;i>=0;i--){const k=STRIKES[i]; if(k.at<=t){ return t<k.at+k.len?{dir:k.dir,life:(t-k.at)/k.len,i}:null; }} return null; }
+// Distant thunder while it holds open (the game rolls it at random every 8-22 s).
+const THUNDER=[[OPEN+1.6,'thunder1',.9],[OPEN+6.2,'thunder3',.7]];
+function Cycle(t){ if(t<OPEN)return t/OPEN; if(t<OPEN+HOLD)return 1; if(t<OPEN+HOLD+CLOSE+AFTER)return 1+(t-OPEN-HOLD)/CLOSE; return 2+AFTER/CLOSE; }
+function pick(v){S.view=v;[S.yaw,S.pitch,S.dist]=VIEWS[v];S.panX=0;S.panY=0;}
+pick('angle');
+// Left-drag turns round it, right-drag pans freely, the wheel moves in and out. Taking the camera stops the loop's own
+// slow orbit (the loop keeps playing); 'loop' or a view button gives it back.
+S.panX=0;S.panY=0;
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{
+  if(J.on){ if(e.buttons&3){ J.drag=true; J.ly+=e.movementX*.0035; J.lp=Math.max(-1.45,Math.min(1.45,J.lp+e.movementY*.0035)); } return; }
+  if(e.buttons&2){S.orbit=false;const k=.0016*S.dist;S.panX-=e.movementX*k;S.panY+=e.movementY*k;}
+  else if(e.buttons&1){S.orbit=false;S.yaw+=e.movementX*.004;S.pitch=Math.max(-1.4,Math.min(1.4,S.pitch+e.movementY*.004))}};
+cv.onpointerup=()=>{J.drag=false};
+cv.onwheel=e=>{if(J.on){J.zoom=Math.max(.45,Math.min(3,J.zoom*Math.exp(e.deltaY*.001)));return;}S.orbit=false;S.dist=Math.max(.2,Math.min(12,S.dist*Math.exp(e.deltaY*.001)))};
+function pass(p,to,set){gl.bindFramebuffer(gl.FRAMEBUFFER,to?to.f:null);gl.viewport(0,0,to?to.w:cv.width,to?to.h:cv.height);gl.useProgram(p);set(n=>gl.getUniformLocation(p,n));gl.drawArrays(gl.TRIANGLES,0,3)}
+const bind=(u,i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t.t);gl.uniform1i(u,i)};
+
+// ---- A ship coming out of an exit ('ship exits'): your blueprint's blocks, lit by a sun with shadows ----
+// One preview unit is 120 m: the mouth is then 240 m across, twice the ship's largest width, as the game sizes it.
+const SHIP={ready:false,loading:false,n:0,scale:1/120,min:[0,0,0],max:[0,0,0]};
+const SVS=`#version 300 es
+precision highp float; precision highp int;
+in vec3 aPos; in vec3 aNrm; in vec4 aCol;
+uniform vec3 eye,cr,cu,cf,shipPos,lr,lu,lf,lc; uniform mat3 rot; uniform float tanHalf,aspect,scale,lhalf,nearZ,farZ; uniform int depthOnly;
+out vec3 vWorld,vModel,vNrm,vShadow; out vec4 vCol;
+void main(){ vec3 w=shipPos+rot*(aPos*scale); vWorld=w; vModel=aPos; vNrm=rot*aNrm; vCol=aCol;
+  vec3 lv=w-lc; vec3 ls=vec3(dot(lv,lr),dot(lv,lu),dot(lv,lf))/lhalf; vShadow=ls*.5+.5;
+  if(depthOnly==1){ gl_Position=vec4(ls,1.); return; }
+  vec3 v=w-eye; float x=dot(v,cr),y=dot(v,cu),z=dot(v,cf); float n=nearZ,fa=farZ;
+  gl_Position=vec4(x/(tanHalf*aspect),y/tanHalf,(z*(fa+n)-2.*fa*n)/(fa-n),z); }`;
+const SFS=`#version 300 es
+precision highp float; precision highp int; precision highp sampler2DShadow; precision highp sampler3D;
+in vec3 vWorld,vModel,vNrm,vShadow; in vec4 vCol;
+uniform sampler2D armor; uniform sampler2DShadow shadow; uniform sampler3D noise; uniform vec3 eye,sun,glow,rim,deep; uniform float openR,backR,time,way,cabin,nearIn,backZ,frontZ; uniform vec3 shipPos; uniform mat3 rot; uniform int depthOnly,tunnel,glassPass;
+out vec4 colour;
+void main(){
+  if(depthOnly==1){ colour=vec4(0.); return; }
+  int mat=int(vCol.a*3.+.5);
+  // Windows are glass, drawn in a pass of their own over everything else, so what is behind them shows.
+  if((mat==2)!=(glassPass==1)) discard;
+  // Still inside the tunnel (behind the mouth's plane): seen only through the opening, and hazed by the tunnel.
+  // Parts still inside the tunnel (behind the mouth's plane) exist only there: seen from the front, through the opening,
+  // hazed; from behind, not at all. Parts already out are hidden behind the opening's opaque disc when seen from behind.
+  float inside=0.;
+  // (the opening is on the mouth's plane: that is where the tunnel begins)
+  const float FLOOR=0.; float wz=vWorld.z-FLOOR, ez=eye.z-FLOOR;
+  if(tunnel==0){
+    bool across=(wz>0.)!=(ez>0.);
+    vec2 hit=across?eye.xy+(vWorld.xy-eye.xy)*(-ez/(wz-ez)):vec2(1e9);
+    if(wz>0.){ if(ez>=0.||length(hit)>openR) discard; inside=clamp(wz*.7,0.,1.); }
+    // Seen from behind, the opening is solid (the back of the tunnel): it hides what is beyond it, out to its ragged
+    // edge (a little past the plain circle, so no bulge of the edge lets the ship show through).
+    else if(eye.z>0.&&length(hit)<backR) discard;
+  }
+  vec3 n=normalize(vNrm); vec3 V=normalize(eye-vWorld);
+  if(dot(n,V)<0.) n=-n;   // the bridge's walls, seen from inside
+  // The game's light armour texture, laid across the hull in the ship's own space (4 m by 2 m a tile), as the game tiles it.
+  vec3 wgt=pow(abs(n),vec3(4.)); wgt/=wgt.x+wgt.y+wgt.z;
+  vec2 k=vec2(.25,.5);
+  float tex=texture(armor,vModel.zy*k).r*wgt.x+texture(armor,vModel.xz*k).r*wgt.y+texture(armor,vModel.xy*k).r*wgt.z;
+  vec3 albedo=vCol.rgb*(.45+1.1*tex);
+  float fres=pow(1.-max(dot(n,V),0.),3.);
+  // Light in the cabin round the eye (the bridge's own lights), fading over a few metres.
+  vec3 cab=albedo*cabin*.42*vec3(1.,.93,.82)/(1.+pow(length(vWorld-eye)*120./3.5,2.));
+  // In the tunnel there is no sun: only the walls' blue-violet glow, from all round, bright gas streaming back along the
+  // hull, its edges catching the light, and lightning now and then. Measured along the ship, so it is the same on either
+  // side of a mouth's plane.
+  vec3 fore=rot*vec3(0.,0.,-1.), rel=vWorld-shipPos;
+  float sideways=1.-abs(n.z);
+  float stream=smoothstep(.55,.85,texture(noise,vec3(rel.xy*.55,dot(rel,fore)*.32+time*1.9)).r);
+  float bolt=pow(max(0.,sin(time*1.7)*sin(time*2.9+1.)),14.)*3.;
+  vec4 within=vec4(albedo*(rim*(.05+.24*sideways*stream+.5*bolt*sideways)+deep*.10)+rim*fres*(.14+.40*stream)*(1.-.72*cabin)+cab,1.);
+  if(mat==1) within.rgb=vec3(2.6,2.5,2.3);
+  if(mat==3) within.rgb=albedo*.25+vec3(.35,.62,1.)*1.6;
+  if(mat==2) within=vec4(rim*(.12+.5*stream)*(.3+fres)+vec3(.9,.95,1.)*bolt*fres*.3,.12+.7*fres);
+  // The mouth's light on whatever faces it, inside and out, from the same place whichever side the eye is.
+  vec3 toM=vec3(0.,0.,tunnel==0?0.:frontZ<100.?frontZ:backZ)-vWorld; float dm=length(toM); float wl=max(dot(n,toM/max(dm,1e-3)),0.)/(1.+dm*dm*.9);
+  if(mat==0) within.rgb+=albedo*glow*wl*.45;
+  // How much of this spot is out in the open: past the mouth's plane, or past either end of the tunnel.
+  float outside=1.-smoothstep(0.,.2,tunnel==1?min(vWorld.z-backZ,frontZ-vWorld.z):wz);
+  if(outside<=0.){ colour=within; return; }
+  float lit=0.; vec2 texel=vec2(1./4096.);
+  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) lit+=texture(shadow,vec3(vShadow.xy+vec2(i,j)*texel*1.5,vShadow.z-.0012));
+  lit/=9.;
+  vec3 L=-sun, H=normalize(L+V);
+  if(mat==2){
+    // Glass: a faint tint, the sky and the sun mirrored at grazing angles, the inside showing through face on.
+    float glint=pow(max(dot(reflect(-V,n),L),0.),300.)*lit*6.;
+    colour=vec4(vec3(.015,.025,.035)+vec3(.10,.13,.18)*fres+vec3(1.,.96,.9)*glint,min(1.,.10+.65*fres+glint)); colour=mix(within,colour,outside); return; }
+  float diff=max(dot(n,L),0.)*lit, spec=pow(max(dot(n,H),0.),48.)*.45*lit;
+  vec3 col=albedo*(vec3(1.,.95,.88)*1.45*diff+vec3(.03,.035,.05)+glow*wl*2.2)+spec*vec3(1.,.96,.9)*.6+cab;
+  if(mat==1) col=vec3(2.6,2.5,2.3);
+  if(mat==3) col=albedo*.25+vec3(.35,.62,1.)*1.6;
+  if(inside>0.){
+    // Deep in the tunnel: the ship keeps its own light and shade, but the gas between you and it hides it in patches
+    // (the same cloud noise the tunnel is drawn from, drifting the same way), it fades into the dark with depth, and
+    // the tunnel's glow catches its edges.
+    vec3 entry=eye+(vWorld-eye)*(-ez/(wz-ez));
+    float len=length(vWorld-entry), trans=1.; vec3 gas=vec3(0.);
+    float flow=time*.17*(way<-.5?-1.:1.);
+    for(int i=0;i<8;i++){
+      vec3 q=mix(entry,vWorld,(float(i)+.5)/8.);
+      float a=q.z*.42+time*.13*(way<-.5?-1.:1.), c=cos(a), s=sin(a); vec2 w=mat2(c,s,-s,c)*q.xy;
+      float d=smoothstep(.66,.86,texture(noise,vec3(w*.21,q.z*.052-flow*.30)).r)*.5+smoothstep(.70,.9,texture(noise,vec3(w*.65,q.z*.12-flow*.22)).r)*.35;
+      float step1=len/8.*3.2*d; trans*=exp(-step1);
+    }
+    // No sunlight reaches in there: only the tunnel's own light.
+    col=mix(within.rgb,col,outside);
+    // Laid over the tunnel already drawn here: the gas in front and the depth let the real clouds show through.
+    // (Following the ship in, the haze clears as the camera reaches the plane: at the crossing it must look as it will inside.)
+    colour=vec4(col,mix(trans*exp(-wz*.55),1.,nearIn)); return;
+  }
+  colour=vec4(tunnel==1?mix(within.rgb,col,outside):col,1.); }`;
+function progVF(vs,fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.bindAttribLocation(p,0,'aPos');gl.bindAttribLocation(p,1,'aNrm');gl.bindAttribLocation(p,2,'aCol');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
+async function loadShip(){
+  if(SHIP.ready||SHIP.loading)return; SHIP.loading=true;
+  const info=await (await fetch('ship/ship.json',{cache:'no-store'})).json(), buf=await (await fetch('ship/ship.bin',{cache:'no-store'})).arrayBuffer(), n=info.vertices;
+  SHIP.n=n; SHIP.min=info.min; SHIP.max=info.max; SHIP.seats=info.seats||[]; SHIP.prog=progVF(SVS,SFS);
+  SHIP.vao=gl.createVertexArray(); gl.bindVertexArray(SHIP.vao);
+  const attr=(i,size,type,norm,offset,count)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(buf,offset,count),gl.STATIC_DRAW);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,type,norm,0,0)};
+  attr(0,3,gl.FLOAT,false,0,n*12); attr(1,4,gl.BYTE,true,n*12,n*4); attr(2,4,gl.UNSIGNED_BYTE,true,n*16,n*4);
+  gl.bindVertexArray(null);
+  const img=new Image(); img.src='ship/armor.png'; await img.decode();
+  SHIP.armor=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,SHIP.armor); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+  const SH=4096; SHIP.shadow=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,SHIP.shadow);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SH,SH);
+  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE],[gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+  SHIP.shadowFb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,SHIP.shadowFb); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,SHIP.shadow,0);
+  SHIP.ready=true; SHIP.loading=false; }
+// Where the ship is at a moment of the loop: rising out of the tunnel's haze, nose first, at the game's exit speed of
+// 100 m/s, clear of the mouth a few seconds after it has fully opened, then on away.
+const SHIP_SPEED=100/120, SHIP_OUT=OPEN+1.0;
+function shipZ(lt){ const half=(SHIP.max[2]-SHIP.min[2])*SHIP.scale/2; return half+0.05-SHIP_SPEED*(lt-SHIP_OUT); }
+const SUN=(()=>{const v=[.55,-.62,.56],l=Math.hypot(...v);return v.map(x=>x/l)})();
+// Draws the ship for a frame P (from loopFrame or journeyFrame): where it is, how it is turned, whether it is out in the
+// sun (with the mouth's plane hiding what is still inside the tunnel) or inside the tunnel, lit only by it.
+function drawShip(P,w,h){
+  const o=P.ship; if(!SHIP.ready||!o)return;
+  const eye=P.eye,r=P.b.r,u=P.b.u,f=P.b.f,sp=o.pos,stage=o.stage, s=SHIP.scale, ext=[0,1,2].map(i=>(SHIP.max[i]-SHIP.min[i])*s), lhalf=Math.hypot(...ext)/2*1.02;
+  // In the tunnel the sun only matters past an end: the exit's sky is seen the other way round.
+  const lf=P.sun?P.sun:o.tunnel&&P.frontZ<100?[-SUN[0],SUN[1],-SUN[2]]:SUN, sunny=!o.tunnel||P.frontZ<4||P.backZ>-4, up=[0,1,0], lr0=[lf[1]*up[2]-lf[2]*up[1],lf[2]*up[0]-lf[0]*up[2],lf[0]*up[1]-lf[1]*up[0]], ll=Math.hypot(...lr0), lr=lr0.map(x=>x/ll), lu=[lr[1]*lf[2]-lr[2]*lf[1],lr[2]*lf[0]-lr[0]*lf[2],lr[0]*lf[1]-lr[1]*lf[0]];
+  gl.useProgram(SHIP.prog); const g=n=>gl.getUniformLocation(SHIP.prog,n);
+  gl.uniform1i(g('armor'),0); gl.uniform1i(g('shadow'),1); gl.uniform1i(g('noise'),2);   // one unit each, before any draw
+  gl.uniform3fv(g('eye'),eye);gl.uniform3fv(g('cr'),r);gl.uniform3fv(g('cu'),u);gl.uniform3fv(g('cf'),f);gl.uniform3fv(g('shipPos'),sp);
+  gl.uniformMatrix3fv(g('rot'),false,o.rot);
+  gl.uniform3fv(g('lr'),lr);gl.uniform3fv(g('lu'),lu);gl.uniform3fv(g('lf'),lf);gl.uniform3fv(g('lc'),sp);gl.uniform1f(g('lhalf'),lhalf);
+  gl.uniform1f(g('tanHalf'),Math.tan(P.fov/2));gl.uniform1f(g('aspect'),w/h);gl.uniform1f(g('scale'),s);gl.uniform3fv(g('sun'),lf);gl.uniform1f(g('backZ'),P.backZ);gl.uniform1f(g('frontZ'),P.frontZ);
+  gl.uniform1f(g('nearZ'),P.near??.02);gl.uniform1f(g('farZ'),P.far??120);gl.uniform1f(g('cabin'),P.cabin??0);gl.uniform1i(g('tunnel'),o.tunnel?1:0);gl.uniform1f(g('nearIn'),o.nearIn??0);
+  const open=stage<=1?Math.max(0,(stage-.62)/.38):Math.max(0,1-(stage-1)/.9), glowK=.6*open*(o.glow??1); const ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}, hot=o.tunnel?0:stage<1?1-ss(.58,.98,stage):stage<=2?ss(1.08,1.7,stage):0;
+  gl.uniform3fv(g('glow'),[.10,.42,1.].map((c,i)=>{ const h=c+([1,.40,.10][i]-c)*hot, dk=o.tunnel||stage>=1?0:1-ss(.43,.72,stage); return (h+([.46,.01,.02][i]-h)*dk)*glowK*3; }));
+  gl.uniform1f(g('openR'),.97*Math.min(1,open*1.05));
+  gl.uniform1f(g('backR'),stage<.38?0:stage<=1?1.14*Math.min(1,(stage-.38)/.5):1.14*(1-Math.min(1,Math.max(0,(stage-1.05)/.92)))); gl.uniform1f(g('time'),P.time); gl.uniform1f(g('way'),P.way);
+  gl.uniform3fv(g('rim'),[.10,.42,1.]); gl.uniform3fv(g('deep'),[.20,.13,.42]);
+  gl.bindVertexArray(SHIP.vao); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  if(sunny){
+    // the sun's view, for shadows (the shadow map must not be bound for reading while it is drawn into)
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,SHIP.armor);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,SHIP.shadowFb); gl.viewport(0,0,4096,4096); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false,false,false,false);
+    gl.uniform1i(g('depthOnly'),1); gl.uniform1i(g('glassPass'),0); gl.drawArrays(gl.TRIANGLES,0,SHIP.n); gl.colorMask(true,true,true,true);
+  }
+  // the ship itself, into the scene before its bloom; then its windows over it, without hiding what is behind them
+  gl.bindFramebuffer(gl.FRAMEBUFFER,T[0].f); gl.viewport(0,0,T[0].w,T[0].h); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform1i(g('depthOnly'),0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,SHIP.armor); gl.uniform1i(g('armor'),0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,SHIP.shadow); gl.uniform1i(g('shadow'),1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D,tex); gl.uniform1i(g('noise'),2);
+  gl.uniform1i(g('glassPass'),0); gl.drawArrays(gl.TRIANGLES,0,SHIP.n);
+  gl.depthMask(false); gl.uniform1i(g('glassPass'),1); gl.drawArrays(gl.TRIANGLES,0,SHIP.n); gl.depthMask(true);
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null); }
+window.loadShip=loadShip;
+// The game's skybox, as it is on disk: a cube map in a compressed HDR format desktop graphics cards read directly.
+const SKYBOX={tex:null,on:false};
+async function loadSky(){
+  const bptc=gl.getExtension('EXT_texture_compression_bptc'); if(!bptc)throw new Error('no BC6H textures here');
+  const res=await fetch('sky/starfield.dds'); if(!res.ok)throw new Error('sky/starfield.dds is missing (tools/preview/b.sh copies it from the game)');
+  const buf=await res.arrayBuffer(), head=new DataView(buf), W=head.getUint32(16,true), mips=head.getUint32(28,true);
+  if(head.getUint32(128,true)!==95)throw new Error('the sky is not BC6H');
+  gl.activeTexture(gl.TEXTURE3); SKYBOX.tex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_CUBE_MAP,SKYBOX.tex);
+  gl.texStorage2D(gl.TEXTURE_CUBE_MAP,mips,bptc.COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT,W,W);
+  let at=148; for(let f=0;f<6;f++)for(let m=0;m<mips;m++){ const w=Math.max(1,W>>m), n=Math.ceil(w/4)**2*16; gl.compressedTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+f,m,0,0,w,w,bptc.COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT,new Uint8Array(buf,at,n)); at+=n; }
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  SKYBOX.on=true; }
+loadSky().catch(e=>console.warn('made-up stars instead of the game\'s sky:',e.message));
+// Recording (?record) always draws 1920x1080, whatever the window: frames must all be one size.
+const RECORDING=location.search.includes('record');
+// ---- Follow: one ship's whole trip, through the entrance, the tunnel and out of the exit (docs/JOURNEY.md) ----
+// One preview unit is 120 m. Positions of the ship's parts (cameras, seats) are in its own model's axes, nose to -z.
+const U=1/120, ACC=30*U, VMAX=100*U, GO=10.5, CROSS=5, TUNNEL=16, AHEAD=5, OUTFOR=18, TV=VMAX/ACC, SV=.5*ACC*TV*TV;
+const IDENT=[1,0,0,0,1,0,0,0,1], FLIP=[-1,0,0,0,1,0,0,0,-1];
+// The sky where it comes out: another part of the sky, not the one left behind.
+const SKY=(()=>{const a=2.3,b=.55,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+  // Ry(a) then Rx(b), column-major
+  return [ca,sa*sb,-sa*cb, 0,cb,sb, sa,-ca*sb,ca*cb]; })();
+const V3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul:(a,k)=>[a[0]*k,a[1]*k,a[2]*k],
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm:a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]},
+  lerp:(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k]};
+const M3=(m,v)=>[m[0]*v[0]+m[3]*v[1]+m[6]*v[2],m[1]*v[0]+m[4]*v[1]+m[7]*v[2],m[2]*v[0]+m[5]*v[1]+m[8]*v[2]];
+const ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*t*(t*(t*6-15)+10)};
+function basis(f){ f=V3.norm(f); const r=V3.norm(V3.cross([0,1,0],f)); return {f,r,u:V3.cross(f,r)}; }
+function turned(b,yaw,pitch){ const f1=V3.norm(V3.add(V3.mul(b.f,Math.cos(yaw)),V3.mul(b.r,Math.sin(yaw)))), b1=basis(f1);
+  return basis(V3.sub(V3.mul(b1.f,Math.cos(pitch)),V3.mul(b1.u,Math.sin(pitch)))); }
+// How far the ship has gone since the drive fired: holding, then 30 m/s² up to 100 m/s, and on at that.
+const travel=t=>{const k=t-GO; return k<=0?0:k<TV?.5*ACC*k*k:SV+VMAX*(k-TV)};
+const travelTime=d=>GO+(d<SV?Math.sqrt(2*Math.max(0,d)/ACC):TV+(d-SV)/VMAX);
+const CAMS=['Cinematic','Chase',"Captain's chair",'Helm left','Helm right','Bridge left','Bridge right'];
+const SEAT_OF={"Captain's chair":4,'Helm left':1,'Helm right':0,'Bridge left':3,'Bridge right':2};
+const J=window.J={on:false,t0:0,cam:'Cinematic',ly:0,lp:0,zoom:1,drag:false,last:0,tl:null,sprev:-1};
+const L2=()=>(SHIP.max[2]-SHIP.min[2])*U/2;
+const chaseOff=k=>[0,.42*k,L2()+1.25*k], lowOff=()=>[0,.32,L2()+.95];
+function seatOff(){ const s=SHIP.seats[SEAT_OF[J.cam]]||{pos:[0,12,13],forward:[0,0,-1]}; return [s.pos[0]*U,(s.pos[1]+.8)*U,(s.pos[2]-.15)*U]; }   // a seated eye, a little forward of the seat's middle
+const isSeat=()=>J.cam in SEAT_OF;
+// Where the camera is on the ship as it crosses each plane (its model z), and the times of the five stretches.
+function timeline(){
+  const zIn=isSeat()?seatOff()[2]:J.cam==='Chase'?chaseOff(J.zoom)[2]:chaseOff(1)[2], zOut=isSeat()?seatOff()[2]:J.cam==='Chase'?chaseOff(J.zoom)[2]:lowOff()[2];
+  const zc0=-(100*U+L2()), tIn=travelTime(zIn-zc0), tB=tIn+CROSS, tD=tB+TUNNEL, tOut=tD+AHEAD;
+  return {zc0,zIn,zOut,tIn,tB,tD,tOut,tEnd:tOut+OUTFOR,pre:J.cam==='Cinematic'?PROLOGUE:0}; }
+// The Cinematic is one unbroken shot. Before the trip itself (its clock runs from -PROLOGUE to 0) the ship comes out of one
+// portal, flies past the camera, which pans with it, and comes to rest; then it opens the next. The two portals are never in
+// view together: as the first has gone out of frame the scene is handed to the second's, the same picture either side.
+const PROLOGUE=8.8, NOSE_OUT=1.5, CRUISE=4.1, SLOWING=3.0;
+function flownOut(t){ const k=t-NOSE_OUT; if(k<=0)return VMAX*k; if(k<CRUISE)return VMAX*k; const b=Math.min(k-CRUISE,SLOWING); return VMAX*(CRUISE+b-b*b/(2*SLOWING)); }
+// How the tunnel is flown at a moment (Steer and PlanRoute in WormholeField.hlsli): lean, and the nose's yaw and pitch.
+function steering(t,path,cells,seed,bend){
+  const smooth=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k)};
+  const hash=(i,slot)=>{ const h=(Math.imul(seed*97+i*7+slot,747796405)+2891336453)>>>0, w=Math.imul((h>>>((h>>>28)+4))^h,277803737)>>>0; return ((w>>>22)^w)>>>0; }, h01=(i,n)=>hash(i,n)/4294967296;
+  const what=i=>i<=0||i>=cells?0:i===1?1:i===3?2:i%6===2?3:(h=>h<.45?1:h<.8?2:0)(h01(i,200));
+  const L=9,K=.15,Tt=t*K*6,m=.8*bend*smooth(0,11,L), way=[m*(Math.sin(L*K+Tt)-Math.sin(Tt)),m*(Math.cos(L*K*.8+Tt*.7)-Math.cos(Tt*.7))];
+  const fork=2+6*Math.floor((path/30-2.5)/6+.5);
+  if(fork>0&&fork<cells){ const side=h01(fork,201)<.5?-1:1, a=Math.PI+side*(.25+.75*h01(fork,202)), z=(fork+.5)*30-path, d=1.5*(smooth(-16,12,L-z)-smooth(-16,12,-z)); way[0]+=Math.sin(a)*d; way[1]+=Math.cos(a)*d; }
+  const now=[0,0],soon=[0,0],here=Math.floor(path/30);
+  for(let i=here-1;i<=here+1;i++){ const w=what(i); if(w!==1&&w!==2)continue; const tilt=(h01(i,203)-.5)*.7, sd=h01(i,201)<.5?-1:1, z=(i+.5)*30-path, a=[-Math.sin(tilt)*sd*.44,Math.cos(tilt)*sd*.44];
+    for(let j=0;j<2;j++){ now[j]+=a[j]*Math.exp(-z*z/72); soon[j]+=a[j]*Math.exp(-(z-L)*(z-L)/72); } }
+  for(let j=0;j<2;j++) way[j]=way[j]*.95+(soon[j]-now[j])*2.4;
+  const yaw=way[0]/L+bend*.010*(Math.sin(t*.83)+.6*Math.sin(t*1.37+1)), pitch=way[1]/L+bend*.010*(Math.sin(t*.71+2)+.5*Math.sin(t*1.53));
+  let lean=bend*.022*(Math.sin(t*.59+.7)+.5*Math.sin(t*1.13))+yaw*2.3+(soon[0]-now[0])*.25; lean=.42*lean/Math.hypot(.42,lean);
+  return {lean,yaw,pitch}; }
+// The hole behind falls away slowly at first, then faster and faster; the one ahead is the same, run backwards.
+const fall=t=>VMAX*t+.2*t*t*t;
+// How long before the camera reaches the exit the ship's nose does.
+function noseLead(tl){ let lo=0,hi=6; for(let i=0;i<30;i++){ const m=(lo+hi)/2; if(fall(m)<tl.zOut+L2())lo=m; else hi=m; } return lo; }
+// The camera, in the ship's model axes, for the cameras that ride with it; null when the cinematic camera is loose.
+function rigPose(jt,tl,phase){
+  if(isSeat()){ const s=SHIP.seats[SEAT_OF[J.cam]]||{forward:[0,0,-1]}; return {off:seatOff(),b:turned(basis(s.forward),J.ly,J.lp),seat:true}; }
+  if(J.cam==='Chase'){
+    const o=chaseOff(J.zoom), d=Math.hypot(...o), y0=Math.atan2(o[0],o[2]), p0=Math.asin(o[1]/d), yaw=y0+J.ly, pit=Math.max(-1.2,Math.min(1.3,p0+J.lp));
+    let off=[d*Math.sin(yaw)*Math.cos(pit),d*Math.sin(pit),d*Math.cos(yaw)*Math.cos(pit)];
+    if(phase==='T'){ const rr=Math.hypot(off[0],off[1]); if(rr>.85){ off[0]*=.85/rr; off[1]*=.85/rr; } }   // inside the tunnel's width
+    return {off,b:basis(V3.sub([0,.05,-.6*Math.cos(J.ly)],off))}; }
+  // Cinematic, while it rides with the ship
+  if(phase==='A'){ const o=chaseOff(1); o[2]+=.4*ease(GO,GO+1.2,jt)*(1-ease(GO+2.8,GO+4.5,jt)); return {off:o,b:basis(V3.sub([0,0,-1.2],o))}; }
+  if(phase==='T'){
+    // Past the plane: the camera sweeps along the ship's flank to off its bow and turns to look back past it at the hole
+    // falling away; then it lets the ship slide past beneath it and settles behind, looking ahead, for the ride.
+    const tau=jt-tl.tIn, k1=ease(0,1.6,tau), k2=ease(3.9,6.1,tau), behind=chaseOff(1), ahead=[.72,.38,-(L2()+.75)];
+    let off, phi;
+    if(k2<=0){ off=V3.lerp(behind,ahead,k1); off[0]+=.22*Math.sin(Math.PI*k1); off[1]+=.12*Math.sin(Math.PI*k1); phi=Math.PI*k1; }
+    else { off=V3.lerp(ahead,behind,k2); off[0]+=.22*Math.sin(Math.PI*k2); off[1]+=.12*Math.sin(Math.PI*k2); phi=Math.PI*(1-k2); }
+    const k0=ease(0,2.5,tau), sway=[.05*k0*Math.sin(.6*jt),.03*k0*Math.sin(.9*jt),0], low=ease(tl.tD,tl.tD+2,jt);
+    off=V3.add(V3.lerp(off,lowOff(),low),V3.mul(sway,1-low));
+    const dir=V3.norm([-Math.sin(phi),-behind[1]/(behind[2]+1.2),-Math.cos(phi)]), aim=V3.norm(V3.sub([0,0,-1.2],lowOff()));
+    return {off,b:basis(V3.lerp(dir,aim,low))}; }
+  return {off:lowOff(),b:basis(V3.sub([0,0,-1.2],lowOff()))};
+}
+function journeyFrame(now,time){
+  const raw=S.loopT??(now/1000-J.t0), t0l=J.tl||timeline(); const all=t0l.tEnd+t0l.pre; let jt=((raw%all)+all)%all-t0l.pre;
+  if(!J.tl||jt<J.tl.tIn) J.tl=timeline();
+  const tl=J.tl; jt=Math.min(jt,tl.tEnd);
+  const dt=Math.min(.1,Math.max(0,now/1000-J.last)); J.last=now/1000;
+  if(J.cam==='Cinematic'&&!J.drag){ J.ly*=Math.exp(-dt*1.4); J.lp*=Math.exp(-dt*1.4); }
+  const phase=jt<0?'P':jt<tl.tIn?'A':jt<tl.tOut?'T':'E', P={time,phase,jt,tl,steps:S.steps,sky:IDENT,backZ:-1e4,frontZ:1e4,way:1,stage:1,bolt:null,cabin:0};
+  let centre, rot, pose=rigPose(jt,tl,phase==='P'?'A':phase), eye, b;
+  if(phase==='P'){
+    // Out of the first portal (an exit: the ship heads for -z). Its sky and sun are the ones the next scene has, turned round
+    // with it.
+    const t=jt+tl.pre; centre=[0,0,L2()-flownOut(t)]; rot=IDENT; P.scene=0; P.way=-1; P.sky=FLIP; P.sun=[-SUN[0],SUN[1],-SUN[2]];
+    P.stage=t<4.5?1:1+(t-4.5)/10; P.bolt=StrikeAt(OPEN+HOLD-4.5+t); P.wake=t-NOSE_OUT; P.glow=1-ease(4.5,tl.pre,t); P.intro=t; }
+  else if(phase==='A'){ centre=[0,0,tl.zc0+travel(jt)]; rot=FLIP; P.scene=0; P.stage=Cycle(jt); P.bolt=StrikeAt(jt); P.wake=jt-travelTime(100*U); }
+  else if(phase==='T'){ centre=[0,0,0]; rot=FLIP; P.scene=2; P.sky=SKY;
+    const tau=jt-tl.tIn; if(fall(tau)<500) P.backZ=-tl.zIn-fall(tau);   // (by then a speck, and round a bend)
+    const ahead=tl.tOut-jt; if(fall(ahead)<500) P.frontZ=-tl.zOut+fall(ahead);
+    P.wake=ahead<noseLead(tl)?noseLead(tl)-ahead:jt-travelTime(100*U); P.rawBack=-tl.zIn-fall(tau); P.rawFront=-tl.zOut+fall(ahead); }
+  else { const tau=jt-tl.tOut; centre=[0,0,-tl.zOut-VMAX*tau]; rot=IDENT; P.scene=0; P.way=-1; P.sky=SKY;
+    const lte=OPEN+HOLD-4+tau; P.stage=Cycle(lte); P.bolt=StrikeAt(lte); P.lte=lte; P.wake=tau+noseLead(tl); }
+  eye=V3.add(centre,M3(rot,pose.off)); b={f:M3(rot,pose.b.f),r:M3(rot,pose.b.r),u:M3(rot,pose.b.u)};
+  if(J.cam==='Cinematic'){
+    if(phase==='P'){
+      // Waiting in front of the portal, off to one side; the ship comes out, goes by, and the camera turns with it and
+      // closes in behind its quarter, to where the next scene's first shot is taken from.
+      const t=P.intro, rest=L2()-flownOut(tl.pre), from=[2.35,.34,-4.3], to=[2.1,.55,rest+3.9+tl.zc0];   // (on the sunlit side)
+      eye=V3.lerp(from,to,ease(2.4,tl.pre,t));
+      const ahead=V3.add(centre,[0,0,1.1+tl.zc0]), aim=V3.lerp([0,0,.15],ahead,ease(1.0,4.2,t)); b=basis(V3.sub(aim,eye)); }
+    if(phase==='A'&&jt<10.5){
+      // The establishing shot: off the bow, wide, the ship and the tear in one frame; it drifts round behind the ship.
+      const est=[-2.1,.55,-3.9+.02*jt*jt/10], k=ease(6.5,10.5,jt);
+      eye=V3.lerp(est,eye,k); b=basis(V3.lerp(V3.norm(V3.sub([0,0,-1.1],est)),b.f,k)); }
+    if(phase==='E'){
+      // Out: it rides with the ship a moment, lets go and drifts to a stop while the ship runs on, and turns to watch the
+      // exit give way behind.
+      const tau=jt-tl.tOut, own=tau<1.5?-VMAX*tau:-VMAX*1.5-VMAX*.9*(1-Math.exp(-(tau-1.5)/.9));
+      const follow=[0,lowOff()[1],own], k=ease(1.5,7.5,tau), kt=ease(2,7.5,tau);
+      eye=V3.lerp(V3.lerp(follow,[2.5,.75,-3.9],k),[4.4,1.35,-7.0],ease(8.5,14.5,tau)); const aim=V3.lerp(V3.add(centre,[0,0,-1.2]),[0,0,0],kt); b=basis(V3.sub(aim,eye)); }
+    if(phase==='T'){
+      // The camera rolls and swings a little late behind the ship, so on screen it is the ship that banks, noses up and over
+      // a bridge, and levels out, though it never turns.
+      const k=x=>Math.max(0,Math.min(1,x)), u0=k((Math.min(-P.backZ,P.frontZ)-16)/74), near=ease(5.2,7.6,jt-tl.tIn), s=steering(time,(jt-tl.tIn)*6,Math.floor(((tl.tOut-tl.tIn)*6-42)/30+.5),S.routeSeed??3,u0*u0*(3-2*u0));
+      const roll=.62*s.lean*near; eye=V3.add(eye,V3.add(V3.mul(b.r,-1.1*s.yaw*near),V3.mul(b.u,-1.5*s.pitch*near)));
+      const rr=Math.hypot(eye[0],eye[1]); if(rr>.85){ eye[0]*=.85/rr; eye[1]*=.85/rr; }
+      b={f:b.f,r:V3.add(V3.mul(b.r,Math.cos(roll)),V3.mul(b.u,Math.sin(roll))),u:V3.sub(V3.mul(b.u,Math.cos(roll)),V3.mul(b.r,Math.sin(roll)))}; P.steer=s; }
+    if(J.ly||J.lp) b=turned(b,J.ly,J.lp);
+  }
+  // Crossing a plane: a flash, the view kicking wider, a short shake.
+  let flash=0,kick=0,shake=0;
+  for(const c of [tl.tIn,tl.tOut]){ const x=jt-c; flash+=x<0?.11*ease(-.6,0,x):.11*Math.exp(-x/.5); kick+=x<0?ease(-.25,0,x):Math.exp(-x/.9); shake+=Math.exp(-Math.abs(x)/.35); }
+  const jolt=(pose.seat?.0004:.006)*shake;   // a few centimetres in a seat, a metre from outside
+  eye=V3.add(eye,V3.add(V3.mul(b.r,jolt*Math.sin(time*53)),V3.mul(b.u,jolt*Math.sin(time*41+1))));
+  // On the very frame of a crossing the eye may land on the plane, or a hair the wrong side of it: for that instant it would
+  // see the back of the mouth. It is kept on the side it belongs to.
+  // (The effect needs a little more room than the ship's clipping does; the ship is drawn from where the eye really is, or a
+  // pilot's head would jump.)
+  const kept=hair=>{ const e=[...eye]; if(phase==='A'&&tl.tIn-jt<.2||phase==='E'&&jt-tl.tOut<.2) e[2]=Math.min(e[2],-hair);
+    if(phase==='T'&&jt-tl.tIn<.2) e[2]=Math.max(e[2],P.backZ+hair); if(phase==='T'&&tl.tOut-jt<.2) e[2]=Math.min(e[2],P.frontZ-hair); return e; };
+  P.fieldEye=kept(2e-3); eye=kept(1e-5);
+  P.flash=flash; P.fov=(pose.seat?1.25:1.05)+.17*kick; P.eye=eye; P.b=b; P.cabin=pose.seat?1:0; P.near=pose.seat?.002:.02; P.far=pose.seat?60:120;
+  P.ship={pos:centre,rot,tunnel:phase==='T',stage:P.stage,glow:P.glow??1,nearIn:phase==='A'?1-ease(.3,3.4,-eye[2]):0};
+  P.eyeOut=phase!=='T'?Math.abs(eye[2]):99; P.tunnelZ=phase==='A'?-tl.zIn:-tl.zOut;
+  // What the tunnel holds (Rules/TunnelRoute.cs): a bridge, a fork, two bridges; none near the exit.
+  P.path=phase==='P'?-1:phase==='A'?0:phase==='T'?(jt-tl.tIn)*6:(tl.tOut-tl.tIn)*6; P.cells=Math.floor(((tl.tOut-tl.tIn)*6-42)/30+.5); P.routeSeed=S.routeSeed??3;
+  // Where the listener is, from the mouth that matters: the entrance until the exit appears, then the exit.
+  if(phase!=='T') P.listen={pos:eye,f:b.f,u:b.u};
+  else if(jt<tl.tD) P.listen={pos:[eye[0],eye[1],eye[2]-P.rawBack],f:b.f,u:b.u};
+  else P.listen={pos:[-eye[0],eye[1],P.rawFront-eye[2]],f:[-b.f[0],b.f[1],-b.f[2]],u:[-b.u[0],b.u[1],-b.u[2]]};
+  return P;
+}
+// The loop as before: the wormhole and the ship coming out of it, the slow orbit or the free camera, or the ride.
+function loopFrame(now,time){
+  const ride=S.view.startsWith('ride'); let stage=1, bolt=null;
+  if(S.loop&&!ride){const lt=(S.loopT??now/1000-S.loopStart)%LOOP; stage=Cycle(lt); bolt=StrikeAt(lt); S.lt=lt; if(!S.manual){soundTick(lt);dockTick(lt);}if(S.orbit){const k=2*Math.PI*((S.loopT??now/1000-S.loopStart)%LOOP)/LOOP;S.yaw=-.5+.32*Math.sin(k);S.pitch=.07+.04*Math.sin(2*k);S.dist=S.ship?4.2:2.55}}
+  else if(S.open!=null){stage=Cycle((now-S.open)/1000);if((now-S.open)/1000>LOOP)S.open=null}
+  const cy=Math.cos(S.yaw),sy=Math.sin(S.yaw),cp=Math.cos(S.pitch),sp=Math.sin(S.pitch),f=[sy*cp,-sp,cy*cp],r=[cy,0,-sy],u=[f[1]*r[2]-f[2]*r[1],f[2]*r[0]-f[0]*r[2],f[0]*r[1]-f[1]*r[0]];
+  const eye=ride?[0.12,.06,0]:[-f[0]*S.dist+r[0]*S.panX+u[0]*S.panY,-f[1]*S.dist+r[1]*S.panX+u[1]*S.panY,-f[2]*S.dist+r[2]*S.panX+u[2]*S.panY];
+  return {time,path:ride?(now/1000-(S.rideFrom??=now/1000))*6+12:-1,cells:63,routeSeed:S.routeSeed??3,scene:ride?1:0,eye,b:{f,r,u},fov:ride?1.35:1.05,way:S.way??1,stage,bolt,steps:S.steps,sky:IDENT,backZ:-1e4,frontZ:1e4,flash:0,wake:S.wake??(S.ship&&S.loop&&!ride?(S.lt??0)-SHIP_OUT:-1),
+    listen:{pos:eye,f,u},ship:S.ship&&S.loop&&!ride&&SHIP.ready&&(S.lt??0)>=SHIP_OUT-4?{pos:[0,0,shipZ(S.lt??0)],rot:IDENT,tunnel:false,stage}:null}; }
+function draw(now){const dpr=Math.min(1.5,devicePixelRatio),w=RECORDING?1920:Math.round(innerWidth*dpr),h=RECORDING?1080:Math.round(innerHeight*dpr);if(cv.width!==w||cv.height!==h||!T.length){cv.width=w;cv.height=h;const q=x=>Math.max(1,x>>2),s=x=>Math.max(1,x>>4);T=[target(w,h),target(q(w),q(h)),target(q(w),q(h)),target(s(w),s(h)),target(s(w),s(h))];const db=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,db);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,T[0].f);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,db)}
+ const time=S.t??now/1000;
+ const P=J.on&&SHIP.ready?journeyFrame(now,time):loopFrame(now,time);
+ if(J.on&&SHIP.ready&&!S.manual){ journeySound(P); journeyDock(P); }
+ listen(P.listen.pos,P.listen.f,P.listen.u);
+ const {eye,b}=P;
+ pass(main,T[0],g=>{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_3D,tex);gl.uniform1i(g('noiseTexture'),0);gl.uniform1i(g('skyTex'),3);gl.uniform1f(g('skyOn'),SKYBOX.on?1:0);gl.uniform2f(g('size'),w,h);gl.uniform1f(g('time'),time);gl.uniform1f(g('stage'),P.stage);gl.uniform1f(g('seed'),S.seed??22);gl.uniform1f(g('way'),P.way);gl.uniform1f(g('arcDir'),P.bolt?P.bolt.dir:0);gl.uniform1f(g('arcLife'),P.bolt?Math.max(1/63,P.bolt.life):0);gl.uniform3fv(g('eye'),P.fieldEye??eye);gl.uniformMatrix3fv(g('view'),false,[...b.r,...b.u,...b.f]);gl.uniformMatrix3fv(g('sky'),false,P.sky);gl.uniform1i(g('scene'),P.scene);gl.uniform1i(g('steps'),P.steps);gl.uniform1f(g('fov'),P.fov);gl.uniform1f(g('backZ'),P.backZ);gl.uniform1f(g('frontZ'),P.frontZ);gl.uniform1f(g('flash'),P.flash);gl.uniform1f(g('eyeOut'),P.eyeOut??Math.abs(eye[2]));gl.uniform1f(g('tunnelZ'),P.tunnelZ??0);gl.uniform1f(g('path'),P.path??-1);gl.uniform1f(g('cells'),P.cells??0);gl.uniform1f(g('routeSeed'),P.routeSeed??0);gl.uniform1f(g('wakeAge'),P.wake>=0&&P.wake<7?P.wake:-1);gl.uniform2f(g('wakeAt'),0,0)});
+ if(P.ship) drawShip(P,w,h);
+ const B=(a,b,dx,dy,cut)=>pass(blur,b,g=>{bind(g('t'),0,a);gl.uniform2f(g('d'),dx,dy);gl.uniform1f(g('cut'),cut)});
+ B(T[0],T[1],1,0,.9);B(T[1],T[2],0,1,0);B(T[2],T[3],1,0,1e-6);B(T[3],T[4],0,1,0);
+ pass(fin,null,g=>{bind(g('a'),0,T[0]);bind(g('b'),1,T[2]);bind(g('w'),2,T[4]);gl.uniform2f(g('size'),w,h)});S.frames=(S.frames||0)+1;if(!S.manual)requestAnimationFrame(draw)}
+// Sound, as the game plays it: the opening, the horn as space rips, a discharge with every bolt, the hum swelling as the
+// ring forms and fading as it gives way, then the closing. Browsers only start sound after a click, hence the button.
+const SND={ctx:null,buf:{},on:false,prev:-1,humGain:null,out:null,bus:null,panner:null};
+// Positional sound, as the game places it: the wormhole is a source in the world and you hear it from where the camera
+// is (HRTF: best on headphones). The preview's units are the wormhole's radius; here one is taken as 30 m.
+const METRES=30;
+function listen(eye,f,u){ const L=SND.ctx&&SND.ctx.listener; if(!L||!L.positionX)return; const t=SND.ctx.currentTime;
+  // The preview's axes are left-handed and Web Audio's right-handed: x is mirrored so screen-right is heard on the right.
+  L.positionX.setTargetAtTime(-eye[0]*METRES,t,.03); L.positionY.setTargetAtTime(eye[1]*METRES,t,.03); L.positionZ.setTargetAtTime(eye[2]*METRES,t,.03);
+  L.forwardX.setTargetAtTime(-f[0],t,.03); L.forwardY.setTargetAtTime(f[1],t,.03); L.forwardZ.setTargetAtTime(f[2],t,.03);
+  L.upX.setTargetAtTime(-u[0],t,.03); L.upY.setTargetAtTime(u[1],t,.03); L.upZ.setTargetAtTime(u[2],t,.03); }
+async function soundOn(){
+  if(!SND.ctx){ SND.ctx=new AudioContext(); SND.out=SND.ctx.createGain(); SND.out.gain.value=1.0;
+    // A limiter last: several big sounds at once must never clip (clipping is heard as crackle).
+    const limit=new DynamicsCompressorNode(SND.ctx,{threshold:-6,knee:4,ratio:20,attack:0.003,release:0.25}); SND.out.connect(limit).connect(SND.ctx.destination); SND.limit=limit;
+    SND.panner=new PannerNode(SND.ctx,{panningModel:'HRTF',distanceModel:'inverse',refDistance:60,rolloffFactor:0.7,maxDistance:20000});
+    SND.bus=SND.ctx.createGain(); SND.bus.connect(SND.panner).connect(SND.out);
+    await Promise.all(['open','horn','arc1','arc2','arc3','arc4','hum','close','thunder1','thunder2','thunder3','pass','tunnel'].map(async n=>{const r=await fetch('sounds/'+n+'.ogg');SND.buf[n]=await SND.ctx.decodeAudioData(await r.arrayBuffer());}));
+    const g=SND.ctx.createGain(); g.gain.value=0; const h=SND.ctx.createBufferSource(); h.buffer=SND.buf.hum; h.loop=true; h.connect(g).connect(SND.bus); h.start(); SND.humGain=g;
+    // The tunnel's drone, all round you (not placed): for the ride and the trip through.
+    const tg=SND.ctx.createGain(); tg.gain.value=0; const ts=SND.ctx.createBufferSource(); ts.buffer=SND.buf.tunnel; ts.loop=true; ts.connect(tg).connect(SND.out); ts.start(); SND.tunnelGain=tg; }
+  await SND.ctx.resume(); SND.on=true; SND.prev=-1; }
+function soundOff(){ SND.on=false; SND.ctx&&SND.ctx.suspend(); }
+function play(n,vol){ if(!SND.on||!SND.buf[n])return; const s=SND.ctx.createBufferSource(); s.buffer=SND.buf[n]; const g=SND.ctx.createGain(); g.gain.value=vol??1; s.connect(g).connect(SND.bus); s.start(); }
+function playDry(n,vol){ if(!SND.on||!SND.buf[n])return; const s=SND.ctx.createBufferSource(); s.buffer=SND.buf[n]; const g=SND.ctx.createGain(); g.gain.value=vol??1; s.connect(g).connect(SND.out); s.start(); }
+// The trip's sound (docs/JOURNEY.md): the entrance's own sounds placed in the world, the pass at each crossing, the hum
+// of the hole behind dropping away and the tunnel's drone rising, the exit's hum ahead, then its closing as usual.
+function journeySound(P){
+  const jt=P.jt, tl=P.tl, p=J.sprev; J.sprev=jt; if(!SND.on||p>jt)return;
+  const crossed=e=>p<e&&e<=jt, ex=OPEN+HOLD-4;   // the exit's own clock starts this far into its cycle
+  if(tl.pre&&crossed(NOSE_OUT-tl.pre-.3))play('pass',.9);
+  if(crossed(.001))play('open'); if(crossed(OPEN*.38))play('horn');
+  for(const k of STRIKES){ const v=.55+.45*((k.dir*37)%100)/100; if(k.at<tl.tIn&&crossed(k.at))play('arc'+(1+k.dir%4),v); if(k.at>=ex&&crossed(tl.tOut+k.at-ex))play('arc'+(1+k.dir%4),v); }
+  if(crossed(tl.tIn-.35))playDry('pass',1); if(crossed(tl.tOut-.35))playDry('pass',1);
+  if(crossed(tl.tB+1.5))playDry('thunder1',.55); if(crossed(tl.tB+5.5))playDry('thunder3',.45);
+  if(crossed(tl.tD+.3))play('horn',.6); if(crossed(tl.tOut+4))play('close');
+  const hum=P.phase==='P'?1-ease(4,tl.pre,P.intro):P.phase==='A'?Math.min(1,jt/6):P.phase==='T'?1:Math.max(0,1-(jt-tl.tOut-4)/2.5);
+  const drone=P.phase==='T'?Math.min(1,(jt-tl.tIn)/1.2)*(1-.4*ease(tl.tOut-2,tl.tOut,jt)):P.phase==='E'?Math.max(0,1-(jt-tl.tOut)/.8)*.6:0;
+  SND.humGain.gain.setTargetAtTime(.6*hum,SND.ctx.currentTime,.05); SND.tunnelGain.gain.setTargetAtTime(.9*drone,SND.ctx.currentTime,.08); }
+function soundTick(lt){
+  const p=SND.prev; SND.prev=lt; if(!SND.on||p<0)return;
+  const crossed=e=>p<=lt?(p<e&&e<=lt):(e>p||e<=lt);
+  if(S.ship&&crossed(SHIP_OUT+0.2))play('pass',.8);
+  if(crossed(0.001))play('open'); if(crossed(OPEN*.38))play('horn'); if(crossed(OPEN+HOLD))play('close');
+  for(const [at,n,v] of THUNDER) if(crossed(at)) play(n,v);
+  for(const k of STRIKES) if(crossed(k.at)) play('arc'+(1+k.dir%4),.55+.45*((k.dir*37)%100)/100);
+  const hum=lt<OPEN?Math.min(1,lt/6):lt<OPEN+HOLD?1:Math.max(0,1-(lt-OPEN-HOLD)/2.5);
+  SND.humGain.gain.setTargetAtTime(.6*hum,SND.ctx.currentTime,.05); SND.tunnelGain&&SND.tunnelGain.gain.setTargetAtTime(0,SND.ctx.currentTime,.2); }
+// Export: plays the loop once from the start and records what is drawn and heard into a video file to share. (A GIF
+// can't carry sound, so it is MP4 where the browser can record that, WebM otherwise.) Keep the tab in view while it runs.
+async function exportVideo(eb){
+  if(eb.disabled)return; eb.disabled=true; const label=eb.querySelector('.label'), was=label.textContent, wanted=SND.want;
+  try{
+    await soundOn();
+    const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    if(!type)throw new Error('this browser cannot record video');
+    const dest=SND.ctx.createMediaStreamDestination(); SND.limit.connect(dest);
+    const stream=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
+    const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:2.2e6,audioBitsPerSecond:160e3}),parts=[];
+    rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+    const done=new Promise(res=>rec.onstop=res);
+    S.manual=false; S.loopT=null; S.loop=true; S.loopStart=performance.now()/1000; SND.prev=0; J.t0=performance.now()/1000; J.sprev=0;
+    const LEN=J.on&&J.tl?J.tl.tEnd+J.tl.pre:LOOP;
+    rec.start(500); const t0=performance.now();
+    await new Promise(res=>{const tick=()=>{const sec=(performance.now()-t0)/1000; label.textContent=`Recording ${Math.min(Math.floor(sec),Math.ceil(LEN))} / ${Math.ceil(LEN)} s`; if(sec>=LEN+0.4)res(); else setTimeout(tick,250)}; tick();});
+    rec.stop(); await done; SND.limit.disconnect(dest);
+    const ext=type.includes('mp4')?'mp4':'webm', url=URL.createObjectURL(new Blob(parts,{type:type.split(';')[0]}));
+    const a=document.createElement('a'); a.href=url; a.download=(J.on?'wormhole-journey.':'wormhole-loop.')+ext; document.body.append(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000); label.textContent='Saved';
+  }catch(e){ label.textContent='Export failed'; console.warn(e); }
+  if(!wanted) soundOff();
+  setTimeout(()=>{label.textContent=was;eb.disabled=false},3000); }
+
+// ---- The dock ----
+const ICON={
+  on:'<svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  off:'<svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
+  reset:'<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>',
+  ride:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="9"/><ellipse cx="12" cy="12" rx="4.5" ry="4.5"/><circle cx="12" cy="12" r="1"/></svg>',
+  follow:'<svg viewBox="0 0 24 24"><path d="M3 12h9"/><path d="M9 8l4 4-4 4"/><ellipse cx="18" cy="12" rx="3" ry="7"/></svg>',
+  save:'<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>'};
+const dock=document.getElementById('dock');
+dock.innerHTML=`<div class="time"><div class="row"><span class="phase" id="phase">Loading</span><span class="clock" id="clock"></span></div>
+  <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div><div class="row"><span class="hint" id="hint"></span></div></div>
+  <span class="sep"></span>
+  <button id="mute" type="button"></button>
+  <button id="reset" type="button" title="Start the loop again, camera included (R)">${ICON.reset}<span class="label">Restart</span></button>
+  <button id="follow" type="button" aria-pressed="false" title="Follow a ship through: in, the tunnel, out (F)">${ICON.follow}<span class="label">Follow</span></button>
+  <label class="pick" title="Camera (V)"><span class="vh">Camera</span><select id="cam">${CAMS.map(c=>`<option>${c}</option>`).join('')}</select></label>
+  <button id="ride" type="button" aria-pressed="false" title="Ride through the tunnel">${ICON.ride}<span class="label">Ride</span></button>
+  <button id="export" type="button" title="Save the loop as a video with sound">${ICON.save}<span class="label">Export video</span></button>`;
+if(RECORDING) dock.style.display='none';
+const $=id=>document.getElementById(id);
+// Sound is on unless muted, and the choice is remembered. Browsers only start sound after a first click or key.
+SND.want=localStorage.getItem('wormhole.muted')!=='1';
+function showMute(){ const b=$('mute'); b.innerHTML=(SND.want?ICON.on:ICON.off)+`<span class="label">${SND.want?'Sound on':'Muted'}</span>`;
+  b.setAttribute('aria-pressed',String(SND.want)); b.setAttribute('aria-label',SND.want?'Sound on: mute (M)':'Muted: unmute (M)'); b.title=SND.want?'Mute (M)':'Unmute (M)'; showHint(); }
+const TOUCH=matchMedia('(pointer: coarse)').matches;
+function showHint(){ $('hint').textContent=SND.want&&!SND.on?(TOUCH?'Tap anywhere for sound':'Click anywhere for sound'):J.on?(J.cam==='Chase'?'Drag to look round the ship · wheel to zoom':'Drag to look around'):(TOUCH?'Drag to look around':'Drag to turn · right-drag to pan · wheel to zoom'); }
+function setMute(muted){ SND.want=!muted; localStorage.setItem('wormhole.muted',muted?'1':'0'); if(SND.want&&SND.started)soundOn().then(showHint); else if(!SND.want)soundOff(); showMute(); }
+async function firstGesture(){ SND.started=true; window.removeEventListener('pointerdown',firstGesture,true); window.removeEventListener('keydown',firstGesture,true);
+  if(SND.want){ try{await soundOn()}catch(e){console.warn(e)} } showHint(); }
+window.addEventListener('pointerdown',firstGesture,true); window.addEventListener('keydown',firstGesture,true);
+$('mute').onclick=()=>setMute(SND.want);
+function resetView(){ S.orbit=true; if(S.view.startsWith('ride'))$('ride').setAttribute('aria-pressed','false'); pick('angle');
+  S.loop=true; S.loopT=null; S.manual=false; S.loopStart=performance.now()/1000; SND.prev=0; lastDock='';
+  J.t0=performance.now()/1000; J.sprev=0; J.ly=J.lp=0; J.tl=null; }   // the camera and the loop (or the trip), from the start
+// Follow: one ship's whole trip through. Any camera on the ship turns it on; Cinematic in the loop is its slow orbit.
+function setFollow(on){ J.want=on; J.on=on&&SHIP.ready; if(on&&!SHIP.ready)$('hint').textContent='Loading the ship… Follow starts when it is in'; $('follow').setAttribute('aria-pressed',String(J.on)); if(J.on&&S.view.startsWith('ride')){ pick('angle'); $('ride').setAttribute('aria-pressed','false'); }
+  J.t0=performance.now()/1000; J.sprev=0; J.tl=null; J.ly=J.lp=0; lastDock=''; if(!J.on){ S.loopStart=performance.now()/1000; SND.prev=0; SND.tunnelGain&&SND.tunnelGain.gain.setTargetAtTime(0,SND.ctx.currentTime,.2); } showHint(); }
+function setCam(c){ J.cam=c; $('cam').value=c; J.ly=J.lp=0; if(c!=='Cinematic'&&!J.on)setFollow(true); else { J.tl=null; } showHint(); }
+$('follow').onclick=()=>setFollow(!J.on);
+$('cam').onchange=e=>setCam(e.target.value);
+$('reset').onclick=resetView;
+$('ride').onclick=()=>{ const on=!S.view.startsWith('ride'); if(on&&J.on)setFollow(false); pick(on?'ride':'angle'); S.orbit=!on; $('ride').setAttribute('aria-pressed',String(on)); };
+$('export').onclick=e=>exportVideo(e.currentTarget);
+window.addEventListener('keydown',e=>{ if(e.ctrlKey||e.metaKey||e.altKey)return; if(e.target&&e.target.tagName==='SELECT')return; const k=e.key.toLowerCase(); if(k==='m')setMute(SND.want); else if(k==='r')resetView(); else if(k==='f')setFollow(!J.on); else if(k==='v')setCam(CAMS[(CAMS.indexOf(J.cam)+1)%CAMS.length]); });
+showMute();
+// The timeline: which part of its life the wormhole is in, and where the loop is.
+function phaseAt(lt){ return lt<OPEN*.38?'Space warping':lt<OPEN?'Tearing open':lt<OPEN+HOLD?(S.ship&&lt<SHIP_OUT+4?'Ship arriving':'Open'):lt<OPEN+HOLD+CLOSE?'Closing':lt<OPEN+HOLD+CLOSE+3.2?'Shock wave':'Settling'; }
+let lastDock='';
+function dockTick(lt){ if(RECORDING)return; const ph=phaseAt(lt), key=ph+Math.floor(lt*10)+(SHIP.loading?'L':'');
+  if(SHIP.loading) $('hint').textContent='Loading the ship…'; else if(key!==lastDock&&lastDock.endsWith('L')) showHint();
+  if(key===lastDock)return; lastDock=key; $('phase').textContent=ph; $('clock').textContent=`${lt.toFixed(1)} / ${LOOP.toFixed(0)} s`; $('fill').style.width=(100*lt/LOOP).toFixed(2)+'%'; }
+function journeyPhase(jt,tl){ return jt<NOSE_OUT-tl.pre?'Portal open':jt<-1.2?'Arriving':jt<0?'Coming to rest':jt<OPEN*.38?'Drive spooling up':jt<OPEN?'Entrance opening':jt<tl.tIn?'Going in':jt<tl.tB?'Crossing':jt<tl.tD?'In the tunnel':jt<tl.tOut?'Exit ahead':jt<tl.tOut+4?'Out':jt<tl.tOut+14?'Exit closing':jt<tl.tOut+17.2?'Shock wave':'Settling'; }
+function journeyDock(P){ if(RECORDING)return; const ph=journeyPhase(P.jt,P.tl), key='J'+ph+Math.floor(P.jt*10); if(key===lastDock)return; lastDock=key;
+  $('phase').textContent=ph; const at=P.jt+P.tl.pre, all=P.tl.tEnd+P.tl.pre; $('clock').textContent=`${at.toFixed(1)} / ${all.toFixed(0)} s`; $('fill').style.width=(100*at/all).toFixed(2)+'%'; }
+// The ship is always in it: the wormhole is the exit it comes out of.
+loadShip().then(()=>{ S.ship=true; S.way=-1; S.loopStart=performance.now()/1000; SND.prev=0; if(J.want)setFollow(true); }).catch(e=>{ console.warn('no ship',e); $('hint').textContent='Ship files missing: showing the wormhole alone'; });
+// For recording: draw one exact frame of the loop at a given second.
+window.renderAt=t=>{S.manual=true;S.loop=true;S.loopT=t;S.t=40+t;draw(performance.now());return S.frames};
+requestAnimationFrame(draw);
+</script>

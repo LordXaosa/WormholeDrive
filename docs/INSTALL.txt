@@ -1,0 +1,52 @@
+WORMHOLE JUMP DRIVE - Space Engineers 2 (SE2 Online)
+=====================================================
+
+ONE package for both the server and every player. The plugin detects by itself
+whether it is running the world (dedicated server or host) or just a client, so
+the SAME files go on both - there is no separate "server" or "client" build.
+
+Everyone on a world needs it, at the SAME version. Without it the game cannot
+load a world that contains the wormhole block.
+
+REQUIREMENTS
+  - Space Engineers 2
+  - SE2 Online 0.18.26-custom1  (the server and all players must match)
+  - Harmony 2.4.3 - included here as 0Harmony.dll; keep it beside the plugin
+
+KEEP THE WHOLE "WormholeDrive" FOLDER TOGETHER. The .dll needs WormholeContent,
+Sounds and 0Harmony.dll next to it. Extract to a SHORT path such as
+C:\SE2Plugins\ - a deep Downloads folder triggers Windows' "path too long" error.
+
+-----------------------------------------------------------------------
+SERVER (dedicated, e.g. Pterodactyl)
+-----------------------------------------------------------------------
+  1. Stop the server.
+  2. Upload the whole WormholeDrive folder to   /home/container/WormholeDrive/
+  3. In the panel's startup command, add this in front, on the same line:
+
+       env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start
+
+  4. Start it. The log should show:
+       [WormholeDrive] ... loaded ...
+       wormhole drive block added
+       Wormholes (server): ON
+  Server rules live in   /home/container/profile/WormholeDrive/config.json
+  (edited live - re-read within ~5 seconds).
+
+-----------------------------------------------------------------------
+PLAYER (client, via SE2PL)
+-----------------------------------------------------------------------
+  1. Close the game.
+  2. Unzip to a short path, e.g.  C:\SE2Plugins\
+     so that  C:\SE2Plugins\WormholeDrive\WormholeDrive.dll  exists.
+  3. SE2PL -> Add Plugin -> pick that WormholeDrive.dll
+  4. Be on SE2 Online 0.18.26-custom1. In SE2PL, if you added SE2 Online
+     yourself, untick the catalog "Space Engineers 2 Online" so only one copy
+     loads (its Harmony must be 2.4.3 or newer).
+  5. Start the game; if asked about joining an unofficial build, say yes.
+  Check: G (build) menu -> search "wormhole" -> the Wormhole Jump Drive appears.
+  You set nothing locally - all the rules come from the server.
+
+Trouble? Send the newest log:
+  client:  %APPDATA%\SpaceEngineers2\WormholeDrive\
+  server:  /home/container/profile/WormholeDrive/

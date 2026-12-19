@@ -1,0 +1,43 @@
+{
+  "$Bundles": {
+    "Game2": "4.1.1.97",
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97"
+  },
+  "$Type": "Game2:Keen.Game2.Simulation.WorldObjects.CubeBlocks.PowerableBlockDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "c669c459-2221-5805-8a6e-1c88c00051d0",
+    "UIData": {
+      "Name": "WormholeDrive",
+      "Icon": "{G}16613c85-ff2f-5902-9fea-b1f0e0acc9b9"
+    },
+    "PlacerDefinition": null,
+    "MountPointGeneratorSettings": {
+      "Enabled": true,
+      "Sampler": "Circular8",
+      "Directions": "All"
+    },
+    "MountPointsGroupsPerDirection": {},
+    "Density": "0dc50007-32a5-4b11-97e5-22a34d7c3d3c",
+    "Fragility": "eaaa3a8d-d04c-461f-a7f5-00e8cabd27bd",
+    "DisplaySizeOverride": null,
+    "Permeability": false,
+    "DeformationResistance": 0.9,
+    "DestructionThreshold": 0.3,
+    "WeakThreshold": 0.8,
+    "WeaknessMultiplier": 0.8,
+    "Recipe": "86573776-3030-591e-bfd9-374f28a4106e",
+    "RecipeEfficiency": "30e09afc-4437-49fe-aff5-54553d05d3c4",
+    "BlockKind": "7c8287e9-245d-528a-a52e-08caaf6c47f5",
+    "CreativeOnly": false,
+    "PCU": 100,
+    "InitialBuildProgress": 0.01,
+    "ConsumedResource": {
+      "Type": "bcded093-f5c0-4997-af3a-a6fbd853ad66",
+      "Amount": 50
+    },
+    "ConsumptionPriority": {
+      "Priority": 4
+    }
+  }
+}

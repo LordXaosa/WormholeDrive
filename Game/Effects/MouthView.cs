@@ -1,0 +1,238 @@
+using Keen.VRage.Core;
+using Keen.VRage.Core.Render;
+using Keen.VRage.Library.Definitions;
+using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Utils;
+using Keen.VRage.Render.Contracts;
+using Keen.VRage.Render.Data;
+using Keen.VRage.Render.EngineComponents;
+using WormholeDrive.Rules;
+
+namespace WormholeDrive.Game.Effects;
+
+/// <summary>The materials every mouth shares.</summary>
+internal sealed class MouthMaterials : IDisposable
+{
+    private readonly Dictionary<(MouthKind, bool), (FieldMaterial Opening, FieldMaterial Cards, FieldMaterial Shroud)> _all = new();
+
+    public static MouthMaterials Create(EffectSettings settings)
+    {
+        var made = new MouthMaterials();
+        foreach ((MouthKind kind, bool dark) in new[] { (MouthKind.Entrance, false), (MouthKind.Exit, false), (MouthKind.Gate, false), (MouthKind.Exit, true) })
+            made._all[(kind, dark)] = (FieldMaterial.Opening(settings, kind, dark), FieldMaterial.Cards(settings, kind, dark), FieldMaterial.Shroud(settings, kind, dark));
+        return made;
+    }
+
+    /// <param name="dark">The way out of the dark passage.</param>
+    public (FieldMaterial Opening, FieldMaterial Cards, FieldMaterial Shroud) For(MouthKind kind, bool dark) => _all.TryGetValue((kind, dark), out var m) ? m : _all[(kind, false)];
+
+    public void Dispose()
+    {
+        foreach (var m in _all.Values)
+        {
+            m.Opening.Dispose();
+            m.Cards.Dispose();
+            m.Shroud.Dispose();
+        }
+        _all.Clear();
+    }
+}
+
+/// <summary>
+/// One mouth standing in the world: the opening one looks into, the flares round its rim, and its light. The meshes have
+/// radius 1 and their size is a number sent with them, so growing and shrinking costs nothing.
+/// </summary>
+internal sealed class MouthView : IDisposable
+{
+    private static readonly Guid BlueFlare = new("56d51893-4726-45cc-b8b9-a78fcec8146b");
+    private static readonly float[] Unstable = [1f, 0.63f, 0.32f], Blood = [0.68f, 0.10f, 0.14f];
+    private const RenderFlags Flags = RenderFlags.Visible | RenderFlags.SkipCulling | RenderFlags.SkipFarPlaneCulling;
+    private static readonly float[] Ember = [1f, 0.42f, 0.22f]; // square roots, as every colour here
+    private readonly bool _dark;
+    private bool _shown = true;
+    private double _scale = 1;
+    private Quaternion _turn;
+
+    private readonly MouthCycle _cycle;
+    private readonly EffectSettings _settings;
+    private readonly RootEntity _root;
+    // The cloud round the rim and the shock wave are volumes: the opening draws them when seen squarely, two upright cards
+    // through the axis when seen near edge on (see CardVolume in WormholeField.hlsli).
+    private readonly IRuntimeMeshData _openingMesh, _cardsMesh, _shroudMesh;
+    // Hides what has gone through from everywhere but through the opening. Only there while a ship passes.
+    private readonly RuntimeModel _shroudModel;
+    private readonly ModelEntity _shroud;
+    private bool _shrouds;
+    private readonly RuntimeModel _openingModel;
+    private readonly ModelEntity _opening;
+    private readonly RuntimeModel _cardsModel;
+    private readonly ModelEntity _cards;
+    private readonly PointLightEntity _light;
+    // Light pours out of the opening on the side ships see into. Ordinary lights reach 20 m in this game, these 150.
+    private readonly List<SpotLightEntity> _floods = new();
+    private readonly float _behind;
+    private readonly FlareDefinition? _flare;
+
+    /// <summary>Where it stands in the world.</summary>
+    public Vector3D Stands { get; }
+    /// <summary>Where it is drawn now: there, but for a moment on the way in or out, when the world round the viewer has already changed.</summary>
+    public Vector3D Centre { get; private set; }
+    /// <summary>The way ships go through it.</summary>
+    public Vector3D Axis { get; }
+    /// <summary>How long ago a ship broke its surface, in seconds.</summary>
+    public double? TouchedFor { get; private set; }
+    public double Radius => _cycle.Radius;
+    private readonly Vector3D _across, _upward;
+
+    /// <param name="axis">The way ships go through it.</param>
+    public MouthView(Vector3D centre, Vector3D axis, MouthKind kind, MouthCycle cycle, MouthMaterials materials, EffectSettings settings, bool dark = false)
+    {
+        _dark = dark;
+        (FieldMaterial opening, FieldMaterial cards, FieldMaterial shroud) = materials.For(kind, dark);
+        Stands = Centre = centre;
+        Kind = kind;
+        Axis = Vector3D.Normalize(axis);
+        _cycle = cycle;
+        _settings = settings;
+        // The tunnel behind the opening runs along the mesh's forward: with the traffic at an entrance, against it at an exit.
+        Vector3 inwards = (Vector3)(kind == MouthKind.Exit ? -Axis : Axis);
+        Vector3 up = MathF.Abs(inwards.Y) < 0.9f ? Vector3.Up : Vector3.Right;
+        var place = new WorldTransform(centre, Quaternion.CreateFromForwardUp(inwards, up));
+        _turn = place.Orientation;
+        _across = Vector3D.Transform(new Vector3D(1, 0, 0), place.Orientation);
+        _upward = Vector3D.Transform(new Vector3D(0, 1, 0), place.Orientation);
+
+        RenderContracts render = RenderEngineComponent.Instance.RenderContracts;
+        _root = render.CreateRootEntity("WormholeMouth", in place);
+        _openingMesh = FieldMesh.Opening(opening.Definition);
+        _openingModel = render.CreateRuntimeModel(_openingMesh, RenderRuntimeDataType.Unknown);
+        _opening = render.CreateModelEntity("WormholeOpening", _openingModel, RelativeTransform.Identity, _root, Flags);
+        _cardsMesh = FieldMesh.Cards(cards.Definition);
+        _cardsModel = render.CreateRuntimeModel(_cardsMesh, RenderRuntimeDataType.Unknown);
+        _cards = render.CreateModelEntity("WormholeCards", _cardsModel, RelativeTransform.Identity, _root, Flags);
+        _shroudMesh = FieldMesh.Shroud(shroud.Definition);
+        _shroudModel = render.CreateRuntimeModel(_shroudMesh, RenderRuntimeDataType.Unknown);
+        _shroud = render.CreateModelEntity("WormholeShroud", _shroudModel, RelativeTransform.Identity, _root, RenderFlags.SkipCulling | RenderFlags.SkipFarPlaneCulling);
+        Singleton<DefinitionManager>.Instance.TryGetDefinition(BlueFlare, out FlareDefinition flare);
+        _flare = dark ? null : flare; // (it is a blue one)
+        _light = render.CreatePointLightEntity("WormholeLight", default, RelativeTransform.Identity, _root, RelativeTransform.Identity, _flare, castShadows: false);
+        _behind = Math.Min(1.5f * (float)_cycle.Radius, 45f);
+        for (int side = kind == MouthKind.Gate ? 0 : 1; side < 2; side++)
+        {
+            // From behind the opening, through it, out to where the ships come from (the mesh looks in along -Z; a spotlight
+            // shines along its own -Z).
+            var from = new RelativeTransform(new Vector3(0f, 0f, side == 1 ? -_behind : _behind), side == 1 ? Quaternion.CreateFromForwardUp(Vector3.Backward, Vector3.Up) : Quaternion.Identity);
+            _floods.Add(render.CreateSpotLightEntity("WormholeFlood", default, FloodAngle, from, _root));
+        }
+        Show(0, null, null);
+    }
+
+    private const float FloodAngle = 1.35f;
+
+    /// <summary>Where a point in the world is on the opening's face, in radii from its middle, the way the shader sees it.</summary>
+    public (double X, double Y) Local(Vector3D at) => (Vector3D.Dot(at - Stands, _across) / Radius, Vector3D.Dot(at - Stands, _upward) / Radius);
+
+    /// <summary>Draws it somewhere else for now, and in another size; null puts it back where it stands.</summary>
+    public void Move((Vector3D Centre, double Scale)? to)
+    {
+        (Vector3D centre, double scale) = to ?? (Stands, 1);
+        if (centre == Centre && scale == _scale)
+            return;
+        (Centre, _scale) = (centre, scale);
+        var place = new WorldTransform(centre, _turn);
+        _root.UpdateTransform(in place);
+    }
+
+    /// <summary>Not drawn while the viewer is inside of it: the tunnel shows it from there.</summary>
+    public bool Shown
+    {
+        set
+        {
+            if (value == _shown)
+                return;
+            _shown = value;
+            _opening.SetRenderFlagsState(RenderFlags.Visible, value);
+            _cards.SetRenderFlagsState(RenderFlags.Visible, value);
+        }
+    }
+
+    /// <summary>A ship is going through it: what is behind the opening is in the tunnel, and seen only through the opening.</summary>
+    public bool Passing { get; set; }
+    /// <summary>The viewer is of the ship going through, and sees it clearly in there; others see it fade into the mist.</summary>
+    public bool Aboard { get; set; }
+    /// <summary>It goes in from behind: what has gone in is on this side of the opening, not the other.</summary>
+    public bool Backwards { get; set; }
+    /// <summary>How deep and how wide the room is in which the passing ship is hidden, in radii. Who stands beyond it is seen.</summary>
+    public (double Deep, double Wide) Room { get; set; }
+    public MouthKind Kind { get; }
+
+    /// <param name="bolt">The lightning now, from the mouth's <see cref="ArcStorm"/>.</param>
+    /// <param name="wake">The ripple of a ship going through; no bolt strikes while it runs.</param>
+    public void Show(double age, (int Direction, double Life)? bolt, Wake? wake)
+    {
+        // The meshes keep the full radius; the shader draws the opening's shape for the stage, from warp to ring to nothing.
+        double stage = _cycle.ShownStage(age);
+        TouchedFor = wake?.Age;
+        float radius = (float)(_cycle.Radius * _scale);
+        float flash = (float)MouthCycle.Flare(stage);
+        if (bolt is { } b)
+            flash += (float)(1.2 * Math.Exp(-b.Life * 7) + 0.6 * Math.Max(0, 1 - Math.Abs(b.Life - 0.38) / 0.07)); // lightning lights the scene
+        // Its light goes as the mouth does: a dim blood red as it begins, orange while unsteady, then its own colour.
+        float hot = (float)MouthCycle.Unsteady(stage), dark = (float)MouthCycle.Dark(stage);
+        float[] c = Blend(Blend(_dark ? Ember : _settings.Colour, Unstable, hot), Blood, dark);
+        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards), Pack(stage, _cycle.Seed, bolt, wake));
+        _opening.SetEntityCustomData<SafeZoneMeshData>(data);
+        _cards.SetEntityCustomData<SafeZoneMeshData>(data);
+        bool shrouds = Passing && _shown;
+        if (shrouds)
+            _shroud.SetEntityCustomData<SafeZoneMeshData>(new SafeZoneMeshData(data.Scale, new ColorSRGB { PackedValue = PackBits(stage, _cycle.Seed, null) | Wake.PackRoom(Room.Deep, Room.Wide) }));
+        if (shrouds != _shrouds)
+            _shroud.SetRenderFlagsState(RenderFlags.Visible, shrouds);
+        _shrouds = shrouds;
+        // The light reaches about three times as far as the opening is wide, and blazes as it rips, strikes and pinches.
+        float reach = 3f * radius * (float)Math.Max(0.15, Math.Min(1, MouthCycle.Reach(stage, _cycle.Seed)));
+        float strength = _shown ? (1f + 3f * flash) * (1f - 0.5f * dark) * MathF.Max(0f, _settings.LightStrength) : 0f;
+        var colour = new ColorLinear(c[0] * c[0], c[1] * c[1], c[2] * c[2], 1f);
+        float near = MathF.Min(reach, 20f);
+        // (The flare is given every time: without it the light drops it.)
+        _light.SetParameters(colour * (12f * near * near * strength), _shown ? _flare : null);
+        // About a third of sunlight in the opening itself, and what is left of that further out.
+        float open = (float)Math.Clamp(MouthCycle.Reach(stage, _cycle.Seed), 0, 1);
+        foreach (SpotLightEntity flood in _floods)
+            flood.SetParameters(colour * (60f * _behind * _behind * open * strength), FloodAngle);
+    }
+
+    /// <summary>
+    /// The stage (0..2.6, bits 0-13), the seed (14-19), the bolt's direction (20-25) and life (26-31, 0 = none), in the bits
+    /// of the per-object colour, which WormholePixel.hlsl reads back as numbers. Exactly 1 while it holds open.
+    /// </summary>
+    internal static uint PackBits(double stage, int seed, (int Direction, double Life)? bolt)
+    {
+        uint s = stage == 1 ? (uint)Math.Round(16383 / 2.6) : (uint)Math.Round(Math.Clamp(stage / 2.6, 0, 1) * 16383);
+        uint life = bolt is { } b ? (uint)Math.Clamp(Math.Round(b.Life * 63), 1, 63) : 0;
+        uint direction = bolt is { } d ? (uint)(d.Direction & 63) : 0;
+        return s | (uint)(seed & 63) << 14 | direction << 20 | life << 26;
+    }
+
+    private static float[] Blend(float[] from, float[] to, float share) => from.Zip(to, (a, b) => a + (b - a) * share).ToArray();
+
+    private static ColorSRGB Pack(double stage, int seed, (int Direction, double Life)? bolt, Wake? wake) =>
+        new() { PackedValue = wake is { } w ? PackBits(stage, seed, null) | w.PackAge() : PackBits(stage, seed, bolt) };
+
+    public void Dispose()
+    {
+        _light.Dispose();
+        foreach (SpotLightEntity flood in _floods)
+            flood.Dispose();
+        _opening.Dispose();
+        _cards.Dispose();
+        _shroud.Dispose();
+        _root.Dispose();
+        _openingModel.Dispose();
+        _cardsModel.Dispose();
+        _shroudModel.Dispose();
+        (_shroudMesh as IDisposable)?.Dispose();
+        (_openingMesh as IDisposable)?.Dispose();
+        (_cardsMesh as IDisposable)?.Dispose();
+    }
+}

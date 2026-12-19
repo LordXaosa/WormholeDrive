@@ -1,0 +1,72 @@
+using WormholeDrive.Rules;
+using Xunit;
+
+namespace WormholeDrive.Tests;
+
+public class TunnelRouteTests
+{
+    /// <summary>When, in seconds into a trip, the ship passes each landmark.</summary>
+    private static IEnumerable<double> Moments(double seconds, int seed) =>
+        Enumerable.Range(0, TunnelRoute.Stretches(seconds)).Where(i => TunnelRoute.WhatLies(i, seed) != Landmark.Nothing)
+            .Select(i => (i + 0.5) * TunnelRoute.Stretch / TunnelRoute.Speed);
+
+    [Fact]
+    public void A_short_hop_holds_nothing_and_a_thousand_kilometres_one_bridge()
+    {
+        Assert.Empty(Moments(3, 5));
+        Assert.Equal([7.5], Moments(10, 5));
+        Assert.Equal([7.5, 12.5, 17.5], Moments(21, 5));
+    }
+
+    [Fact]
+    public void Nothing_comes_up_just_before_the_end()
+    {
+        for (double seconds = 1; seconds < 200; seconds += 0.37)
+            Assert.All(Moments(seconds, 3), m => Assert.True(m <= seconds - 1.99, $"{m} of {seconds}"));
+    }
+
+    [Fact]
+    public void Only_one_fork_is_ever_in_sight()
+    {
+        // The shader looks only for the nearest fork, and sees 46 radii.
+        for (int seed = 0; seed < 16; seed++)
+        {
+            int[] forks = Enumerable.Range(0, 63).Where(i => TunnelRoute.WhatLies(i, seed) == Landmark.Fork).ToArray();
+            Assert.All(forks.Zip(forks.Skip(1)), p => Assert.True((p.Second - p.First) * TunnelRoute.Stretch > 2 * 46));
+        }
+    }
+
+    [Fact]
+    public void The_shader_reads_back_how_far_and_where_the_end_is()
+    {
+        uint state = TunnelRoute.Pack(12.345, -40, 3);
+        Assert.Equal(12.345 * 6, (state & 0x3FFFF) / 128.0, 2);
+        Assert.Equal(40, (state >> 18) / 160.0, 2);
+        Assert.Equal(0x3FFFFu, TunnelRoute.Pack(1e9, 1e9, 3) & 0x3FFFF);  // a very long trip stays in its bits
+        Assert.Equal(0x3FFFu, TunnelRoute.Pack(0, 1e9, 3) >> 18);         // and an end beyond sight reads as none
+        Assert.Equal(0u, TunnelRoute.Pack(5, 0, 0) & 0x3FFFF);            // nothing to pass: the field is a ripple's, and there is none
+        Assert.Equal(2.5, (TunnelRoute.PackRipple(2.5) - 1) / 1024.0, 2);
+        Assert.Equal(0u, TunnelRoute.PackRipple(Wake.Seconds + 1));
+        Assert.True(TunnelRoute.PackRipple(Wake.Seconds - 0.001) < 1 << 18);
+    }
+
+    [Theory]
+    [InlineData(10), InlineData(62.3), InlineData(987)]
+    public void The_size_carries_what_the_tunnel_stands_on(double radius)
+    {
+        float size = TunnelRoute.PackSize(radius, TunnelAnchor.Exit, 63, 13);
+        uint bits = BitConverter.SingleToUInt32Bits(size);
+        Assert.InRange(size / radius, 0.999, 1.001);
+        Assert.Equal((2u, 63u, 13u), (bits & 3, (bits >> 2) & 63, (bits >> 8) & 15));
+    }
+
+    [Theory]
+    [InlineData(0, 1), InlineData(0.5, 1), InlineData(1, 0), InlineData(1.05, 0), InlineData(1.9, 1), InlineData(2.1, 0)]
+    public void It_is_orange_while_unsteady_and_blue_when_it_can_be_entered(double stage, double unsteady) =>
+        Assert.Equal(unsteady, MouthCycle.Unsteady(stage), 6);
+
+    [Theory]
+    [InlineData(0, 1), InlineData(0.38, 1), InlineData(0.75, 0), InlineData(1, 0), InlineData(1.9, 0), InlineData(2.2, 0)]
+    public void It_begins_dark_and_only_begins_so(double stage, double dark) =>
+        Assert.Equal(dark, MouthCycle.Dark(stage), 6);
+}

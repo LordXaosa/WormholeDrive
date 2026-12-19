@@ -1,0 +1,717 @@
+using Keen.Game2.Simulation.WorldObjects.Characters;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.VRage.Core;
+using Keen.VRage.Core.Game.Data;
+using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.DCS.Components;
+using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Physics.Data;
+using SE2Core;
+using WormholeDrive.Rules;
+
+namespace WormholeDrive.Game.Server;
+
+/// <summary>
+/// Runs every trip. Going in moves the travellers to their own lane, far from everything, where they wait while the tunnel
+/// plays and the clock counts their way along the path; coming out moves them to the exit (or, if they steered, to where
+/// they had got to) and sets them flying as fast as they went in. Their gyros and dampeners are off all the while. Two moves in all, the way the game's own fast travel works,
+/// so nothing ever has to fly faster than the game allows.
+/// </summary>
+internal sealed class TripRunner(Session session, Func<WormholeConfig> config, ServerNews news, MouthWatch watch, TripJournal journal)
+{
+    private const float SteerThreshold = 0.2f;
+    private const float CoastBreak = 0.03f;
+    private const double AlignSeconds = 8, StuckSeconds = 45; // a ship that went in askew turns to face forward; a trip that can't find room is forced out
+    private const double PreloadAhead = 6, StrandedCheckEvery = 5;
+
+    private readonly List<Trip> _trips = new();
+    private readonly List<Coasting> _coasting = new();
+    private readonly List<Emerging> _emerging = new();
+    private readonly DarkPassage _dark = new(session, news);
+    private readonly Random _chance = new();
+    private readonly Clearway _clearway = new(session, config);
+    private readonly Floaters _floaters = new(news);
+    /// <summary>Those just out, kept on their feet for a moment longer.</summary>
+    private readonly List<(Crew Crew, long Trip, double Until)> _landing = new();
+    private const double ClearFirst = 8, TellFirst = 1.2; // seconds before a ship comes out
+    private readonly TransitLanes _lanes = new(journal.NextLane);
+    private readonly List<(Landing Landing, double Until)> _releasing = new();
+    private readonly HashSet<int> _unknownLanes = new();
+    /// <summary>When each mouth is clear of the last ship that came out of it.</summary>
+    private readonly Dictionary<long, double> _clearAt = new();
+    private long _nextId = 1;
+
+    /// <summary>Opens the wormhole of a saved trip again: its entrance, long shut, and its exit.</summary>
+    public Func<TripNote, TripEnd, (Mouth Entrance, Mouth Exit)>? Reopen { get; set; }
+    private double _checkedStrandedAt, _floatersFailed = double.NegativeInfinity;
+
+    public IReadOnlyList<Trip> Trips => _trips;
+
+    /// <summary>Everything on a trip now: a second trip must never take any of it.</summary>
+    private HashSet<Entity> Busy() => _trips.SelectMany(t => t.Group.Members).ToHashSet();
+
+    /// <summary>Takes <paramref name="group"/> in through <paramref name="mouth"/>. False, with the reason, if it can't go.</summary>
+    /// <param name="held">Its dampeners, if the wormhole has held them off already.</param>
+    /// <param name="wreck">It is what is left of a ship the wormhole shut on.</param>
+    public bool Start(Travellers group, Mouth mouth, ShipProfile profile, Dampeners? held, double now, out string why, bool wreck = false)
+    {
+        why = "";
+        if (!group.LeaveOut(Busy()))
+            return false; // already on its way, or in a lane
+        WormholeConfig rules = config();
+        Mouth exit = mouth.Hole.OtherEnd(mouth);
+        var path = JumpPath.Between(mouth.Door.Centre, exit.Door.Centre);
+        int lane = -1;
+        List<Trip> shared = _trips.Where(t => t.Hole == mouth.Hole && t.EntranceId == mouth.Key && t.Stage != TripStage.Done
+            && Sharing.Together(rules.TunnelSharing, GateLinks.Allied(session, t.Group.Root, group.Root))).ToList();
+        if (shared.Count > 0)
+            shared = shared.Where(t => t.Lane == shared[0].Lane).ToList(); // (two who may not share, each with friends of their own)
+        double speed = rules.ExitSpeedFor(group.Speed);
+        // Straight from one wormhole into the next: what the last one still held is let go first, so it is logged as it was.
+        foreach (Coasting last in _coasting.Where(c => c.Group.Members.Any(group.Members.Contains)).ToList())
+        {
+            _coasting.Remove(last);
+            last.Dampers?.Release();
+        }
+        SwitchLock<PowerableBlockComponent> gyros;
+        Dampeners? dampers = null;
+        try
+        {
+            gyros = Gyros.Log(group);
+            dampers = Dampeners.Log(group);
+            if (held != null)
+                dampers.Join(held);
+            lane = shared.Count > 0 ? shared[0].Lane : _lanes.Take();
+            // (One note for the whole tunnel: whoever is found in it after a crash comes out at the same exit.)
+            journal.Record(lane, new TripEnd(exit.Door.Centre, exit.Door.Axis, speed, [.. shared.SelectMany(t => t.Gyros?.OffSpots ?? []), .. gyros.OffSpots],
+                [.. shared.SelectMany(t => t.Dampers?.Names ?? []), .. dampers.Names]) { Notes = shared.Count > 0 ? journal.EndOf(lane)?.Notes : null }, _lanes.Next);
+        }
+        catch (Exception ex)
+        {
+            if (lane >= 0 && shared.Count == 0)
+                _lanes.Release(lane);
+            dampers?.Release();
+            Log.Write($"Trip not started, its way back couldn't be written down: {ex.Message}");
+            why = "The wormhole is unstable (see the plugin's log).";
+            return false;
+        }
+
+        Quaternion frame = Frame(mouth.Door.Axis, group.Root);
+        var from = new WorldTransform(profile.Centre, frame);
+        // (Nobody steers out of the dark passage.)
+        bool dark = mouth.Hole.DarkSeconds != null;
+        Voyage voyage = mouth.Hole.DarkSeconds is { } dread
+            ? new Voyage(path, now, double.MaxValue, dread, rules.GraceSeconds, rules.SteerHoldSeconds)
+            : new Voyage(path, now, 1e6 / rules.SecondsPer1000Km, rules.MinTripSeconds, rules.GraceSeconds, rules.SteerHoldSeconds);
+        double cruise = dark ? Math.Min(15, rules.CruiseSpeed) : rules.CruiseSpeed; // (slow in there, so that blasts stay where they went off)
+        long id = _nextId++;
+        // Its place among the others in there: behind them all, out of sight in the mist at first, and then it catches up.
+        Bubble bubble = Bubble.Round(group.Hull(profile.Centre, Flying.Frame(mouth.Door.Axis)));
+        Course course = Course.Join(shared.Where(t => t.Bubble != null).Select(t => (t.Course, t.Bubble!)).ToList(), bubble, voyage.Seconds, mouth.Cycle.Radius, profile.HalfLength, (int)(id * 7 % 64),
+            Math.Max(1, group.SpeedAlong(mouth.Door.Axis)) - cruise, speed - cruise);
+        double since = shared.Count > 0 ? shared[0].TunnelSince : now;
+        Vector3D axis = Vector3D.Normalize(mouth.Door.Axis);
+        double start = cruise * (now - since) + course.Along(0, false);
+        var to = new WorldTransform(TransitLanes.PositionOf(lane) + axis * start, frame);
+        double speedIn = Math.Max(1, group.SpeedAlong(mouth.Door.Axis));
+        try
+        {
+            group.SteadyTheFloating();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Someone afloat aboard couldn't be steadied, they come along all the same: {ex.Message}");
+        }
+        Vector3 was = (Vector3)(mouth.Door.Axis * speedIn);
+        try
+        {
+            group.Move(from, to, (Vector3)(axis * (cruise + 60 * (course.Along(1 / 60.0, false) - course.Along(0, false)))));
+        }
+        catch (Exception ex)
+        {
+            // All or none: whoever was moved already goes back to the others.
+            Log.Write($"Trip not started, the ship couldn't be moved whole: {ex}");
+            group.MoveBack(to, from, was, lane);
+            if (shared.Count == 0)
+                _lanes.Release(lane);
+            dampers.Release();
+            why = "The wormhole is unstable (see the plugin's log).";
+            return false;
+        }
+        var crew = new Crew(group);
+        crew.Moved(now);
+        try
+        {
+            // (Again, now that its course is known: so that a save made on the way can be flown on from.)
+            TripEnd known = journal.EndOf(lane)!;
+            var note = new TripNote(now - since, voyage.Seconds, cruise, course.Home, course.Behind, course.Wide, course.Size, course.Seed, course.SpeedIn, course.SpeedOut, dark,
+                mouth.Door.Centre, mouth.Cycle.Radius, speed, path.Distance / 1000, gyros.OffSpots.ToArray(), dampers.Names);
+            journal.Record(lane, known with { Notes = [.. shared.Count > 0 ? known.Notes ?? [] : [], note] }, _lanes.Next);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"A save made during this trip will bring the ship straight out at its exit: {ex.Message}");
+        }
+        mouth.Hole.Riding++;
+        WorldTransform led = group.Root.Data.GetWorldTransform();
+        var ride = new RideNews(id, lane, mouth.Door.Axis, mouth.Id, exit.Id, mouth.Door.Centre - profile.Centre, Emerges(mouth.Hole, early: false) ? Inside(profile.HalfLength, exit) : -Clear(profile.HalfLength),
+            mouth.Cycle.Radius, exit.Cycle.Radius, speedIn, speed, path.Distance / 1000, voyage.Seconds, 0)
+        {
+            Middle = Vector3D.Transform(to.Position - led.Position, Quaternion.Inverse(led.Orientation)), Start = start, Dark = dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
+        };
+        var trip = new Trip(id, group, lane, frame) { News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, TunnelRadius = mouth.Cycle.Radius, Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * profile.HalfLength, voyage.Seconds, rules.DarkDamage) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since, Turned = led.Orientation, FromMiddle = led.Position - to.Position, ExitSpeed = speed, Gyros = gyros, Voyage = voyage, Hole = mouth.Hole, ExitMouth = exit, HalfLength = profile.HalfLength, Width = profile.Width };
+        _trips.Add(trip);
+        WormholeDrive.WormholePlugin.Say($"Trip {trip.Id} begins: {group.Members.Count} travelling {path.Distance / 1000:0} km, {voyage.Seconds:0} s.");
+        Log.Write($"Trip {trip.Id}{(dark ? " (dark)" : "")}: {group.Members.Count} travelling {path.Distance / 1000:0} km in lane {lane}{(shared.Count > 0 ? $" behind {shared.Count} more ({-course.Home:0} m back)" : "")}, {voyage.Seconds:0.0} s, in at {speed:0} m/s, {gyros.Count} gyros off.");
+        Fly(trip, rules, now, 1 / 60.0);
+        news.ToPeople(group.People, new News { Ride = ride });
+        return true;
+    }
+
+    public void Tick(double now, double seconds)
+    {
+        WormholeConfig rules = config();
+        foreach (Trip trip in _trips.ToList())
+        {
+            try
+            {
+                Advance(trip, rules, now, seconds);
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"Trip {trip.Id} failed, taking it out where it was going: {ex}");
+                try
+                {
+                    if (trip.Stage == TripStage.Riding)
+                        BeginLeaving(trip, rules, now, early: false);
+                    else
+                        Finish(trip, now);
+                }
+                catch (Exception again)
+                {
+                    Log.Write($"Trip {trip.Id} couldn't be ended cleanly: {again.Message}. Its lane will be checked for strays.");
+                    Drop(trip);
+                    trip.Landing?.Dispose();
+                }
+            }
+        }
+        try
+        {
+            _floaters.Tick(_trips, now, seconds);
+        }
+        catch (Exception ex)
+        {
+            if (now - _floatersFailed > 60)
+                Log.Write($"People afloat in a tunnel couldn't be looked after: {ex}");
+            _floatersFailed = now;
+        }
+        // Someone on their own who got aboard another's ship: theirs is no trip any more.
+        foreach (Trip empty in _trips.Where(t => t.Voyage != null && t.Group.Members.Count == 0).ToList())
+            Finish(empty, now);
+        Coast(now);
+        _clearway.Tick(now);
+        Emerge(now, seconds);
+        foreach (var item in _landing.ToList())
+        {
+            item.Crew.Keep(now, seconds);
+            if (now < item.Until && item.Crew.Group.Alive)
+                continue;
+            _landing.Remove(item);
+            if (item.Crew.PutBack > 0)
+                Log.Write($"Trip {item.Trip}: someone aboard was thrown about {item.Crew.PutBack} times (up to {item.Crew.Furthest:0.0} m a step) and put back in their place.");
+        }
+        foreach (var item in _releasing.Where(r => r.Until <= now).ToList())
+        {
+            item.Landing.Dispose();
+            _releasing.Remove(item);
+        }
+        if (now - _checkedStrandedAt > StrandedCheckEvery)
+        {
+            _checkedStrandedAt = now;
+            try
+            {
+                Rescue(rules, now);
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"Looking for stranded ships failed: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>The trip in a lane as news for someone who turns up in it (a player who rejoined), or null.</summary>
+    /// <param name="mine">Says whose trip it is, where several share the lane.</param>
+    public RideNews? RideIn(int lane, double now, Func<Travellers, bool> mine) =>
+        (_trips.FirstOrDefault(t => t.Lane == lane && mine(t.Group)) ?? _trips.FirstOrDefault(t => t.Lane == lane)) is { News: { } ride } trip ? ride with { Age = now - trip.StartedAt } : null;
+
+    /// <summary>The ride of the trip a player is aboard, whatever its lane: for someone who (re)joins while already travelling.</summary>
+    public RideNews? RideFor(double now, Func<Travellers, bool> mine) =>
+        _trips.FirstOrDefault(t => mine(t.Group)) is { News: { } ride } trip ? ride with { Age = now - trip.StartedAt } : null;
+
+    /// <summary>
+    /// Flies a travelling ship along its course: gyros and dampeners off, whoever switches them on, and moved by the wormhole
+    /// alone, swaying and leaning as if it flew the tunnel itself.
+    /// </summary>
+    private void Fly(Trip trip, WormholeConfig rules, double now, double seconds)
+    {
+        try
+        {
+            trip.Gyros?.Hold();
+            trip.Dampers?.Hold();
+            trip.Group.DropAbandonedControls();
+            if (trip.Voyage == null || trip.Group.Root.Gone() || !trip.Group.Root.Data.TryGet<WorldTransform>(out WorldTransform here))
+                return;
+            double t = Math.Min(now - trip.StartedAt, trip.Voyage.Seconds);
+            if (t > trip.Voyage.Seconds - trip.Course.Running)
+                trip.Runs ??= !_trips.Any(o => o != trip && o.Lane == trip.Lane && o.Course.Home > trip.Course.Home) && _trips.Any(o => o != trip && o.Lane == trip.Lane);
+            if (!trip.IsShip && t > Math.Max(1, trip.Course.Gliding))
+                return; // on their own, and up with the others: free to fly about (Floaters)
+            const double soon = 1 / 60.0;
+            (Vector3D at, Quaternion turn) = Place(trip, rules, now, t);
+            (Vector3D next, Quaternion turnNext) = Place(trip, rules, now + soon, Math.Min(t + soon, trip.Voyage.Seconds)); // (one that waits for its turn at the exit waits in its place)
+            Vector3D off = at - here.Position;
+            double far = off.Length();
+            // Gently back onto its course if something pushed it off.
+            Vector3D velocity = (next - at) / soon + (far is > 0.01 and < 1000 ? off * Math.Min(3, 20 / far) : Vector3D.Zero);
+            Vector3 turning = trip.Wreck ? (Vector3)(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame) * 0.3) // (round the way it goes, so it still fits through its exit)
+                : Flying.Turn(turn, turnNext) * (float)(1 / soon) + Flying.Turn(here.Orientation, turn) * 4f;
+            trip.Group.Fly(velocity, turning, trip.Flying == default ? Vector3D.Zero : velocity - trip.Flying);
+            trip.Flying = velocity;
+        }
+        catch (Exception ex)
+        {
+            if (!trip.HoldFailed)
+                Log.Write($"Trip {trip.Id}: it could not be flown as it should: {ex.Message}");
+            trip.HoldFailed = true; // said once; the trip goes on
+        }
+    }
+
+    /// <summary>Where the leading ship should be at a moment, and how it should be turned.</summary>
+    private static (Vector3D At, Quaternion Turn) Place(Trip trip, WormholeConfig rules, double now, double t)
+    {
+        Quaternion way = Flying.Frame(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame));
+        double along = trip.Cruise * (now - trip.TunnelSince) + trip.Course.Along(t, trip.Runs == true);
+        // A ship that went in at an angle (a knock on the way in) turns gently to face the way it travels.
+        Quaternion turned = trip.Turned;
+        if (trip.IsShip && !trip.Wreck)
+        {
+            double k = Math.Clamp((t - 1.0) / AlignSeconds, 0, 1);
+            turned = Quaternion.Slerp(trip.Turned, way, (float)(k * k * (3 - 2 * k)));
+        }
+        Pose p = Flying.At(trip.Course, t, along, way, new Pose(trip.FromMiddle, turned));
+        return (TransitLanes.PositionOf(trip.Lane) + p.At, p.Turn);
+    }
+
+    private void Advance(Trip trip, WormholeConfig rules, double now, double seconds)
+    {
+        if (!trip.Group.Alive)
+        {
+            Log.Write($"Trip {trip.Id}: the ship is gone.");
+            Finish(trip, now);
+            return;
+        }
+        trip.Crew?.Keep(now, seconds);
+        Fly(trip, rules, now, 0);
+        if (trip.Storm is { } storm && trip.Stage == TripStage.Riding)
+            try
+            {
+                _dark.Tick(trip, storm, now - trip.StartedAt, _trips.Where(o => o.Lane == trip.Lane).SelectMany(o => o.Group.People).ToList());
+            }
+            catch (Exception ex)
+            {
+                storm.Next = int.MaxValue; // the trip goes on without it
+                Log.Write($"Trip {trip.Id}: its storm broke off: {ex}");
+            }
+        if (trip.Stage == TripStage.Riding && trip.Voyage is { } voyage)
+        {
+            switch (voyage.Step(now, trip.Group.Thrusting(SteerThreshold)))
+            {
+                case VoyageEnd.Arrived:
+                    BeginLeaving(trip, rules, now, early: false);
+                    break;
+                case VoyageEnd.LeftEarly:
+                    BeginLeaving(trip, rules, now, early: true);
+                    break;
+                default:
+                    if (trip.Landing == null && voyage.Remaining(now) < PreloadAhead && trip.ExitMouth != null)
+                        trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ExitMouth.Door.Centre, trip.ExitMouth.Door.Axis), trip.ExitMouth.Door.Axis, now);
+                    break;
+            }
+        }
+        if (trip.ExitMouth is { } out1 && !trip.Early && Emerges(trip.Hole, trip.Early) && trip.Voyage is { } way1)
+        {
+            double left = way1.Remaining(now);
+            if (left < ClearFirst)
+                _clearway.Clear(out1.Key, out1.Door.Centre, -out1.Door.Axis, out1.Cycle.Radius, Inside(trip.HalfLength, out1) + trip.HalfLength + 10, Arriving(out1, trip), now, seconds);
+            // Told before it is there, or it would be seen standing behind the opening for a moment.
+            if (left < TellFirst && !trip.Announced)
+            {
+                trip.Announced = true;
+                news.ToAll(new News { Passing = new MouthPassing(out1.Id, On: true) });
+            }
+        }
+        if (trip.Stage == TripStage.Leaving && now - trip.LeavingSince > StuckSeconds)
+        {
+            Log.Write($"Trip {trip.Id}: no room to come out after {StuckSeconds:0} s, brought out where it is.");
+            trip.Landing?.Dispose();
+            trip.Landing = null;
+            Arrive(trip, rules, now);
+            return;
+        }
+        if (trip.Stage != TripStage.Leaving || trip.Landing != null && !trip.Landing.Poll(now))
+            return;
+        if (trip.Landing is { NoRoom: true } full && trip.Looked < 3)
+        {
+            // Never into something solid: looked for further and further out, while the ship waits in the tunnel.
+            trip.Looked++;
+            full.Dispose();
+            Log.Write($"Trip {trip.Id}: no room at the far end, looking further out.");
+            trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ComeOut, trip.OutAxis), trip.OutAxis, now, RoomSearch * (1 + trip.Looked));
+            return;
+        }
+        // One at a time out of a mouth: the next waits in the tunnel until the last has cleared it.
+        if (trip.ExitMouth is { } way && !trip.Early && _clearAt.TryGetValue(way.Id, out double clear) && now < clear)
+            return;
+        Arrive(trip, rules, now);
+        if (trip.ExitMouth != null && !trip.Early)
+            _clearAt[trip.ExitMouth.Id] = now + Math.Min(15, WayOut(trip) / Math.Max(trip.ExitSpeed, 1) + 1);
+    }
+
+    /// <summary>Everyone who belongs behind an exit now: those on their way out of it.</summary>
+    private HashSet<Entity> Arriving(Mouth exit, Trip? next) => [.. _emerging.Where(e => e.Mouth == exit).SelectMany(e => e.Group.Members.Concat(e.Adrift)), .. next?.Group.Members ?? []];
+
+    /// <summary>A warhead has collapsed a wormhole: everyone riding it is dropped where they had got to, out in open space.</summary>
+    public void LoseInSpace(Wormhole hole, double now)
+    {
+        WormholeConfig rules = config();
+        foreach (Trip trip in _trips.Where(t => t.Hole == hole && t.Stage == TripStage.Riding && t.Voyage != null).ToList())
+        {
+            BeginLeaving(trip, rules, now, early: true);
+            Log.Write($"Trip {trip.Id}: dropped out {trip.Voyage!.Progress(now) * 100:0}% of the way, the wormhole collapsed.");
+        }
+    }
+
+    /// <summary>Whose tunnel a lane is.</summary>
+    public Wormhole? HoleOf(int lane) => _trips.FirstOrDefault(t => t.Lane == lane)?.Hole;
+
+    /// <summary>Whether a ship is coming out of a mouth, or just about to.</summary>
+    public bool ComingOut(long mouth, double now) => _emerging.Any(e => e.Mouth.Id == mouth)
+        || _trips.Any(t => t.ExitMouth?.Id == mouth && !t.Early && Emerges(t.Hole, t.Early) && t.Voyage?.Remaining(now) < ClearFirst);
+
+    private void BeginLeaving(Trip trip, WormholeConfig rules, double now, bool early)
+    {
+        trip.Stage = TripStage.Leaving;
+        trip.Early = early;
+        trip.LeavingSince = now;
+        if (early && trip.Voyage != null)
+        {
+            Vector3D at = trip.Voyage.PositionAt(now);
+            if (trip.Hole?.DarkSeconds != null)
+            {
+                // The dark passage never lets out where you aimed: it throws you out somewhere near, further the longer you were in.
+                double spread = Math.Clamp(trip.Voyage.MetresTravelled(now) * 0.08, 250, 8000) * _chance.NextDouble();
+                double z = 2 * _chance.NextDouble() - 1, a = 2 * Math.PI * _chance.NextDouble(), r = Math.Sqrt(1 - z * z);
+                at += new Vector3D(r * Math.Cos(a), r * Math.Sin(a), z) * spread;
+            }
+            trip.ComeOut = at;
+            trip.OutAxis = trip.Voyage.Path.Direction;
+            trip.Landing?.Dispose();
+            trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ComeOut, trip.OutAxis), trip.OutAxis, now);
+            Log.Write($"Trip {trip.Id}: steered out after {trip.Voyage.MetresTravelled(now) / 1000:0} km.");
+        }
+        else if (trip.ExitMouth != null)
+        {
+            trip.ComeOut = trip.ExitMouth.Door.Centre;
+            trip.OutAxis = trip.ExitMouth.Door.Axis;
+            trip.Landing ??= Prepare(trip, ArrivalCentre(trip, trip.ComeOut, trip.OutAxis), trip.OutAxis, now);
+        }
+    }
+
+    /// <summary>
+    /// Where the middle of the ship goes. Out of a ship's exit, in open space, it starts behind the opening, still out of sight in
+    /// the mist inside, so it is seen to come flying out of it. Out of a station gate, or where it steered out, it starts wholly in front, clear of the station.
+    /// </summary>
+    private static Vector3D ArrivalCentre(Trip trip, Vector3D mouth, Vector3D axis)
+    {
+        return mouth + Vector3D.Normalize(axis) * (Emerges(trip.Hole, trip.Early) && trip.ExitMouth is { } exit ? -Inside(trip.HalfLength, exit) : Clear(trip.HalfLength));
+    }
+
+    /// <summary>How far behind the opening the middle of a ship is as it starts to come out.</summary>
+    private static double Inside(double halfLength, Mouth exit) => halfLength + Doorway.Deep(exit.Cycle.Radius);
+    /// <summary>How far a ship flies from where it is let out until its stern is out of the opening.</summary>
+    private static double WayOut(Trip trip) => Emerges(trip.Hole, trip.Early) && trip.ExitMouth is { } exit ? Inside(trip.HalfLength, exit) + trip.HalfLength : 0;
+    private static bool Emerges(Wormhole? hole, bool early) => !early && hole is { IsGate: false };
+    private static double Clear(double halfLength) => halfLength + 10;
+
+    // How far the free-space search may look. Small on purpose: its probe box is inflated by this and wakes every voxel
+    // chunk it touches, so a wide search near a planet stalls the server. Widened in small steps only when there is no room.
+    private const float RoomSearch = 300;
+
+    /// <summary>Gets the far end loaded and checks for room exactly where the ship will be put.</summary>
+    private Landing Prepare(Trip trip, Vector3D centre, Vector3D axis, double now, float within = RoomSearch)
+    {
+        double half = Math.Max(trip.HalfLength, 1), across = Math.Max(trip.Width, 2) / 2 + 2;
+        return new Landing(session, centre, Quaternion.CreateFromForwardUp((Vector3)axis, Perpendicular((Vector3)axis)), new Vector3D(across, across, half + 5), within, now);
+    }
+
+    private void Arrive(Trip trip, WormholeConfig rules, double now)
+    {
+        // Measured before strays are taken along: a jetpacker drifting far off in the lane mustn't move where the ship lands.
+        ShipProfile here = trip.Group.Measure(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame));
+        trip.Group.Gather(here.Centre, Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame), here.HalfLength);
+        int own = trip.Group.Members.Count;
+        trip.Group.TakeAlong(session, trip.Lane, _trips.Where(t => t != trip && t.Lane == trip.Lane).Select(t => t.Group).ToList());
+        Vector3D axis = Vector3D.Normalize(trip.OutAxis);
+        Vector3D shift = trip.Landing?.Shift ?? Vector3D.Zero;
+        // Out of an opening it comes through the middle of it. What was in the way as it was looked at is most often the ship before
+        // it, long gone, or something the wormhole has pushed aside since: only what never moves counts.
+        if (shift.LengthSquared() > 1 && Emerges(trip.Hole, trip.Early) && !_clearway.Blocked(ArrivalCentre(trip, trip.ComeOut, axis), here.HalfLength + here.Width / 2))
+            shift = Vector3D.Zero;
+        Vector3D centre = ArrivalCentre(trip, trip.ComeOut, axis) + shift;
+
+        Quaternion outFrame = trip.ExitMouth != null && Vector3D.Dot(axis, Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame)) < 0.9999
+            ? Frame(axis, trip.Group.Root) : trip.Frame;
+        var velocity = (Vector3)(axis * trip.ExitSpeed);
+        // What was blown off it comes out with it and drifts on as it did; only the ship and its crew are flown out.
+        List<Entity> adrift = trip.Storm != null ? trip.Group.Members.Skip(own).ToList() : [];
+        trip.Group.Move(new WorldTransform(here.Centre, trip.Frame), new WorldTransform(centre, outFrame), velocity, adrift);
+        trip.Group.Leave(adrift);
+        trip.Group.ReleaseTheFloating();   // no tether to the ship once they are out: brake against space again
+        if (trip.Wreck && trip.Group.Root.Data.TryGet<RigidBodyData>(out RigidBodyData rolls))
+            trip.Group.Root.Data.TryWrite(new RigidBodyData(rolls.LinearVelocity, (Vector3)(axis * 0.3) + new Vector3(0.03f, 0.05f, 0.02f)));
+        if (trip.ExitMouth != null)
+            watch.Spare(trip.ExitMouth, trip.Group.Members.Concat(adrift), now + 30);
+        // Held from the moment its stern is out: never braked while it is still in the opening.
+        double wayOut = Math.Min(20, WayOut(trip) / Math.Max(trip.ExitSpeed, 1));
+        if (rules.ExitHoldSeconds + wayOut > 0)
+            _coasting.Add(new Coasting(trip.Group, velocity, now + wayOut + rules.ExitHoldSeconds, trip.Dampers) { NoSteeringBefore = now + wayOut });
+        else
+            trip.Dampers?.Release();
+        trip.Arrived = true;
+        if (trip.Crew != null || trip.Group.People.Any())
+        {
+            var crew = new Crew(trip.Group);
+            crew.Moved(now);
+            _landing.Add((crew, trip.Id, now + 4));
+            if (trip.Crew is { PutBack: > 0 } thrown)
+                Log.Write($"Trip {trip.Id}: on the way someone aboard was thrown about {thrown.PutBack} times (up to {thrown.Furthest:0.0} m a step) and put back in their place.");
+        }
+        if (trip.Early)
+            news.ToAll(new News { Mouth = new MouthNews(-trip.Id, centre - axis * (here.HalfLength + 5), axis, Math.Max(10, here.Width * 0.8), MouthKind.Exit, 0, 0.5) });
+        else if (trip.ExitMouth is { } mouth)
+        {
+            if (Emerges(trip.Hole, trip.Early))
+            {
+                news.ToAll(new News { Passing = new MouthPassing(mouth.Id, On: true) });
+                _emerging.Add(new Emerging(mouth, trip.Group, here.HalfLength, now + 60) { Trip = trip, Adrift = adrift });
+            }
+            else
+                news.ToAll(new News { Touched = new MouthTouched(mouth.Id, centre) });
+        }
+        news.ToPeople(trip.Group.People, new News { Over = new RideOver(trip.Id, trip.Early) });
+        WormholeDrive.WormholePlugin.Say($"Trip {trip.Id} out {(trip.Early ? "early" : "at the exit")}.");
+        Log.Write($"Trip {trip.Id}: out {(trip.Early ? "early" : "at the exit")}{(trip.Storm is { } was1 ? $", {100 * was1.Lost:0}% of it gone after {was1.Next} blasts ({was1.OnHull} on it), {adrift.Count} pieces adrift" : "")}{(shift.LengthSquared() > 1 ? $", moved {shift.Length():0} m to clear room" : "")}.");
+        Finish(trip, now);
+    }
+
+    private void Finish(Trip trip, double now)
+    {
+        Drop(trip);
+        if (trip.Landing != null)
+            _releasing.Add((trip.Landing, now + 10));
+    }
+
+    private void Drop(Trip trip)
+    {
+        trip.Stage = TripStage.Done;
+        _trips.Remove(trip);
+        try
+        {
+            trip.Gyros?.Release();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Trip {trip.Id}: not every gyro could be put back as it was: {ex.Message}");
+        }
+        if (!trip.Arrived)
+            trip.Dampers?.Release(); // else they come back on once it has flown clear (Coast)
+        if (!_trips.Any(t => t.Lane == trip.Lane))
+            _lanes.Release(trip.Lane);
+        if (trip.Hole != null && !_emerging.Any(e => e.Trip == trip))
+            trip.Hole.Riding = Math.Max(0, trip.Hole.Riding - 1); // (else once it is wholly out of the opening)
+    }
+
+    /// <summary>Ships on their way out of an opening: says when the nose breaks its surface, and when the stern is out.</summary>
+    private void Emerge(double now, double seconds)
+    {
+        foreach (Emerging e in _emerging.ToList())
+        {
+            if (e.Group.Alive)
+                _clearway.Clear(e.Mouth.Key, e.Mouth.Door.Centre, -e.Mouth.Door.Axis, e.Mouth.Cycle.Radius, Inside(e.HalfLength, e.Mouth) + e.HalfLength, Arriving(e.Mouth, null), now, seconds);
+            double depth = e.Group.Alive ? e.Mouth.Door.Depth(e.Group.Measure(e.Mouth.Door.Axis).Centre) : double.PositiveInfinity;
+            if (!e.Touched && e.Group.Alive && depth + e.HalfLength > 0)
+            {
+                e.Touched = true;
+                news.ToAll(new News { Touched = new MouthTouched(e.Mouth.Id, e.Group.Measure(e.Mouth.Door.Axis).Centre) });
+            }
+            if (depth < e.HalfLength && now < e.Until)
+                continue;
+            _emerging.Remove(e);
+            if (e.Trip?.Hole is { } hole)
+                hole.Riding = Math.Max(0, hole.Riding - 1);
+            if (!_emerging.Any(o => o.Mouth == e.Mouth))
+                news.ToAll(new News { Passing = new MouthPassing(e.Mouth.Id, On: false) });
+        }
+    }
+
+    private void Coast(double now)
+    {
+        foreach (Coasting c in _coasting.ToList())
+        {
+            bool over = now >= c.Until || !c.Group.Alive;
+            try
+            {
+                over |= now >= c.NoSteeringBefore && c.Group.Thrusting(CoastBreak);   // the lightest touch lets them fly off, no tether
+                if (!over)
+                {
+                    c.Dampers?.Hold();
+                    c.Group.HoldSpeed(c.Velocity);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"A ship just out of a wormhole couldn't be kept at its speed: {ex.Message}");
+                over = true;
+            }
+            if (!over)
+                continue;
+            _coasting.Remove(c);
+            c.Dampers?.Release();
+        }
+    }
+
+    /// <summary>
+    /// Finds travellers in a lane with no trip: left there when the game closed or crashed mid-trip, or by a save made then.
+    /// The journal says where their lane comes out.
+    /// </summary>
+    private void Rescue(WormholeConfig rules, double now)
+    {
+        var busy = _trips.Select(t => t.Lane).ToHashSet();
+        foreach (Entity e in session.GetEntitiesOfType<CubeGridComponent>().Concat(session.GetEntitiesOfType<CharacterComponent>()).ToList())
+        {
+            if (e.Gone() || !e.Data.TryGet<WorldTransform>(out WorldTransform at))
+                continue;
+            int lane = TransitLanes.LaneAt(at.Position);
+            if (lane < 0 || busy.Contains(lane) || Travellers.IsStatic(e))
+                continue;
+            if (journal.EndOf(lane) is not { } end)
+            {
+                if (_unknownLanes.Add(lane))
+                    Log.Write($"Something is stranded in wormhole lane {lane}, but the journal doesn't say where that lane comes out.");
+                continue;
+            }
+            if (!_lanes.TryTake(lane))
+                continue;
+            if (GoOn(rules, lane, end, now))
+            {
+                busy.Add(lane);
+                continue;
+            }
+            Travellers group = Travellers.Gather(session, e);
+            group.TakeAlong(session, lane);
+            ShipProfile size = group.Measure(end.Axis);
+            var trip = new Trip(_nextId++, group, lane, at.Orientation)
+            {
+                ExitSpeed = end.ExitSpeed, Gyros = end.GyrosOff is { } off ? Gyros.LogStranded(group, off) : null,
+                Dampers = end.Dampened is { } on ? Dampeners.LogStranded(group, on) : null,
+                Stage = TripStage.Leaving, ComeOut = end.Exit, OutAxis = end.Axis, HalfLength = size.HalfLength, Width = size.Width, Early = true,
+            };
+            trip.Landing = Prepare(trip, ArrivalCentre(trip, end.Exit, end.Axis), end.Axis, now);
+            _trips.Add(trip);
+            busy.Add(lane);
+            Log.Write($"Bringing {group.Members.Count} stranded in lane {lane} out at their exit.");
+        }
+    }
+
+    /// <summary>Flies on, from where they are, the ships of a saved world that stand in a lane. False if it can't be told how far they had come.</summary>
+    private bool GoOn(WormholeConfig rules, int lane, TripEnd end, double now)
+    {
+        if (end.Notes is not { Length: > 0 } notes || Reopen == null)
+            return false;
+        try
+        {
+            Vector3D axis = Vector3D.Normalize(end.Axis), middle = TransitLanes.PositionOf(lane);
+            bool Here(Entity e) => !e.Gone() && e.Data.TryGet<WorldTransform>(out WorldTransform at) && TransitLanes.LaneAt(at.Position) == lane;
+            var ships = new List<(Travellers Group, ShipProfile Size)>();
+            var taken = new HashSet<Entity>();
+            List<Entity> loose = session.GetEntitiesOfType<CubeGridComponent>().Where(Here).OrderByDescending(g => g.Data.TryGet<BoundingBoxData>(out var box) && box.BoundingBox.IsValid ? box.BoundingBox.Volume() : 0)
+                .Concat(session.GetEntitiesOfType<CharacterComponent>().Where(Here)).ToList();
+            foreach (Entity one in loose)
+            {
+                if (taken.Contains(one) || ships.Count > 0 && one.TryGet<CharacterComponent>() != null)
+                    continue;
+                Travellers group = Travellers.Gather(session, one);
+                // More there than ever went in: what is small is wreckage, and goes with the ship it is nearest to.
+                if (ships.Count >= notes.Length)
+                    break;
+                taken.UnionWith(group.Members);
+                ships.Add((group, group.Measure(axis)));
+            }
+            if (Resume.Match(notes, ships.Select(s => Vector3D.Dot(s.Size.Centre - middle, axis)).ToList()) is not { } found)
+                return false;
+            (Mouth entrance, Mouth exit) = Reopen(found[0].Note, end);
+            double since = now - found.Select(f => f.Note.Entered + f.Elapsed).Average();
+            var all = ships.Select(s => s.Group).ToList();
+            for (int i = 0; i < ships.Count; i++)
+            {
+                (TripNote note, double elapsed) = found[i];
+                (Travellers group, ShipProfile size) = ships[i];
+                group.TakeAlong(session, lane, all.Where(g => g != group).ToList());
+                WorldTransform led = group.Root.Data.GetWorldTransform();
+                Quaternion way = Flying.Frame(axis), lean = Flying.At(note.Course, elapsed, 0, way, new Pose(default, Quaternion.Identity)).Turn, back = Quaternion.Inverse(lean);
+                double started = now - elapsed;
+                var ride = new RideNews(_nextId++, lane, axis, entrance.Id, exit.Id, -axis * (size.HalfLength + Doorway.Deep(note.Radius)), Inside(size.HalfLength, exit),
+                    note.Radius, note.Radius, Math.Max(1, note.Cruise + note.SpeedIn), note.ExitSpeed, note.Kilometres, note.Seconds, elapsed)
+                {
+                    Middle = Vector3D.Transform(size.Centre - led.Position, Quaternion.Inverse(led.Orientation)), Start = note.Along(note.Entered), Dark = note.Dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
+                };
+                var crew = new Crew(group);
+                var trip = new Trip(ride.Id, group, lane, Frame(axis, group.Root))
+                {
+                    News = ride with { Age = 0 }, Crew = crew, StartedAt = started, Cruise = note.Cruise, TunnelRadius = note.Radius, EntranceId = entrance.Key, Course = note.Course,
+                    Bubble = Bubble.Round(group.Hull(size.Centre, way)), TunnelSince = since, Turned = Quaternion.Normalize(back * led.Orientation), FromMiddle = Vector3D.Transform(led.Position - size.Centre, back),
+                    ExitSpeed = note.ExitSpeed, Gyros = Gyros.LogStranded(group, note.GyrosOff), Dampers = Dampeners.LogStranded(group, note.Dampened),
+                    Voyage = new Voyage(JumpPath.Between(entrance.Door.Centre, exit.Door.Centre), started, double.MaxValue, note.Seconds, note.Dark ? double.PositiveInfinity : rules.GraceSeconds, rules.SteerHoldSeconds),
+                    Hole = exit.Hole, ExitMouth = exit, HalfLength = size.HalfLength, Width = size.Width,
+                };
+                exit.Hole.Riding++;
+                _trips.Add(trip);
+                crew.Moved(now);
+                Fly(trip, rules, now, 1 / 60.0);
+                news.ToPeople(group.People, new News { Ride = ride });
+                Log.Write($"Trip {trip.Id}: goes on from the saved game in lane {lane}, {elapsed:0.0} of {note.Seconds:0.0} s on its way.");
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"The trip saved in lane {lane} can't go on, the ship comes out at its exit: {ex}");
+            foreach (Trip half in _trips.Where(t => t.Lane == lane).ToList())
+                _trips.Remove(half);
+            return false;
+        }
+    }
+
+    /// <summary>Facing along <paramref name="axis"/>, keeping the root's up as near as it can.</summary>
+    private static Quaternion Frame(Vector3D axis, Entity root)
+    {
+        Vector3 forward = Vector3.Normalize((Vector3)axis);
+        Vector3 up = root.Data.TryGet<WorldTransform>(out WorldTransform at) ? Vector3.Transform(Vector3.Up, at.Orientation) : Vector3.Up;
+        if (MathF.Abs(Vector3.Dot(up, forward)) > 0.95f)
+            up = Perpendicular(forward);
+        return Quaternion.CreateFromForwardUp(forward, Vector3.Normalize(up - forward * Vector3.Dot(up, forward)));
+    }
+
+    private static Vector3 Perpendicular(Vector3 v) => MathF.Abs(v.Y) < 0.9f ? Vector3.Up : Vector3.Right;
+}

@@ -1,0 +1,241 @@
+using FMOD;
+using HarmonyLib;
+using Keen.VRage.Core;
+using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Utils;
+using SE2Core;
+
+namespace WormholeDrive.Game.Effects;
+
+/// <summary>
+/// Plays the plugin's own sound files through the game's running sound engine, in its effects channel: the player's volume
+/// sliders and the mute when the window loses focus apply to them like to any other sound.
+/// </summary>
+internal sealed class SoundBoard : IDisposable
+{
+    private static readonly Type ManagerType = Type.GetType("Keen.VRage.Audio.AudioManager, VRage.Audio") ?? throw new MissingMemberException("AudioManager");
+
+    private readonly string _folder;
+    private readonly AccessTools.FieldRef<object, WorldTransform> _listener =
+        AccessTools.FieldRefAccess<object, WorldTransform>(AccessTools.Field(ManagerType, "<ListenerTransform>k__BackingField"));
+    private readonly Dictionary<(string Name, bool InWorld, bool Loop), Sound> _loaded = new();
+    private readonly List<Voice> _voices = new();
+    private object? _manager;
+    private FMOD.System _core;
+    private FMOD.Studio.System _studio;
+    private FMOD.Studio.Bus _bus;
+    private ChannelGroup _effects;
+    private bool _paused;
+
+    public SoundBoard(string folder) => _folder = folder;
+
+    /// <summary>A sound that is playing. Keep it to stop it or change it.</summary>
+    internal sealed class Voice
+    {
+        internal Channel Channel;
+        /// <summary>One of the game's own sounds instead of a file of ours.</summary>
+        internal FMOD.Studio.EventInstance Event;
+        internal bool Placed;      // the game's sound fades with distance by itself
+        internal bool Again;       // played over and over
+        internal float Reach;
+        internal required Vector3D? Place;
+        internal float Volume;
+        internal float Target;
+        internal float FadePerSecond = 4f;
+
+        public void SetVolume(float volume) => Target = volume;
+        public void FadeOut(float seconds) { Target = 0f; FadePerSecond = 1f / MathF.Max(0.02f, seconds); Ending = true; }
+        internal bool Ending;
+    }
+
+    /// <param name="place">Where in the world it is, or null for a sound that is all around.</param>
+    /// <param name="reach">How far away it can be heard, in metres.</param>
+    public Voice? Play(string name, Vector3D? place, float volume, bool loop = false, float near = 40f, float reach = 2000f, float fadeIn = 0f)
+    {
+        if (name.StartsWith("event:", StringComparison.Ordinal))
+            return PlayEvent(name, place, volume, loop, reach);
+        Channel channel = default;
+        try
+        {
+            Connect();
+            Check(_core.playSound(Load(name, place != null, loop), _effects, true, out channel));
+            var voice = new Voice { Channel = channel, Place = place, Target = volume, Volume = fadeIn > 0 ? 0 : volume };
+            if (fadeIn > 0)
+                voice.FadePerSecond = volume / fadeIn;
+            Check(channel.setVolume(voice.Volume));
+            if (place is { } at)
+            {
+                Check(channel.set3DMinMaxDistance(near, reach));
+                Put(channel, at);
+            }
+            Check(channel.setPaused(_paused));
+            _voices.Add(voice);
+            return voice;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Sound '{name}' not played: {ex.Message}");
+            if (channel.hasHandle())
+                channel.stop(); // started paused: never leave it holding a voice
+            return null;
+        }
+    }
+
+    /// <summary>A sound the game brings along, the way its sound block plays it.</summary>
+    private Voice? PlayEvent(string path, Vector3D? place, float volume, bool loop, float reach)
+    {
+        try
+        {
+            Connect();
+            Check(_studio.getEvent(path, out FMOD.Studio.EventDescription described));
+            Check(described.is3D(out bool placed));
+            Check(described.createInstance(out FMOD.Studio.EventInstance sound));
+            var voice = new Voice { Event = sound, Place = place, Target = volume, Volume = volume, Placed = placed, Again = loop, Reach = reach };
+            Put(voice);
+            Check(sound.start());
+            _voices.Add(voice);
+            return voice;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"The game's sound '{path}' not played: {ex.Message}");
+            return null;
+        }
+    }
+
+    private void Put(Voice voice)
+    {
+        float near = 1f;
+        if (voice.Place is { } place)
+        {
+            Vector3D seen = WorldTransform.GetRelativeTransform(new WorldTransform(place), _listener(_manager!)).Position;
+            if (voice.Placed)
+                voice.Event.set3DAttributes(new FMOD.ATTRIBUTES_3D
+                {
+                    position = new VECTOR { x = (float)seen.X, y = (float)seen.Y, z = (float)seen.Z }, forward = new VECTOR { z = 1 }, up = new VECTOR { y = 1 },
+                });
+            else
+                near = MathF.Pow((float)Math.Clamp(1 - seen.Length() / voice.Reach, 0, 1), 2);
+        }
+        voice.Event.setVolume(voice.Volume * near);
+    }
+
+    /// <summary>False once it is over.</summary>
+    private bool Keep(Voice voice, bool paused)
+    {
+        if (!voice.Event.isValid() || voice.Ending && voice.Volume <= 0.001f)
+            return false;
+        voice.Event.getPlaybackState(out FMOD.Studio.PLAYBACK_STATE state);
+        if (state == FMOD.Studio.PLAYBACK_STATE.STOPPED && (!voice.Again || voice.Ending || voice.Event.start() != RESULT.OK))
+            return false;
+        voice.Event.setPaused(paused);
+        Put(voice);
+        return true;
+    }
+
+    private static void Stop(Voice voice)
+    {
+        if (!voice.Event.isValid())
+            return;
+        voice.Event.stop(FMOD.Studio.STOP_MODE.IMMEDIATE);
+        voice.Event.release();
+    }
+
+    /// <summary>Keeps sounds where they are in the world while the listener moves, and runs the fades. Once a frame.</summary>
+    public void Tick(float seconds, bool paused)
+    {
+        for (int i = _voices.Count - 1; i >= 0; i--)
+        {
+            Voice voice = _voices[i];
+            float step = voice.FadePerSecond * seconds;
+            voice.Volume += Math.Clamp(voice.Target - voice.Volume, -step, step);
+            if (voice.Event.hasHandle())
+            {
+                if (Keep(voice, paused))
+                    continue;
+                Stop(voice);
+                _voices.RemoveAt(i);
+                continue;
+            }
+            bool alive = voice.Channel.isPlaying(out bool playing) == RESULT.OK && playing && !(voice.Ending && voice.Volume <= 0.001f);
+            if (!alive)
+            {
+                voice.Channel.stop();
+                _voices.RemoveAt(i);
+                continue;
+            }
+            voice.Channel.setVolume(voice.Volume);
+            if (paused != _paused)
+                voice.Channel.setPaused(paused);
+            if (voice.Place is { } at)
+                Put(voice.Channel, at);
+        }
+        _paused = paused;
+    }
+
+    private void Connect()
+    {
+        object manager = AccessTools.Property(typeof(DisposableSingleton<>).MakeGenericType(ManagerType), "Instance").GetValue(null)
+            ?? throw new InvalidOperationException("the game has no sound running");
+        // The game rebuilds its sound engine when the audio device changes: everything we hold is then dead.
+        if (ReferenceEquals(manager, _manager) && _core.hasHandle() && _core.getVersion(out _) == RESULT.OK && _effects.getNumChannels(out _) == RESULT.OK)
+            return;
+        Forget();
+        _manager = manager;
+        _studio = (FMOD.Studio.System)AccessTools.Field(ManagerType, "_system").GetValue(manager)!;
+        Check(_studio.getCoreSystem(out _core));
+        Check(_studio.getBus("bus:/SFX", out _bus));
+        Check(_bus.lockChannelGroup());
+        Check(_studio.flushCommands());
+        Check(_bus.getChannelGroup(out _effects));
+    }
+
+    private Sound Load(string name, bool inWorld, bool loop)
+    {
+        // Kept apart by how they play: the same file as a 3D sound and as an all-round one are two sounds to FMOD.
+        if (_loaded.TryGetValue((name, inWorld, loop), out Sound sound))
+            return sound;
+        MODE mode = MODE.CREATESAMPLE | (inWorld ? MODE._3D | MODE._3D_LINEARSQUAREROLLOFF : MODE._2D) | (loop ? MODE.LOOP_NORMAL : MODE.LOOP_OFF);
+        // Read here, not by FMOD: its file calls don't take every path a player's folder can have.
+        byte[] data = File.ReadAllBytes(Path.Combine(_folder, name + ".ogg"));
+        var info = new CREATESOUNDEXINFO { cbsize = System.Runtime.InteropServices.Marshal.SizeOf<CREATESOUNDEXINFO>(), length = (uint)data.Length };
+        Check(_core.createSound(data, mode | MODE.OPENMEMORY, ref info, out sound));
+        return _loaded[(name, inWorld, loop)] = sound;
+    }
+
+    /// <summary>Like the game does: the sound engine's listener stays at zero and sounds are placed relative to the game's.</summary>
+    private void Put(Channel channel, Vector3D place)
+    {
+        Vector3D seen = WorldTransform.GetRelativeTransform(new WorldTransform(place), _listener(_manager!)).Position;
+        var position = new VECTOR { x = (float)seen.X, y = (float)seen.Y, z = (float)seen.Z };
+        var still = new VECTOR(); // no doppler: a ship leaving a wormhole would shriek
+        channel.set3DAttributes(ref position, ref still);
+    }
+
+    private void Forget()
+    {
+        _voices.Clear();
+        _loaded.Clear();
+    }
+
+    private static void Check(RESULT result)
+    {
+        if (result != RESULT.OK)
+            throw new InvalidOperationException($"FMOD {result}: {Error.String(result)}");
+    }
+
+    public void Dispose()
+    {
+        foreach (Voice voice in _voices)
+            if (voice.Event.hasHandle())
+                Stop(voice);
+            else
+                voice.Channel.stop();
+        foreach (Sound sound in _loaded.Values)
+            sound.release();
+        if (_manager != null && _bus.isValid())
+            _bus.unlockChannelGroup();
+        Forget();
+        _manager = null;
+    }
+}

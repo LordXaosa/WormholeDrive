@@ -1,0 +1,26 @@
+﻿# Build output
+bin/
+obj/
+tools/**/bin/
+tools/**/obj/
+
+# This machine's game folder (copy Game2Dir.local.props.example and edit it)
+Game2Dir.local.props
+
+# Editors
+.vs/
+.vscode/
+*.user
+
+# Staged build for install (built from source)
+release/
+
+# This app's local session config
+.claude/
+
+# Live-preview dev aid: do not redistribute the game's skybox or an extracted workshop ship
+tools/preview/sky/
+tools/preview/ship/
+
+# Large demo capture (not used by the site)
+docs/look/*.mp4

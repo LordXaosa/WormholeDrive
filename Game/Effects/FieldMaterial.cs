@@ -1,0 +1,115 @@
+using Keen.VRage.Core.Render;
+using Keen.VRage.Core.Render.Data;
+using Keen.VRage.Core.Render.Materials;
+using Keen.VRage.Core.Render.Materials.Templates;
+using Keen.VRage.Library.Definitions;
+using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Utils;
+using Keen.VRage.Render.Data;
+using Keen.VRage.Render.Data.VertexFormat;
+using Keen.VRage.Render.EngineComponents;
+using WormholeDrive.Rules;
+
+namespace WormholeDrive.Game.Effects;
+
+/// <summary>
+/// The material of an opening, its edge-on cards or a tunnel, made while the game runs. Lives from when a world is shown until
+/// just before it unloads.
+/// </summary>
+internal sealed class FieldMaterial : IDisposable
+{
+    private static readonly Guid SafeZoneState = new("6566e25c-7571-4f2b-b74b-3298226a80e6");
+    private static readonly Guid StreakTexture = new("6ce42f1a-636e-4224-8535-4f95c02257ca");
+
+    public SafeZoneFieldMaterialDefinition Definition { get; }
+
+    private FieldMaterial(SafeZoneFieldMaterialDefinition definition)
+    {
+        Definition = definition;
+        RenderEngineComponent.Instance.CommandBuffer.MaterialSystem_AddRuntimeMaterial(definition);
+    }
+
+    public static FieldMaterial Opening(EffectSettings settings, MouthKind kind, bool dark = false) =>
+        Create(settings, Surface.Mouth, Way(kind, dark), settings.Steps);
+    public static FieldMaterial Cards(EffectSettings settings, MouthKind kind, bool dark = false) =>
+        Create(settings, Surface.Cards, Way(kind, dark), settings.Steps);
+    // The tunnel fills the whole screen, so it marches fewer steps than a mouth.
+    public static FieldMaterial Tunnel(EffectSettings settings, bool dark = false) => Create(settings, Surface.Tunnel, dark ? 3f : 1f, (int)(settings.Steps * 0.65f));
+    public static FieldMaterial Bolt(EffectSettings settings) => Create(settings, Surface.Bolt, 1f, 8);
+
+    public static FieldMaterial Shroud(EffectSettings settings, MouthKind kind, bool dark = false) =>
+        Create(settings, Surface.Shroud, Way(kind, dark), 8);
+
+    private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
+
+    private static float Way(MouthKind kind, bool dark) => kind switch { MouthKind.Exit => dark ? -2f : -1f, MouthKind.Gate => 0f, _ => 1f };
+
+    private enum Surface { Mouth, Cards, Tunnel, Shroud, Bolt }
+
+    private static FieldMaterial Create(EffectSettings settings, Surface surface, float flow, int steps)
+    {
+        var b = DefinitionHelper.CreateObjectBuilder<SafeZoneFieldMaterialDefinitionObjectBuilder>();
+        b.AnimationSpeedFar = Vector2.Zero;
+        b.UVScaleFar = Vector2.One;
+        b.TransitionCloseDistance = 1e6f;
+        b.TransitionFarDistance = 2e6f;
+        if (WormholeShaders.Available && !settings.SimpleMaterial)
+        {
+            // What each number means here is at the top of WormholePixel.hlsl.
+            b.DefaultState = CloudState(behindThings: surface is not (Surface.Cards or Surface.Bolt));
+            b.AnimationSpeed = new Vector2(3f * Sane(settings.TunnelGlow), Sane(settings.HullLight)); // (it only moves texture coordinates the shader doesn't use)
+            // The rim's tint rides in fields the shader doesn't otherwise use (see the top of WormholePixel.hlsl).
+            float[] tint = settings.Colour;
+            b.UVScale = new Vector2(tint[0] * tint[0], tint[1] * tint[1]);
+            b.HighlightStrength = tint[2] * tint[2];
+            b.RefractiveIndex = (float)surface;
+            b.HighlightFalloffPower = flow;
+            b.CollisionHighlightDistance = Math.Clamp(steps, 8, 64);
+            b.EmissivityStrength = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
+        }
+        else
+        {
+            if (!Singleton<DefinitionManager>.Instance.TryGetDefinition(SafeZoneState, out MaterialStateDefinition stock))
+                throw new InvalidOperationException("The game's safe-zone material is missing.");
+            b.DefaultState = stock;
+            b.OpacityTexture = new ResourceHandle<TextureAsset>(StreakTexture);
+            b.AnimationSpeed = new Vector2(0.05f * flow, 0.2f * flow);
+            b.UVScale = new Vector2(2f, 2f);
+            float brightness = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
+            b.EmissivityStrength = 2f * brightness;
+            b.HighlightStrength = 8f * brightness;
+            b.HighlightFalloffPower = 4f;
+            b.EdgeSmoothness = 0.05f;
+            b.RefractiveIndex = 1.05f;
+        }
+        return new FieldMaterial(RuntimeDefinitionHelper.Create<SafeZoneFieldMaterialDefinition>(b, null, keepBuilderGuid: true));
+    }
+
+    /// <summary>Always the same id, so every wormhole material shares one shader state instead of each adding its own.</summary>
+    private static readonly Guid CloudStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a62"), DepthlessStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a63");
+
+    /// <summary>Our pixel shader on the safe zone's vertex shader, parameter block and per-object data.</summary>
+    /// <param name="behindThings">Drawn behind solid things too: the shader itself then looks how far off they are, and which of them it must cover.</param>
+    private static MaterialStateDefinition CloudState(bool behindThings)
+    {
+        var s = DefinitionHelper.CreateObjectBuilder<MaterialStateDefinitionObjectBuilder>();
+        s.Guid = behindThings ? DepthlessStateId : CloudStateId;
+        s.Name = behindThings ? "WormholeFieldOver" : "WormholeField";
+        s.VertexShader = new ShaderFileHandle(@"geometry\materials\safezonevertex.hlsl");
+        s.PixelShader = new ShaderFileHandle(WormholeShaders.Project, WormholeShaders.Pixel);
+        s.Macros.Add("FLAT_SHADING");
+        s.Macros.Add("FSR_MASKS");
+        s.EntityDataType = typeof(SafeZoneMeshData);
+        s.InstanceDataType = typeof(InstanceCustomData);
+        s.GlobalDataType = typeof(GlobalCustomData);
+        s.MaterialDataType = typeof(SafeZoneFieldMaterialDefinition);
+        s.TopologyType = TopologyTypeEnum.Triangles;
+        s.VertexStream0Type = typeof(VertexFormatPositionUV0Packed);
+        s.VertexStream1Type = typeof(VertexFormatNormalTangentPacked);
+        s.VertexStream2Type = typeof(VertexFormatNull);
+        s.Flags = RenderSetupFlags.PassTransparent | (behindThings ? 0 : RenderSetupFlags.StateZReadEnabled);
+        return RuntimeDefinitionHelper.Create<MaterialStateDefinition>(s, null, keepBuilderGuid: true);
+    }
+
+    public void Dispose() => RenderEngineComponent.Instance.CommandBuffer.MaterialSystem_RemoveMaterial(Definition);
+}

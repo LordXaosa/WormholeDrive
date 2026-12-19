@@ -1,0 +1,271 @@
+{
+  "$Bundles": {
+    "Game2": "4.1.1.97",
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97"
+  },
+  "$Type": "Game2:Keen.Game2.Client.WorldObjects.CubeBlocks.Effects.ConditionalSubPartsDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "9838f1d1-bde2-54a1-8dc9-3d9256070c0a",
+    "SubParts": {
+      "8f6663bb-3fc4-58a9-83a5-405257ab8c3f": "9dee210b-81b9-4728-bfe4-0aa6196f817f",
+      "328f03c9-5d79-58fc-9dae-b1337c741592": "a019e942-5b99-450b-9cde-c20fd1f4197b",
+      "2ac5c437-c67e-51d2-a98d-15f97d0f71c6": "f0ccd56e-8689-449e-9e4d-8f4f2779829d",
+      "5fa62bc4-627f-5aeb-a731-68e5615ccdac": "304c6dec-f67e-4a3d-a3d8-4d09d5febe93"
+    },
+    "MeshPartsToHideWhenActive": [
+      {
+        "Key": "400714b0-a376-52f1-bfd4-49aea2481ce3",
+        "Value": "Fracture_09-FracturedMaterial01_Subpart"
+      },
+      {
+        "Key": "20ade694-7147-58a3-8fd9-07b3ad11ff75",
+        "Value": "Fracture_09_Frame-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "c03a698e-b9c8-5caa-967d-6480cd44ce0a",
+        "Value": "Fracture_09_Hide-Chrome_Subpart"
+      },
+      {
+        "Key": "6a0f175e-5811-5e9f-8d34-39c4ed78cd30",
+        "Value": "Fracture_09_Hide-GratingMetallic_Subpart"
+      },
+      {
+        "Key": "154cd9a4-f3d8-5128-9a37-726237adc1a9",
+        "Value": "Fracture_09_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "547b66d1-cfbc-5513-bd20-004b490bfed2",
+        "Value": "Fracture_09_Hide-AtlasDecal_Stickers02_Subpart"
+      },
+      {
+        "Key": "f1a7d2a6-d1ea-5825-a721-fc58fb21193c",
+        "Value": "Fracture_09_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "13ccf245-57f8-511c-96cb-abab77c2605c",
+        "Value": "Fracture_09_Hide-AtlasDecal_Parts01_Subpart"
+      },
+      {
+        "Key": "a6806155-d7ce-54e1-bd1a-008552f03500",
+        "Value": "Fracture_09-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "9b611770-f60c-5b62-b1ff-ff6e523e9f28",
+        "Value": "Fracture_10-FracturedMaterial01_Subpart"
+      },
+      {
+        "Key": "5a516c18-eb9d-52fe-aa37-1bf96a2919bf",
+        "Value": "Fracture_10_Frame-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "30382dbd-c5f8-5998-a4da-e2f1f519606c",
+        "Value": "Fracture_10_Hide-Chrome_Subpart"
+      },
+      {
+        "Key": "2f3284fd-dd0a-571f-ad27-a6d0dbe685c5",
+        "Value": "Fracture_10_Hide-GratingMetallic_Subpart"
+      },
+      {
+        "Key": "6c65b53d-73bb-5159-8d7d-2a25992c56c4",
+        "Value": "Fracture_10_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "1a861274-3bcb-548b-810f-eab4e4e59d49",
+        "Value": "Fracture_10_Hide-AtlasDecal_Stickers02_Subpart"
+      },
+      {
+        "Key": "e0b6aaab-605e-521a-8262-d4364f678b82",
+        "Value": "Fracture_10_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "c16925ad-6f4c-5eb6-bdd8-b58703af378f",
+        "Value": "Fracture_10_Hide-AtlasDecal_Parts01_Subpart"
+      },
+      {
+        "Key": "dff1f182-c2cf-523b-a6fd-c965b1676d57",
+        "Value": "Fracture_10-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "2c17d435-63e2-5979-b745-78672aecbf0b",
+        "Value": "Fracture_11-FracturedMaterial01_Subpart"
+      },
+      {
+        "Key": "72ae1d30-2b40-586c-85ff-1b7684d8c5b0",
+        "Value": "Fracture_11_Frame-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "6b23d42e-9931-5eec-9cef-3fc3ac694e2e",
+        "Value": "Fracture_11_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "8e84af46-a14d-5788-811a-7669c3fe7ab2",
+        "Value": "Fracture_11_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "6e462cc6-1852-5513-9ea3-85e94ddd3a95",
+        "Value": "Fracture_11_Hide-AtlasDecal_Trims03_Subpart"
+      },
+      {
+        "Key": "1101556a-1ef7-5956-8d8c-b981e52709bc",
+        "Value": "Fracture_11_Hide-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "d262650a-7356-5ed1-a815-6cf410ec9cea",
+        "Value": "Fracture_11-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "8e97126d-e061-5083-956c-bb0223d22e0b",
+        "Value": "Fracture_12-FracturedMaterial01_Subpart"
+      },
+      {
+        "Key": "e2dfca0c-b348-5fd6-a555-491eebbf6e34",
+        "Value": "Fracture_12_Frame-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "32b847f7-5ccc-504e-b6c2-6fed2f665b17",
+        "Value": "Fracture_12_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "36c1e42b-cf8a-5445-b055-2963b45ea630",
+        "Value": "Fracture_12_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "d06612f9-a90d-5022-9052-8e2163856341",
+        "Value": "Fracture_12_Hide-AtlasDecal_Trims03_Subpart"
+      },
+      {
+        "Key": "ec89274b-86be-5558-a8a0-f2ec560dc2cd",
+        "Value": "Fracture_12_Hide-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "43a3e408-9bff-55ad-a4d5-db7b5b536ee8",
+        "Value": "Fracture_12-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "df49ced3-ce95-50b4-bc55-52439ccff05b",
+        "Value": "Fracture_13_Hide-AtlasDecal_Trims03_Subpart"
+      },
+      {
+        "Key": "8b159918-400a-557a-8d32-f7ca83c23771",
+        "Value": "Fracture_13_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "9ca1018d-8f1b-523c-bbb5-109a5ef4d324",
+        "Value": "Fracture_13_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "9608ad76-deaf-5b0c-ab74-366c521a37d1",
+        "Value": "Fracture_13-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "7cd3c5f7-138a-553f-8bd7-a6a011356b94",
+        "Value": "Fracture_14-FracturedMaterial01_Subpart"
+      },
+      {
+        "Key": "22cf1b31-a9d5-5392-a7d9-6d05ba91ad38",
+        "Value": "Fracture_14_Frame-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "c987fb7f-a4a3-5b8c-a409-2e8fe7a03b96",
+        "Value": "Fracture_14_Frame-Chrome_Subpart"
+      },
+      {
+        "Key": "f11c7d99-8f4f-53f8-a7d8-7074bfe4c017",
+        "Value": "Fracture_14_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "604cadad-e650-587c-9f7c-997398d9732a",
+        "Value": "Fracture_14_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "d6998934-766b-5b34-8c14-53d58f3ef4b2",
+        "Value": "Fracture_14_Hide-AtlasDecal_Trims03_Subpart"
+      },
+      {
+        "Key": "cb354b31-9e42-5810-9840-a3e1a2d20df4",
+        "Value": "Fracture_14_Hide-AtlasDecal_Trims01_Subpart"
+      },
+      {
+        "Key": "1d76da94-fa99-5b83-8744-545a0e4e9b6d",
+        "Value": "Fracture_14_Hide-AtlasDecal_Trims02_Subpart"
+      },
+      {
+        "Key": "752e8cd4-b546-5218-b2b2-ff82d3ae89ac",
+        "Value": "Fracture_14-PaintedMetalDarker_Subpart"
+      },
+      {
+        "Key": "225f9d13-81ba-5aee-8a6d-0f9e3e6ffebe",
+        "Value": "Fracture_14-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "c2f44c33-9f61-57fd-9aa5-ef3f07ce92cb",
+        "Value": "Fracture_14-Chrome_Subpart"
+      },
+      {
+        "Key": "8aaaebba-d42d-5633-aebe-c5c675a61f56",
+        "Value": "Fracture_14-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "e041676d-da1a-55db-bd4e-28b544c74580",
+        "Value": "Fracture_15-FracturedMaterial01_Subpart"
+      },
+      {
+        "Key": "69dc6559-f8cb-5867-9a49-27e738904740",
+        "Value": "Fracture_15_Frame-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "f273e08b-706f-5a8d-b5a2-148ff0f08405",
+        "Value": "Fracture_15_Frame-Chrome_Subpart"
+      },
+      {
+        "Key": "5335837b-6d84-514d-9ca6-4d3e9cb730be",
+        "Value": "Fracture_15_Hide-AtlasDecal_Parts02_Subpart"
+      },
+      {
+        "Key": "1cb06375-9d7a-5acd-aecf-886d8e5c6ce0",
+        "Value": "Fracture_15_Hide-AtlasDecal_Trims02_Subpart"
+      },
+      {
+        "Key": "f1c6c162-d05f-5729-af61-85e34c2c93d0",
+        "Value": "Fracture_15_Hide-AtlasDecal_Trims03_Subpart"
+      },
+      {
+        "Key": "18ec8e7f-ac91-5029-b6b2-27ad19e55805",
+        "Value": "Fracture_15_Hide-AtlasButton01_Subpart"
+      },
+      {
+        "Key": "9802f301-2341-53e4-8a99-dbb6ef9249a2",
+        "Value": "Fracture_15_Hide-GratingMetallic_Subpart"
+      },
+      {
+        "Key": "654aae66-cb7c-50eb-add0-d36eeae5edc5",
+        "Value": "Fracture_15_Hide-AtlasDecal_Trims01_Subpart"
+      },
+      {
+        "Key": "166a8b5a-d375-5930-a163-c18715b455d7",
+        "Value": "Fracture_15_Hide-AtlasDecal_Stickers02_Subpart"
+      },
+      {
+        "Key": "e8fc7137-4511-5c0d-a359-aae877403646",
+        "Value": "Fracture_15_Hide-EmissiveWhite_Subpart"
+      },
+      {
+        "Key": "306392a1-d5b1-582b-98f3-19dbac5d5f4c",
+        "Value": "Fracture_15-PaintedMetalColorable_Subpart"
+      },
+      {
+        "Key": "9cee9410-2f5d-5f2a-8e99-2eeb97bf7844",
+        "Value": "Fracture_15-PaintedMetalDarker_Subpart"
+      },
+      {
+        "Key": "ffc35fa2-1928-5a72-9d09-07701d3da07c",
+        "Value": "Fracture_15-Chrome_Subpart"
+      },
+      {
+        "Key": "354190a4-8984-5bf3-94a9-6836a9a4b24a",
+        "Value": "Fracture_15-EmissiveWhite_Subpart"
+      }
+    ]
+  }
+}

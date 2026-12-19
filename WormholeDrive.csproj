@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- WormholeDrive: a jump drive block that opens wormholes. Layout:
+       Rules\    what a wormhole does, with no game code (tested in tests\RulesTests)
+       Game\     the only folder that touches game code; Game\Effects and Game\Client never load on a headless server
+       SE2Core\  the vendored shared core (do not edit)
+       Content\, Shaders\, Sounds\  shipped next to the DLL -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- 13, not latest: the game's code generators fail on newer language versions. -->
+    <LangVersion>13</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.7.12</Version>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <NoWarn>$(NoWarn);CS1685</NoWarn>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/_/$(MSBuildProjectName)</PathMap>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <!-- Read by the game's code generators: our types are saved as "WormholeDrive:...". -->
+    <VRageBundleName>WormholeDrive</VRageBundleName>
+    <VRageBundleVersion>1.0.0.0</VRageBundleVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;tools\**;release\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <Import Project="Game2Dir.local.props" Condition="'$(Game2Dir)' == '' and Exists('Game2Dir.local.props')" />
+  <Target Name="CheckGame2Dir" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Game2Dir)\Game2.Simulation.dll')">
+    <Error Text="Space Engineers 2 not found at '$(Game2Dir)'. Copy Game2Dir.local.props.example to Game2Dir.local.props and put your Game2 folder in it." />
+  </Target>
+  <Import Project="SE2Core\SE2Core.targets" />
+
+  <ItemGroup>
+    <!-- Match the Harmony SE2 Online ships (2.4.3): both plugins load together and Harmony is strong-named. -->
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+    <CompilerVisibleProperty Include="VRageBundleName" />
+    <CompilerVisibleProperty Include="VRageBundleVersion" />
+    <!-- The game's own generators write the saving, syncing and networking code of the block's component. -->
+    <Analyzer Include="$(Game2Dir)\VRage.Library.Generator.dll;$(Game2Dir)\VRage.DCS.Generator.dll;$(Game2Dir)\VRage.CodeAnalysis.dll;$(Game2Dir)\Scriban.dll" />
+  </ItemGroup>
+
+  <!-- Game assemblies: referenced in place, never copied. -->
+  <ItemGroup>
+    <GameRef Include="VRage.Library;VRage.DCS;VRage.Core;VRage.Core.Game;VRage.Game;VRage.Game.Client;VRage.Physics;VRage.Multiplayer;VRage.Voxels;VRage.Render;VRage.Audio;VRage.UI;VRage.UI.Shared;Game2.Simulation;Game2.Game;Game2.Client" />
+    <Reference Include="@(GameRef)">
+      <HintPath>$(Game2Dir)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+
+</Project>

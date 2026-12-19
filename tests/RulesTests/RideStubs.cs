@@ -1,0 +1,49 @@
+// Stand-ins for the game's side of a ride, so the plugin's own RideView (Game/Client/RideView.cs) runs here as it is.
+using Keen.VRage.Library.Mathematics;
+using WormholeDrive.Rules;
+
+namespace Keen.Game2.Client.UI.InGame
+{
+    public sealed class InGameUI { public IDisposable DisplayNotification(object what) => null!; }
+}
+
+namespace Keen.Game2.Client.UI.Shared.SystemNotification
+{
+    public sealed class NotificationViewModel(string title, string content, TimeSpan? lasts) { public string Title = title, Content = content; public TimeSpan? Lasts = lasts; }
+}
+
+namespace WormholeDrive.Game.Effects
+{
+    internal sealed class FieldMaterial;
+
+    internal sealed class SoundBoard
+    {
+        internal sealed class Voice { public void FadeOut(float seconds) { } }
+        public Voice? Play(string name, Vector3D? place, float volume, bool loop = false, float near = 40f, float reach = 2000f, float fadeIn = 0f) => new();
+    }
+
+    internal sealed class MouthView(Vector3D stands, Vector3D axis, double radius)
+    {
+        public Vector3D Stands => stands;
+        public Vector3D Axis => axis;
+        public double Radius => radius;
+        public double? TouchedFor => null;
+    }
+
+    /// <summary>Remembers what it was told to draw, read back the way the shader does.</summary>
+    internal sealed class TunnelView : IDisposable
+    {
+        public static TunnelView? Last;
+        public TunnelView(FieldMaterial _) => Last = this;
+        public bool Shown { get; private set; }
+        public Vector3D At, Axis;
+        public float Size;
+        public uint State;
+        public TunnelAnchor Anchor => (TunnelAnchor)(BitConverter.SingleToUInt32Bits(Size) & 3);
+        public int Stretches => (int)((BitConverter.SingleToUInt32Bits(Size) >> 2) & 63);
+        public double Held => (State >> 18) / 160.0 * ((int)Anchor < 2 ? -1 : 1);
+        public void Show(Vector3D at, Vector3D axis, float size, uint state) => (At, Axis, Size, State, Shown) = (at, axis, size, state, true);
+        public void Hide() => Shown = false;
+        public void Dispose() => Shown = false;
+    }
+}

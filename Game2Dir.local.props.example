@@ -1,0 +1,2 @@
+﻿<!-- Copy this file to Game2Dir.local.props and point Game2Dir at your Space Engineers 2 "Game2" folder. -->
+<Project><PropertyGroup><Game2Dir>C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers2\Game2</Game2Dir></PropertyGroup></Project>

@@ -1,0 +1,21 @@
+{
+  "$Bundles": {
+    "Game2": "4.1.1.97",
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97"
+  },
+  "$Type": "VRage:Keen.VRage.Library.Localization.CultureInfoAssetDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "8aff53fb-ebe8-51aa-8dd0-2cb19263ca18",
+    "CultureId": "f59b9226-51d4-4fe7-9479-dfd24c60a387",
+    "Resources": [
+      {
+        "Key": "f8e545dc-42a0-5e15-b87a-10ac1487c0d7",
+        "Value": {
+          "ContentId": "WormholeDriveTexts",
+          "Asset": "{G}bc4ece13-bd38-59b1-a2cc-26ea1c065339"
+        }
+      }
+    ]
+  }
+}

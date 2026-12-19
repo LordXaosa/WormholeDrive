@@ -1,0 +1,8 @@
+{
+  "WormholeDrive": "Wormhole Jump Drive",
+  "WormholeDriveSmall": "Wormhole Jump Drive (small)",
+  "WormholeDriveStation": "Wormhole Station Drive",
+  "WormholeStation": "Wormhole Station Drive",
+  "WormholeDriveDescription": "Opens a wormhole 100 m ahead, through which the ship jumps. Afterwards its core is hot and has to be cooled: with hydrogen from the ship's tanks, or with ice from a container that touches the drive. Only one works on a ship. The small one is for smaller ships and shorter jumps.",
+  "WormholeStationDescription": "Holds a gate open to the wormhole drive of another station of yours, for as long as both have the power."
+}

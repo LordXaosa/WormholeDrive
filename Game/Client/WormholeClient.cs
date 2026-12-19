@@ -1,0 +1,638 @@
+using System.Runtime.CompilerServices;
+using Keen.Game2.Client.GameSystems.CameraSystems;
+using Keen.Game2.Client.GameSystems.PlayerControl;
+using Keen.Game2.Client.UI.InGame;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Client.UI.Shared.SystemNotification;
+using Keen.VRage.Core;
+using Keen.VRage.Core.Game.Components;
+using Keen.VRage.Core.Game.Data;
+using Keen.VRage.Core.Game.GameSystems.GameTimes;
+using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.DCS.Components;
+using Keen.VRage.Library.Mathematics;
+using SE2Core;
+using WormholeDrive.Game.Effects;
+using WormholeDrive.Game.Network;
+using WormholeDrive.Game.Server;
+using WormholeDrive.Rules;
+
+namespace WormholeDrive.Game.Client;
+
+/// <summary>
+/// Shows wormholes in one player's game: every mouth the server opens, and the ride when the player's own ship goes in.
+/// Draws nothing that matters to the simulation, so anything that fails here only costs a look, never the world.
+/// </summary>
+internal sealed class WormholeClient : IDisposable
+{
+    private static readonly ConditionalWeakTable<Session, WormholeClient> Running = new();
+
+    private sealed record ShownMouth(MouthView View, MouthCycle Cycle, double OpenedAt, SoundBoard.Voice? Hum, bool Lingering, ArcStorm Storm)
+    {
+        public bool CloseSounded { get; set; }
+        /// <summary>When (in its age) distant thunder next rolls while it holds open.</summary>
+        public double NextThunder { get; set; } = double.NaN;
+        /// <summary>When (in its age) a ship last broke its surface, and where (MouthView.Local).</summary>
+        public (double At, double X, double Y)? Touched { get; set; }
+    }
+
+    private static readonly string[] ThunderSounds = { "thunder1", "thunder2", "thunder3" };
+
+    private static readonly string[] ArcSounds = { "arc1", "arc2", "arc3", "arc4" };
+    private readonly Random _random = new();
+
+    private readonly Session _session;
+    private readonly EffectsFile _effects = new();
+    private readonly SoundBoard _sounds = new(PluginPaths.Sounds);
+    private readonly ScreenEffects _screen = new();
+    private readonly Dictionary<long, ShownMouth> _mouths = new();
+    private readonly Dictionary<long, (MouthNews News, double OpenedAt)> _known = new();
+    /// <summary>Mouths a ship is passing through, and until when that is believed without hearing it is over.</summary>
+    private readonly Dictionary<long, (double Until, bool Dark)> _passing = new();
+    private readonly List<StrikeNews> _strikes = new();
+    private Bolts? _bolts;
+    private readonly Alarms _alarms;
+    private readonly WhoPasses _who;
+    private FieldMaterial? _darkMaterial;
+    private MouthMaterials? _mouthMaterials;
+    private FieldMaterial? _tunnelMaterial;
+    private TunnelLight? _tunnelLight;
+    private ScreenTone? _tone;
+    /// <summary>Never shown: it has the game compile the shader as the world loads.</summary>
+    private TunnelView? _warm;
+    /// <summary>The exit's surroundings, loading in this player's game while they are still on the way.</summary>
+    private (Landing Place, double Until)? _ahead;
+    private RideView? _ride;
+    private double _now;
+    private bool _greeted, _disposed, _answered;
+    private double _soundsAt = double.NaN;
+    private int _still;
+    private double _askedAt = double.NegativeInfinity;
+    private int _asked;
+
+    private WormholeClient(Session session)
+    {
+        _session = session;
+        _alarms = new Alarms(session, _sounds);
+        _who = new WhoPasses(session);
+    }
+
+    /// <summary>Once a frame, after the camera moved and before the frame is drawn. The session is the camera's own.</summary>
+    public static void Frame(CameraComponent camera)
+    {
+        if (camera.Entity.Scene?.UserObject is not Session session || session.IsUnloading)
+            return;
+        WormholeClient client = Running.GetValue(session, s => new WormholeClient(s));
+        try
+        {
+            client.Tick(camera);
+        }
+        catch (Exception ex)
+        {
+            // A failure here only costs a frame of looks; it must never stop the hook, or wormholes would freeze on screen.
+            if (client._now - client._failedAt > 60)
+            {
+                client._failedAt = client._now;
+                Log.Write($"Wormhole effects failed this frame: {ex}");
+            }
+        }
+        finally
+        {
+            client.UnlockView(camera);
+        }
+    }
+
+    private static readonly ConditionalWeakTable<CameraComponent, StrongBox<Vector3D>> LastSeenAt = new();
+    private readonly ViewLock _lock = new();
+    private WorldTransform? _gamesOwn;
+    private bool _lockTold = true, _lockBroken;
+    private Entity? _followed;
+
+    /// <summary>Keeps the view with the ship as the ship is moved through a wormhole. The game's own view is put back after the frame is set up, or its camera would chase ours.</summary>
+    private void LockView(CameraComponent camera)
+    {
+        _gamesOwn = null;
+        Entity? ship = _session.Get<ClientPlayersSessionComponent>()?.LocalPlayerController?.CameraSystem?.ObservedEntity?.GetTopLevelParent();
+        if (ship == null || ship != _followed)
+        {
+            // Sat down, got up, or looks at something else: not a jump to put right.
+            (_followed, _lockTold) = (ship, true);
+            _lock.Forget();
+        }
+        if (ship == null)
+            return;
+        WorldTransform at = ship.Data.GetWorldTransform(), eye = camera.Entity.Data.GetWorldTransform();
+        double now = _session.Get<IGameTime>().FrameTime.TotalSeconds, before = _lock.MovedAt;
+        Pose own = new(eye.Position, eye.Orientation), shown = _lock.Step(now, new Pose(at.Position, at.Orientation), own, watched: _ride != null);
+        if (_lock.MovedAt != before)
+            (_lockTold, _movedWithShip, _carried, _timing) = (false, true, 0, "");
+        else if (!_lockTold && now - _lock.MovedAt > 2)
+        {
+            _lockTold = true;
+            var c = _lock.Caught;
+            Log.Write(c.Times + c.FramesApart == 0 ? "View: stayed with the ship as it was moved." + _timing
+                : $"View: held with the ship as it was moved; the game had shifted it {c.Metres:0.0} m and {c.Degrees:0}° ({c.Times} times), and {c.FramesApart} frames had view and ship apart." + _timing);
+        }
+        if (shown == own)
+            return;
+        _gamesOwn = eye;
+        var held = new WorldTransform(shown.At, shown.Turn);
+        camera.Entity.Data.SetWorldTransform(in held);
+    }
+
+    private void UnlockView(CameraComponent camera)
+    {
+        if (_gamesOwn is { } own)
+            camera.Entity.Data.SetWorldTransform(in own);
+        _gamesOwn = null;
+    }
+
+    /// <summary>
+    /// Before the camera hands its place to the renderer. Where a view jumps across the world, the renderer is told so on that
+    /// very frame, or it would smear the last picture over the new one.
+    /// </summary>
+    public static void Before(CameraComponent camera)
+    {
+        WormholeClient? ours = null;
+        if (camera.Entity.Scene?.UserObject is Session session && Running.TryGetValue(session, out WormholeClient? client) && !client._disposed && !(ours = client)._lockBroken)
+            try
+            {
+                client.LockView(camera);
+            }
+            catch (Exception ex)
+            {
+                client._lockBroken = true; // the game's own view, jumps and all, is better than none
+                Log.Write($"The view can't be held with the ship in this world: {ex}");
+            }
+        Vector3D at = camera.Entity.Data.GetWorldTransform().Position;
+        StrongBox<Vector3D> last = LastSeenAt.GetValue(camera, _ => new StrongBox<Vector3D>(at));
+        if ((at - last.Value).LengthSquared() > 1e4 * 1e4)
+        {
+            // With their ship through a wormhole, the player sees the same before and after: the renderer carries on as if nothing
+            // had happened (RenderCarryOn). Any other jump is a cut, which it hides by holding the last picture for a few frames.
+            if (Hooks.Seamless?.On == true && ours is { _movedWithShip: true })
+                ours._carried++;
+            else
+                camera.SetNextTransitionNonSmooth();
+        }
+        last.Value = at;
+        ours?.TimeFrames();
+    }
+
+    private bool _movedWithShip;
+    private int _carried;
+    private long _frameAt;
+    private readonly Queue<double> _frames = new();
+
+    /// <summary>How long frames take round a move, for the log: a hitch there is felt as a step, however well the picture fits.</summary>
+    private void TimeFrames()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_frameAt != 0)
+            _frames.Enqueue((now - _frameAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+        _frameAt = now;
+        if (_frames.Count > 240)
+            _frames.Dequeue();
+        if (_movedWithShip)
+            (_frames0, _framesLeft) = (_frames.Count > 30 ? _frames.SkipLast(1).TakeLast(60).OrderBy(f => f).ElementAt(Math.Min(_frames.Count - 1, 60) / 2) : 0, 30);
+        if (_framesLeft > 0 && --_framesLeft == 0)
+            _timing = $" The longest frame there took {_frames.TakeLast(31).Max():0} ms (usually {_frames0:0}){(_carried > 0 ? "" : ", and the picture was held")}.";
+        _movedWithShip = false;
+    }
+
+    private double _frames0;
+    private int _framesLeft;
+    private string _timing = "";
+
+    /// <summary>Just before a world session is destroyed: everything drawn and played for it goes, while the renderer still knows it.</summary>
+    public static void Unload(Session session)
+    {
+        if (Running.TryGetValue(session, out WormholeClient? leaving))
+        {
+            Running.Remove(session);
+            GateOutline.Clear();
+            leaving.Dispose();
+        }
+    }
+
+    private double _failedAt = double.NegativeInfinity;
+    private bool _jolt;
+    private long _ownExit = -1;
+    private double _fillsUntil = double.NegativeInfinity;
+
+    private void Tick(CameraComponent camera)
+    {
+        if (_disposed)
+            return;
+        double now = _session.Get<IGameTime>().FrameTime.TotalSeconds;
+        double seconds = Math.Clamp(now - _now, 0, 0.5);
+        _now = now;
+        bool changed = _effects.Refresh(now); // first of all: what is made below is made with these settings
+        if (!_greeted)
+        {
+            _greeted = true;
+            // Made now, not at the first wormhole: the game compiles the shader, which can take a while the first time, once
+            // something is made of the material, seen or not.
+            _mouthMaterials ??= MouthMaterials.Create(_effects.Current);
+            _tunnelMaterial ??= FieldMaterial.Tunnel(_effects.Current);
+            _warm ??= new TunnelView(_tunnelMaterial);
+        }
+        if (!_answered && _asked < 12 && now - _askedAt > 5)
+        {
+            // Asked again until it answers: the server's side of the world may start a moment after ours.
+            (_askedAt, _asked) = (now, _asked + 1);
+            WormholeStories.Hello(_session, News.Version).SkipWait();
+            if (_asked == 12)
+                Log.Write("The server hasn't answered: it has no WormholeDrive, or another version. Wormholes won't be seen here.");
+        }
+        if (changed)
+            Rebuild();
+        while (ClientInbox.TryTake(out var item))
+            if (ReferenceEquals(item.Session, _session))
+                Receive(item.News);
+        Ride(now, camera.Entity.Data.GetWorldTransform().Position);
+        Strikes(camera, now);
+        _alarms.Tick(now, _effects.Current.Volume);
+        if (_jolt)
+        {
+            _jolt = false;
+            _screen.Jolt(camera, _effects.Current);
+        }
+        foreach ((long id, ShownMouth mouth) in _mouths.ToList())
+        {
+            double age = now - mouth.OpenedAt;
+            float volume = _effects.Current.Volume;
+            Wake? wake = mouth.Touched is { } touch && new Wake(touch.X, touch.Y, age - touch.At) is { Running: true } running ? running : null;
+            if (!mouth.Lingering && wake == null && mouth.Storm.Advance(mouth.Cycle.Stage(age), seconds))
+                _sounds.Play(ArcSounds[_random.Next(ArcSounds.Length)], mouth.View.Centre, (0.55f + 0.45f * (float)_random.NextDouble()) * volume,
+                    near: (float)mouth.View.Radius, reach: 0.6f * Reach(mouth.View.Radius));
+            if (!mouth.Lingering && mouth.Cycle.PhaseAt(age) == MouthPhase.Open)
+            {
+                // Distant thunder rolls now and then while it holds, at random, echoing.
+                if (double.IsNaN(mouth.NextThunder))
+                    mouth.NextThunder = age + 4 + 8 * _random.NextDouble();
+                else if (age >= mouth.NextThunder)
+                {
+                    _sounds.Play(ThunderSounds[_random.Next(ThunderSounds.Length)], mouth.View.Centre, (0.6f + 0.4f * (float)_random.NextDouble()) * volume,
+                        near: (float)mouth.View.Radius * 2, reach: 1.5f * Reach(mouth.View.Radius));
+                    mouth.NextThunder = age + 8 + 14 * _random.NextDouble();
+                }
+            }
+            if (!mouth.Lingering && Crossed(age, seconds, mouth.Cycle.TearsAt))
+                _sounds.Play("horn", mouth.View.Centre, volume, near: (float)mouth.View.Radius * 2, reach: 1.6f * Reach(mouth.View.Radius));
+            mouth.View.Show(age, mouth.Lingering || wake != null ? null : mouth.Storm.Current, wake);
+            if (!mouth.CloseSounded && mouth.Cycle.PhaseAt(age) == MouthPhase.Closing)
+            {
+                mouth.CloseSounded = true;
+                mouth.Hum?.FadeOut(2.5f);
+                if (!mouth.Lingering)
+                    _sounds.Play("close", mouth.View.Centre, _effects.Current.Volume, reach: Reach(mouth.View.Radius));
+            }
+            if (mouth.Cycle.Gone(age))
+            {
+                mouth.Hum?.FadeOut(0.3f);
+                mouth.View.Dispose();
+                _mouths.Remove(id);
+                _known.Remove(id);
+                _passing.Remove(id);
+            }
+            else if (!mouth.Lingering && (Crossed(age, seconds, mouth.Cycle.TearsAt) || Crossed(age, seconds, mouth.Cycle.OpeningSeconds) || Crossed(age, seconds, mouth.Cycle.EndsAt - 0.1)))
+                _screen.Shake(camera, mouth.View.Centre, mouth.View.Radius);
+        }
+        _rushing = _ride?.Rush ?? 0;
+        _screen.Rush(camera, _rushing, now, _effects.Current);
+        _screen.Tick(camera, seconds, _effects.Current);
+        if (now != _soundsAt) // (a second camera must not seem a pause)
+            _sounds.Tick((float)seconds, paused: false);
+        else if (++_still > 3)
+            _sounds.Tick(0, paused: true);
+        if (now != _soundsAt)
+            _still = 0;
+        _soundsAt = now;
+    }
+
+    private void Receive(string json)
+    {
+        News? news;
+        try
+        {
+            news = News.Parse(json);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Unreadable wormhole news: {ex.Message}");
+            return;
+        }
+        if (news == null)
+            return;
+        if (news.V != News.Version)
+            Log.Write($"The server runs another version of WormholeDrive (news {news.V}, this game {News.Version}): wormholes may look wrong.");
+        if (news.Mouth is { } mouth)
+            Show(mouth);
+        if (news.Closing is { } closing && _mouths.TryGetValue(closing.Id, out ShownMouth? shown))
+        {
+            shown.Cycle.ClosesNowAt(closing.ClosesAt);
+            if (_known.TryGetValue(closing.Id, out var known))
+                _known[closing.Id] = (known.News with { ClosesAt = closing.ClosesAt }, known.OpenedAt);
+        }
+        if (news.Touched is { } touched && _mouths.TryGetValue(touched.Id, out ShownMouth? rippling))
+        {
+            (double x, double y) = rippling.View.Local(touched.At);
+            rippling.Touched = (_now - rippling.OpenedAt, x, y);
+        }
+        if (news.Passing is { } passing)
+        {
+            if (passing.On)
+                _passing[passing.Id] = (_now + 90, passing.Dark);
+            else
+                _passing[passing.Id] = (_now + 0.7, passing.Dark); // (the ship itself may still be seen there a moment longer)
+        }
+        if (news.Gate is { } gate)
+            GateOutline.Show(gate);
+        if (news.Alarm is { } alarm)
+            _alarms.Hear(alarm, _now);
+        if (news.Strike is { } strike)
+            _strikes.Add(strike);
+        if (news.Boarding is { } boarding && (boarding.On || _ride != null))
+            Riding().Board(boarding);
+        if (news.Ride is { } ride)
+        {
+            Riding().Begin(ride);
+            (_leading, _alone) = (null, ride.Alone); // (it may be another ship than before)
+            LoadAhead(ride);
+        }
+        if (news.Rules is { } rules)
+        {
+            ServerRules.ReplaceFastTravel = rules.ReplaceFastTravel;
+            if (rules.Recipes is { } recipes)
+                BlockCosts.Apply(recipes.Sane());
+            if (!_answered)
+                Log.Write("The server has answered: its wormholes are shown in this game.");
+            _answered = true;
+        }
+        if (news.Notice is { } notice)
+        {
+            _session.Get<InGameUI>()?.DisplayNotification(new NotificationViewModel(notice.Title, notice.Text, TimeSpan.FromSeconds(6)));
+            if (notice.Tone == Tone.Refused)
+                _sounds.Play("refuse", null, 0.7f * _effects.Current.Volume);
+        }
+    }
+
+    private void Show(MouthNews news, double? openedAtAlready = null)
+    {
+        if (_mouths.Remove(news.Id, out ShownMouth? old))
+        {
+            old.Hum?.FadeOut(0.3f);
+            old.View.Dispose();
+        }
+        double openedAt = openedAtAlready ?? _now - news.Age;
+        _known[news.Id] = (news, openedAt);
+        _mouthMaterials ??= MouthMaterials.Create(_effects.Current);
+        bool flash = news.ClosesAt < 2; // where a ship steered out: a burst, not a doorway
+        var cycle = flash ? new MouthCycle(news.Radius, 0.15, news.ClosesAt, 1.2) : MouthCycle.Standard(news.Radius, news.ClosesAt, news.Seed);
+        var view = new MouthView(news.Centre, news.Axis, news.Kind, cycle, _mouthMaterials, _effects.Current, news.Dark);
+        float reach = Reach(news.Radius);
+        float volume = _effects.Current.Volume;
+        // Shown again after a settings change: its sounds don't start over.
+        bool again = openedAtAlready != null;
+        bool closing = cycle.PhaseAt(_now - openedAt) is MouthPhase.Closing or MouthPhase.Closed;
+        if (_now - openedAt < 1 && !again)
+            _sounds.Play(flash ? "pass" : "open", news.Centre, volume, near: (float)news.Radius, reach: reach);
+        // The hum swells as the ring forms.
+        SoundBoard.Voice? hum = flash || closing ? null : _sounds.Play("hum", news.Centre, 0.8f * volume, loop: true, near: (float)news.Radius, reach: reach, fadeIn: _now - openedAt < 3 ? 6f : 0.5f);
+        _mouths[news.Id] = new ShownMouth(view, cycle, openedAt, hum, flash, new ArcStorm(new Random(_random.Next()))) { CloseSounded = again && closing };
+    }
+
+    /// <summary>
+    /// The game starts to load what is round the exit only once the player is there, so asteroids and stations would pop up in
+    /// their face. Asked for now, they have the whole trip for it.
+    /// </summary>
+    private void LoadAhead(RideNews ride)
+    {
+        _ahead?.Place.Dispose();
+        _ahead = null;
+        if (_effects.Current.LoadAheadKm <= 0 || !_mouths.TryGetValue(ride.Exit, out ShownMouth? exit))
+            return;
+        double half = Math.Clamp(_effects.Current.LoadAheadKm, 0.5, 20) * 1000;
+        _ahead = (new Landing(_session, exit.View.Stands, Quaternion.Identity, new Vector3D(half, half, half), 0, _now), _now + Math.Max(0, ride.Seconds - ride.Age) + 20);
+    }
+
+    private RideView Riding()
+    {
+        _tunnelMaterial ??= FieldMaterial.Tunnel(_effects.Current);
+        _darkMaterial ??= FieldMaterial.Tunnel(_effects.Current, dark: true);
+        return _ride ??= new RideView(_tunnelMaterial, _sounds, _session.Get<InGameUI>(), _effects.Current.Volume, _darkMaterial);
+    }
+
+    private static double _rushing;
+
+    /// <summary>The game's own speed lines, which show how fast the ship flies in its lane, as strong as the wormhole makes it.</summary>
+    public static void SpeedLines(object? effect)
+    {
+        if (_rushing > 0.05 && effect is Keen.VRage.Game.Client.Effects.Components.ParameterDrivenParticleEffectHandle lines)
+            lines.SetParameter((float)Math.Clamp(0.25 + 0.75 * _rushing, 0, 1));
+    }
+
+    /// <summary>Lightning in the dark passage: the bolt, its crack, and the blow.</summary>
+    private void Strikes(CameraComponent camera, double now)
+    {
+        if (_strikes.Count > 0 && _leading is { } ship && !ship.Gone())
+        {
+            WorldTransform at = ship.Data.GetWorldTransform();
+            Quaternion back = Quaternion.Inverse(at.Orientation);
+            foreach (StrikeNews strike in _strikes)
+            {
+                (_bolts ??= new Bolts(_effects.Current)).Strike(now, Vector3D.Transform((Vector3D)strike.From - at.Position, back), Vector3D.Transform((Vector3D)strike.At - at.Position, back));
+                double distance = ((Vector3D)strike.At - camera.Entity.Data.GetWorldTransform().Position).Length();
+                _screen.Blast(camera, distance, strike.Force, _effects.Current);
+                _sounds.Play(ArcSounds[_random.Next(ArcSounds.Length)], strike.At, _effects.Current.Volume, near: 60, reach: 900);
+                _sounds.Play(ThunderSounds[_random.Next(ThunderSounds.Length)], null, (0.45f + 0.35f * (float)_random.NextDouble()) * _effects.Current.Volume);
+            }
+        }
+        _strikes.Clear();
+        _bolts?.Tick(now, _leading is { } led && !led.Gone() ? led.Data.GetWorldTransform() : null);
+    }
+
+    private Entity? _leading;
+    private int _leadingLane = -1;
+    private bool _alone;
+
+    /// <summary>
+    /// The ship the trip goes by, in this player's game: the biggest of those joined to the one they are in (the server goes by
+    /// the same one), or themself if they travel alone.
+    /// </summary>
+    private Pose? LeadingShip(Vector3D eye)
+    {
+        int lane = TransitLanes.LaneAt(eye);
+        if (lane < 0)
+        {
+            (_leading, _leadingLane) = (null, -1);
+            return null;
+        }
+        // (Or it has left, and the player flies on in the tunnel without it.)
+        if (_leading == null || lane != _leadingLane || _leading.Gone() || TransitLanes.LaneAt(_leading.Data.GetWorldTransform().Position) != lane)
+        {
+            _leadingLane = lane;
+            _leading = null;
+            if (_followed is { } mine && !mine.Gone())
+            {
+                // On foot aboard, the ship is the nearest: what else shares the tunnel keeps its distance.
+                Vector3D at = mine.Data.GetWorldTransform().Position;
+                Entity? near = mine.TryGet<CubeGridComponent>() != null ? mine : _session.GetEntitiesOfType<CubeGridComponent>()
+                    .Where(g => !g.Gone() && Within(g, at)).OrderBy(g => (g.Data.GetWorldTransform().Position - at).LengthSquared()).FirstOrDefault()
+                    ?? (_alone ? null : _session.GetEntitiesOfType<CubeGridComponent>().Where(g => !g.Gone() && TransitLanes.LaneAt(g.Data.GetWorldTransform().Position) == lane)
+                        .OrderBy(g => (g.Data.GetWorldTransform().Position - at).LengthSquared()).FirstOrDefault());
+                _leading = near == null ? mine : _session.GetEntitiesOfType<CubeGridComponent>().Where(g => !g.Gone() && (g == near || Within(g, near.Data.GetWorldTransform().Position) || Within(near, g.Data.GetWorldTransform().Position)))
+                    .OrderByDescending(Volume).FirstOrDefault() ?? near;
+            }
+        }
+        if (_leading == null)
+            return null;
+        WorldTransform t = _leading.Data.GetWorldTransform();
+        return new Pose(t.Position, t.Orientation);
+    }
+
+    private static double Volume(Entity grid) => grid.Data.TryGet<BoundingBoxData>(out var box) && box.BoundingBox.IsValid ? box.BoundingBox.Volume() : 0;
+
+    /// <summary>Whether a spot is inside a ship's outline, give or take a little.</summary>
+    private static bool Within(Entity grid, Vector3D spot, double room = 4)
+    {
+        if (!grid.Data.TryGet<BoundingBoxData>(out var box) || !box.BoundingBox.IsValid)
+            return false;
+        WorldTransform at = grid.Data.GetWorldTransform();
+        return new BoundingBoxD((Vector3D)box.BoundingBox.Min - new Vector3D(room), (Vector3D)box.BoundingBox.Max + new Vector3D(room))
+            .Contains(Vector3D.Transform(spot - at.Position, Quaternion.Inverse(at.Orientation)));
+    }
+
+    /// <summary>Moves the player's trip on, and shows the mouths the way it has them.</summary>
+    private void Ride(double now, Vector3D eye)
+    {
+        // In a lane there is always a tunnel, told of a trip or not.
+        if (_ride == null && TransitLanes.LaneAt(eye) >= 0)
+            Riding();
+        if (_ride != null)
+        {
+            CameraMode.Hold();
+            _ride.Indoors = _session.GetEntitiesOfType<CubeGridComponent>().Any(g => !g.Gone() && (g.Data.GetWorldTransform().Position - eye).LengthSquared() < 1e6 && Within(g, eye, 0));
+            _ride.Emerging = _ride.ExitMouth is { } way && _passing.TryGetValue(way, out var until1) && now < until1.Until;
+            if (_ride.ExitMouth is { } mine)
+                _ownExit = mine;
+        }
+        RideFrame frame = default;
+        bool riding = _ride != null && _ride.Tick(now, eye, id => _mouths.GetValueOrDefault(id)?.View, out frame, LeadingShip(eye));
+        if (_ride?.Asking is { } lane)
+            WormholeStories.AskRide(_session, lane).SkipWait();
+        if (_ride != null && !riding)
+        {
+            BoardingNews? next = _ride.Next;
+            _ride.Dispose();
+            _ride = null;
+            if (next != null)
+                Riding().Board(next);
+        }
+        if (_tunnelLight != null && _ride != null && _tunnelLight.Dark != _ride.Dark)
+        {
+            _tunnelLight.Dispose();
+            _tunnelLight = null;
+        }
+        if (_ride?.Lit is { } lit)
+            (_tunnelLight ??= new TunnelLight(_effects.Current, _ride.Dark)).Show(lit);
+        else
+            _tunnelLight?.Hide();
+        // (Fills the view from about here on, and goes on doing so for a moment after.)
+        bool fills = _ride != null || _mouths.Values.Any(m => (m.View.Centre - eye).Length() < 5 * m.View.Radius);
+        _fillsUntil = fills ? now + 1.5 : _fillsUntil;
+        if (_tone != null || _ride != null || _mouths.Count > 0)
+            (_tone ??= new ScreenTone()).Tick(_ride != null || _mouths.Count > 0, now < _fillsUntil);
+        if (_ahead is { } loaded && now > loaded.Until)
+        {
+            loaded.Place.Dispose();
+            _ahead = null;
+        }
+        foreach ((long id, ShownMouth mouth) in _mouths)
+        {
+            mouth.View.Shown = frame.Hidden != id;
+            // (The ship may still be coming out when the ride is over for the eyes.)
+            mouth.View.Aboard = _ride?.Uses(id) == true || id == _ownExit && _passing.TryGetValue(id, out var still) && now < still.Until;
+            mouth.View.Passing = mouth.View.Aboard || _passing.TryGetValue(id, out var until) && now < until.Until;
+            mouth.View.Backwards = _ride is { Dark: true } && _ride.ExitMouth != id && _ride.Uses(id) || _passing.TryGetValue(id, out var how) && now < how.Until && how.Dark;
+            mouth.View.Room = mouth.View.Passing ? _who.Room(id, mouth.View.Stands, mouth.View.Axis * (mouth.View.Kind == MouthKind.Exit != mouth.View.Backwards ? -1 : 1), mouth.View.Radius,
+                mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards, eye, mouth.View.Aboard) : default;
+            mouth.View.Move(frame.Moved is { } moved && moved.Id == id ? (moved.Centre, moved.Scale) : null);
+            if (mouth.Hum != null)
+                mouth.Hum.Place = mouth.View.Centre;
+        }
+        _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
+        if (frame.Crossed || frame.Cut)
+        {
+            _sounds.Play("pass", null, 0.9f * _effects.Current.Volume);
+            _screen.Cross(frame.Cut);
+            _jolt = !frame.Cut;
+        }
+    }
+
+    /// <summary>Settings changed: everything drawn is made again with them.</summary>
+    private void Rebuild()
+    {
+        var mouths = _known.Values.ToList();
+        foreach (ShownMouth mouth in _mouths.Values)
+        {
+            mouth.Hum?.FadeOut(0.2f);
+            mouth.View.Dispose();
+        }
+        _mouths.Clear();
+        _mouthMaterials?.Dispose();
+        _mouthMaterials = null;
+        _tunnelLight?.Dispose();
+        _tunnelLight = null;
+        FieldMaterial? old = _tunnelMaterial, oldDark = _darkMaterial;
+        _tunnelMaterial = _darkMaterial = null;
+        _bolts?.Dispose();
+        _bolts = null;
+        _warm?.Dispose();
+        _warm = null;
+        foreach ((MouthNews news, double openedAt) in mouths)
+            Show(news, openedAt);
+        if (_ride != null)
+        {
+            _tunnelMaterial = FieldMaterial.Tunnel(_effects.Current);
+            _darkMaterial = FieldMaterial.Tunnel(_effects.Current, dark: true);
+            _ride.Use(_tunnelMaterial, _darkMaterial);
+        }
+        old?.Dispose();
+        oldDark?.Dispose();
+    }
+
+    private static bool Crossed(double age, double seconds, double moment) => age >= moment && age - seconds < moment;
+
+    private static float Reach(double radius) => (float)Math.Clamp(radius * 25, 1500, 6000);
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _ride?.Dispose();
+        try
+        {
+            _who.Dispose();
+            _tunnelLight?.Dispose(); // puts the sun back
+            _tone?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"The sun wasn't put back: {ex.Message}");
+        }
+        _warm?.Dispose();
+        _ahead?.Place.Dispose();
+        foreach (ShownMouth mouth in _mouths.Values)
+            mouth.View.Dispose();
+        _mouths.Clear();
+        _mouthMaterials?.Dispose();
+        _tunnelMaterial?.Dispose();
+        _darkMaterial?.Dispose();
+        _bolts?.Dispose();
+        _sounds.Dispose();
+        _screen.Dispose();
+    }
+}

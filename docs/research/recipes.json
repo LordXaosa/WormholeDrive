@@ -1,0 +1,2665 @@
+{
+ "game": "Space Engineers 2 4.1.1.97",
+ "source": "Dumped through the game's own definition API (tools/contentcheck copy) on 2026-12",
+ "components_and_ores": [
+  {
+   "guid": "c736b732-4ef4-4728-be76-5cfbc6d6c01d",
+   "name": "Chemical Synthesizer",
+   "internalName": "ChemicalSynthesizerItem Base_Client_FloatingObjectItem",
+   "locKey": "Chemical Synthesizer",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 90,
+   "rareLoot": false,
+   "icon": "icons/chemical_synthesizer.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\chemicalsynthesizer_icon.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "281af1ac-55d6-40b5-9bb7-8f1aa51f8ae5",
+    "seconds": 2.5,
+    "inputs": [
+     {
+      "item": "Wire",
+      "guid": "e1f56096-b043-4f8e-aca0-40423c54b603",
+      "amount": 3
+     },
+     {
+      "item": "Chrome Coating",
+      "guid": "8d847ff1-7dae-473e-8234-83170492af3f",
+      "amount": 2
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Chemical Synthesizer",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Copper": 60.0,
+    "Chromium": 30.0
+   },
+   "rawOreTotal": 90
+  },
+  {
+   "guid": "4e01c4bc-9cfa-4dec-a76a-209ed6aa10f4",
+   "name": "Combustion Chamber",
+   "internalName": "CombustionChamberItem Base_Client_FloatingObjectItem",
+   "locKey": "Combustion Chamber",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 35,
+   "rareLoot": false,
+   "icon": "icons/combustion_chamber.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\combustionchamber_icon.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "bff37886-efa0-4d95-843e-b26adcfd194c",
+    "seconds": 2.0,
+    "inputs": [
+     {
+      "item": "Turbine Blades",
+      "guid": "cc7e3d12-b44e-43f8-8c21-ab30e45728c2",
+      "amount": 2
+     },
+     {
+      "item": "Metal Grid",
+      "guid": "17344722-ff9a-4db4-a8ad-31d341992d26",
+      "amount": 1
+     },
+     {
+      "item": "Steel Tube",
+      "guid": "b4216d5c-5c05-4788-a737-e6cd42c9f635",
+      "amount": 1
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Combustion Chamber",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Nickel": 20.0,
+    "Cobalt": 15.0,
+    "Iron": 5.0
+   },
+   "rawOreTotal": 40
+  },
+  {
+   "guid": "119b310d-0bc2-4139-87f3-62fc012423b5",
+   "name": "Compressor",
+   "internalName": "Compressor_Item",
+   "locKey": "Compressor",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 90,
+   "rareLoot": false,
+   "icon": "icons/compressor.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\compressor_icon.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "8d401a5a-ca92-4b1e-b918-79a3a815ff86",
+    "seconds": 2.0,
+    "inputs": [
+     {
+      "item": "Motor",
+      "guid": "13fe6b89-4d27-4291-88c0-d0ba06065fa0",
+      "amount": 2
+     },
+     {
+      "item": "Wire",
+      "guid": "e1f56096-b043-4f8e-aca0-40423c54b603",
+      "amount": 2
+     },
+     {
+      "item": "Steel Tube",
+      "guid": "b4216d5c-5c05-4788-a737-e6cd42c9f635",
+      "amount": 1
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Compressor",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Nickel": 50.0,
+    "Copper": 40.0,
+    "Iron": 5.0
+   },
+   "rawOreTotal": 95
+  },
+  {
+   "guid": "9acbe3d1-5f4f-498c-a9d2-b6dad770eae1",
+   "name": "Gravity Core",
+   "internalName": "GravityCoreItem Base_Client_FloatingObjectItem",
+   "locKey": "Gravity Core",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 700,
+   "rareLoot": true,
+   "icon": "icons/gravity_core.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\gravitycore.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "5384b3bb-a3e7-41de-9d1c-a88e24efe854",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Silver Rod",
+      "guid": "4fce2b3e-0b52-4dc1-84bb-5d82c0796078",
+      "amount": 10
+     },
+     {
+      "item": "Permanent Magnet",
+      "guid": "bbf8a94d-da71-407f-9910-335a3591cad5",
+      "amount": 5
+     },
+     {
+      "item": "Superconductor",
+      "guid": "396fb13b-d437-41dc-92ad-2578656e1f6b",
+      "amount": 4
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Gravity Core",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silver": 250.0,
+    "Cobalt": 50.0,
+    "Gold": 400.0
+   },
+   "rawOreTotal": 700
+  },
+  {
+   "guid": "616013e6-bbe2-44df-b762-9bcb79771238",
+   "name": "Hard Drive",
+   "internalName": "HardDrivepartial",
+   "locKey": "Hard Drive",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 80,
+   "rareLoot": false,
+   "icon": "icons/hard_drive.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\hard_drive_icon.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "0788bb6c-e912-4450-aad6-0ac0bc047a7d",
+    "seconds": 2.5,
+    "inputs": [
+     {
+      "item": "Electronic Parts",
+      "guid": "3df97616-e714-4ddc-baa6-d8fa2df800ce",
+      "amount": 8
+     },
+     {
+      "item": "Gold Thread",
+      "guid": "d92a5083-ff39-4fd9-a876-fef754d08c13",
+      "amount": 8
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Hard Drive",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silicon": 40.0,
+    "Gold": 40.0
+   },
+   "rawOreTotal": 80
+  },
+  {
+   "guid": "471510bf-8796-4252-b2c4-536782f91fd6",
+   "name": "Heavy-Duty Plate",
+   "internalName": "Heavy-dutyPlateItem Base_Client_FloatingObjectItem",
+   "locKey": "Heavy-Duty Plate",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 120,
+   "rareLoot": false,
+   "icon": "icons/heavy_duty_plate.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\heavy-dutyplate.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "65c31ace-bcc5-4ccb-bdce-b70f1cdc300a",
+    "seconds": 1.5,
+    "inputs": [
+     {
+      "item": "Steel Plate",
+      "guid": "292eba9e-e5f8-4951-8038-e476a677b584",
+      "amount": 4
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Heavy-Duty Plate",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Iron": 140.0
+   },
+   "rawOreTotal": 140
+  },
+  {
+   "guid": "1a7feb54-b4e3-4f5e-b850-2639f33ce251",
+   "name": "Ion Chamber",
+   "internalName": "IonChamber_Item",
+   "locKey": "Ion Chamber",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 30,
+   "rareLoot": false,
+   "icon": "icons/ion_chamber.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\ionchamber.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "7a1b36f1-5adf-4541-bbdb-8a2a1f31f35f",
+    "seconds": 2.5,
+    "inputs": [
+     {
+      "item": "Wire",
+      "guid": "e1f56096-b043-4f8e-aca0-40423c54b603",
+      "amount": 1
+     },
+     {
+      "item": "Gold Thread",
+      "guid": "d92a5083-ff39-4fd9-a876-fef754d08c13",
+      "amount": 2
+     },
+     {
+      "item": "Steel Tube",
+      "guid": "b4216d5c-5c05-4788-a737-e6cd42c9f635",
+      "amount": 1
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Ion Chamber",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Copper": 20.0,
+    "Gold": 10.0,
+    "Iron": 5.0
+   },
+   "rawOreTotal": 35
+  },
+  {
+   "guid": "6349a444-c59e-4478-9f0c-bac84690feb8",
+   "name": "Laser",
+   "internalName": "LaserItem Base_Client_FloatingObjectItem",
+   "locKey": "Laser",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 200,
+   "rareLoot": true,
+   "icon": "icons/laser.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\laser_icon.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "fb71c14c-f5ba-4895-9738-85facbc638ad",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Ion Chamber",
+      "guid": "1a7feb54-b4e3-4f5e-b850-2639f33ce251",
+      "amount": 3
+     },
+     {
+      "item": "Magnesium Bar",
+      "guid": "69839789-a548-4173-818b-521894e74091",
+      "amount": 5
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Laser",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Copper": 60.0,
+    "Gold": 30.0,
+    "Iron": 15.0,
+    "Magnesium": 125.0
+   },
+   "rawOreTotal": 230
+  },
+  {
+   "guid": "828c2c1e-25e0-44c7-870a-a20810725726",
+   "name": "Motherboard",
+   "internalName": "MotherboardItem Base_Client_FloatingObjectItem",
+   "locKey": "Motherboard",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 40,
+   "rareLoot": false,
+   "icon": "icons/motherboard.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\motherboard_icon.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "31874169-4554-40c8-902e-0d9f2872dd51",
+    "seconds": 2.0,
+    "inputs": [
+     {
+      "item": "Electronic Parts",
+      "guid": "3df97616-e714-4ddc-baa6-d8fa2df800ce",
+      "amount": 1
+     },
+     {
+      "item": "Gold Thread",
+      "guid": "d92a5083-ff39-4fd9-a876-fef754d08c13",
+      "amount": 7
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Motherboard",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silicon": 5.0,
+    "Gold": 35.0
+   },
+   "rawOreTotal": 40
+  },
+  {
+   "guid": "c8f857ea-30eb-44bd-82bc-9957d764a38e",
+   "name": "Power Module",
+   "internalName": "PowerModuleItem Base_Client_FloatingObjectItem",
+   "locKey": "Power Module",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 250,
+   "rareLoot": false,
+   "icon": "icons/power_module.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\components\\simple\\powermodule\\icon\\powermodule_icon.png",
+   "volume": null,
+   "madeIn": null,
+   "note": "recipe file exists but no production block lists it (not craftable in game 4.1.1.97)"
+  },
+  {
+   "guid": "3f66c1a3-6272-405a-b6f5-0799ed572f7e",
+   "name": "Pressure Pipe",
+   "internalName": "PressurePipeItem Base_Client_FloatingObjectItem",
+   "locKey": "Pressure Pipe",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 55,
+   "rareLoot": false,
+   "icon": "icons/pressure_pipe.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\pressurepipe.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "2b2e81e5-e0ca-4d65-a506-81e7fe5ad2be",
+    "seconds": 2.0,
+    "inputs": [
+     {
+      "item": "Turbine Blades",
+      "guid": "cc7e3d12-b44e-43f8-8c21-ab30e45728c2",
+      "amount": 2
+     },
+     {
+      "item": "Lead Bar",
+      "guid": "942cffbd-9836-44a1-84e9-b10953ada571",
+      "amount": 1
+     },
+     {
+      "item": "Steel Tube",
+      "guid": "b4216d5c-5c05-4788-a737-e6cd42c9f635",
+      "amount": 1
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Pressure Pipe",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Nickel": 20.0,
+    "Lead": 50.0,
+    "Iron": 5.0
+   },
+   "rawOreTotal": 75
+  },
+  {
+   "guid": "8d182ce6-7806-49bd-ac72-827bb697d24a",
+   "name": "Radio-Comm Module",
+   "internalName": "Radio-commModuleItem Base_Client_FloatingObjectItem",
+   "locKey": "Radio-Comm Module",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 85,
+   "rareLoot": false,
+   "icon": "icons/radio_comm_module.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\radio-commmodule.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "ff37ba9c-531f-4d70-a616-ec3b90ead381",
+    "seconds": 2.0,
+    "inputs": [
+     {
+      "item": "Electronic Parts",
+      "guid": "3df97616-e714-4ddc-baa6-d8fa2df800ce",
+      "amount": 5
+     },
+     {
+      "item": "Wire",
+      "guid": "e1f56096-b043-4f8e-aca0-40423c54b603",
+      "amount": 3
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Radio-Comm Module",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silicon": 25.0,
+    "Copper": 60.0
+   },
+   "rawOreTotal": 85
+  },
+  {
+   "guid": "34ccd0d7-e9be-4154-ac93-5c6a0fa63733",
+   "name": "Reactor Core",
+   "internalName": "ReactorCoreItem Base_Client_FloatingObjectItem",
+   "locKey": "Reactor Core",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 360,
+   "rareLoot": false,
+   "icon": "icons/reactor_core.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\reactorcore.png",
+   "volume": null,
+   "madeIn": "Assembler",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "800542b3-5420-418e-be39-df20875a91bb",
+    "seconds": 4.0,
+    "inputs": [
+     {
+      "item": "Metal Grid",
+      "guid": "17344722-ff9a-4db4-a8ad-31d341992d26",
+      "amount": 4
+     },
+     {
+      "item": "Lead Bar",
+      "guid": "942cffbd-9836-44a1-84e9-b10953ada571",
+      "amount": 5
+     },
+     {
+      "item": "Gold Thread",
+      "guid": "d92a5083-ff39-4fd9-a876-fef754d08c13",
+      "amount": 10
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Reactor Core",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Cobalt": 60.0,
+    "Lead": 250.0,
+    "Gold": 50.0
+   },
+   "rawOreTotal": 360
+  },
+  {
+   "guid": "e1e751c2-d6a3-468e-9402-a84052050105",
+   "name": "Titanium Blades",
+   "internalName": "TitaniumBlades Base_Client_FloatingObjectItem",
+   "locKey": "Titanium Blades",
+   "type": "Component",
+   "tier": "Complex",
+   "massKg": 250,
+   "rareLoot": true,
+   "icon": "icons/titanium_blades.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\complex\\titaniumblade_icon.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "690e19aa-d6b4-4d29-a0b8-9c18c69c4c42",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Titanium Sheet",
+      "guid": "25708e8a-c097-434c-96c2-56641fb0c3d1",
+      "amount": 6
+     },
+     {
+      "item": "Stainless Steel",
+      "guid": "aeeaef61-786a-43ed-9fbb-f44d5def6627",
+      "amount": 2
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Titanium Blades",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Titanium": 180.0,
+    "Iron": 70.0
+   },
+   "rawOreTotal": 250
+  },
+  {
+   "guid": "b9597c67-6f50-46c4-97ae-82d545c1e94e",
+   "name": "Advanced Compressor",
+   "internalName": "AdvancedCompressorItem Base_Client_FloatingObjectItem",
+   "locKey": "Advanced Compressor",
+   "type": "Component",
+   "tier": "Hi-Tech",
+   "massKg": 420,
+   "rareLoot": true,
+   "icon": "icons/advanced_compressor.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\hi-tech\\advancedcompressor.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "e077cad5-4fb6-470d-a412-9df216de8491",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Compressor",
+      "guid": "119b310d-0bc2-4139-87f3-62fc012423b5",
+      "amount": 1
+     },
+     {
+      "item": "Pressure Pipe",
+      "guid": "3f66c1a3-6272-405a-b6f5-0799ed572f7e",
+      "amount": 2
+     },
+     {
+      "item": "Titanium Sheet",
+      "guid": "25708e8a-c097-434c-96c2-56641fb0c3d1",
+      "amount": 8
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Advanced Compressor",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Nickel": 90.0,
+    "Copper": 40.0,
+    "Iron": 15.0,
+    "Lead": 100.0,
+    "Titanium": 240.0
+   },
+   "rawOreTotal": 485
+  },
+  {
+   "guid": "47c67c0d-e811-4cd5-836f-d038bbd6335a",
+   "name": "Ion Accelerator",
+   "internalName": "IonAcceleratorItem Base_Client_FloatingObjectItem",
+   "locKey": "Ion Accelerator",
+   "type": "Component",
+   "tier": "Hi-Tech",
+   "massKg": 400,
+   "rareLoot": true,
+   "icon": "icons/ion_accelerator.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\hi-tech\\ionaccelerator_icon.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "3fdf95ad-1a5d-40a2-9017-a1780a56eece",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Platinum Electrode",
+      "guid": "a97511dc-b3a9-4761-8249-7a48ab329e53",
+      "amount": 5
+     },
+     {
+      "item": "Silver Rod",
+      "guid": "4fce2b3e-0b52-4dc1-84bb-5d82c0796078",
+      "amount": 3
+     },
+     {
+      "item": "Superconductor",
+      "guid": "396fb13b-d437-41dc-92ad-2578656e1f6b",
+      "amount": 3
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Ion Accelerator",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Platinum": 25.0,
+    "Silver": 75.0,
+    "Gold": 300.0
+   },
+   "rawOreTotal": 400
+  },
+  {
+   "guid": "bfe7e4fb-0d2e-4ab7-9eab-da62414828ca",
+   "name": "Mainframe",
+   "internalName": "MainframeItem Base_Client_FloatingObjectItem",
+   "locKey": "Mainframe",
+   "type": "Component",
+   "tier": "Hi-Tech",
+   "massKg": 205,
+   "rareLoot": true,
+   "icon": "icons/mainframe.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\hi-tech\\mainframe_icon.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "3e82f6cb-e000-4473-8ade-65ed7329084c",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Motherboard",
+      "guid": "828c2c1e-25e0-44c7-870a-a20810725726",
+      "amount": 2
+     },
+     {
+      "item": "Hard Drive",
+      "guid": "616013e6-bbe2-44df-b762-9bcb79771238",
+      "amount": 2
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Mainframe",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silicon": 90.0,
+    "Gold": 150.0
+   },
+   "rawOreTotal": 240
+  },
+  {
+   "guid": "62bca1f8-0804-4b60-bc36-86b7ee574162",
+   "name": "Ultra-Resistant Plate",
+   "internalName": "Ultra-resistantPlateItem Base_Client_FloatingObjectItem",
+   "locKey": "Ultra-Resistant Plate",
+   "type": "Component",
+   "tier": "Hi-Tech",
+   "massKg": 185,
+   "rareLoot": true,
+   "icon": "icons/ultra_resistant_plate.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\hi-tech\\ultraresistantplate_icon.png",
+   "volume": null,
+   "madeIn": "Fabricator",
+   "fabricatorOnly": true,
+   "recipe": {
+    "guid": "a6daa60d-1fad-4f7b-9300-2ddc668932e8",
+    "seconds": 4.2,
+    "inputs": [
+     {
+      "item": "Titanium Sheet",
+      "guid": "25708e8a-c097-434c-96c2-56641fb0c3d1",
+      "amount": 7
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Ultra-Resistant Plate",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Titanium": 210.0
+   },
+   "rawOreTotal": 210
+  },
+  {
+   "guid": "677cc316-b5d8-4967-ad1e-712cf56295a6",
+   "name": "Enriched Uranium",
+   "internalName": "EnrichedUraniumItem Base_Client_FloatingObjectItem",
+   "locKey": "Enriched Uranium",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 75,
+   "rareLoot": false,
+   "icon": "icons/enriched_uranium.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\enricheduranium_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "1343f1e8-18c2-4bcf-8704-9dd78df66bd5",
+    "seconds": 1.2,
+    "inputs": [
+     {
+      "item": "Uranium",
+      "guid": "8b4d767c-5970-4fda-9a5d-e7c78a8c1898",
+      "amount": 100
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Enriched Uranium",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Uranium": 100.0
+   },
+   "rawOreTotal": 100
+  },
+  {
+   "guid": "69839789-a548-4173-818b-521894e74091",
+   "name": "Magnesium Bar",
+   "internalName": "MagnesiumBarItem Base_Client_FloatingObjectItem",
+   "locKey": "Magnesium Bar",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 25,
+   "rareLoot": false,
+   "icon": "icons/magnesium_bar.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\magnesium_bar_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "75b20f65-f72d-4c5f-8920-366c1370a82c",
+    "seconds": 1,
+    "inputs": [
+     {
+      "item": "Magnesium",
+      "guid": "34bac8be-d1d4-437d-a2f9-a60b61624e8a",
+      "amount": 25
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Magnesium Bar",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Magnesium": 25.0
+   },
+   "rawOreTotal": 25
+  },
+  {
+   "guid": "bbf8a94d-da71-407f-9910-335a3591cad5",
+   "name": "Permanent Magnet",
+   "internalName": "PermanentMagnetItem Base_Client_FloatingObjectItem",
+   "locKey": "Permanent Magnet",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 10,
+   "rareLoot": false,
+   "icon": "icons/permanent_magnet.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\permanentmagnet_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "393539f1-8646-4b0b-b181-68a5b63cff7d",
+    "seconds": 1,
+    "inputs": [
+     {
+      "item": "Cobalt",
+      "guid": "9e3bf455-0032-4d7c-8999-2a0022f86970",
+      "amount": 10
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Permanent Magnet",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Cobalt": 10.0
+   },
+   "rawOreTotal": 10
+  },
+  {
+   "guid": "a97511dc-b3a9-4761-8249-7a48ab329e53",
+   "name": "Platinum Electrode",
+   "internalName": "PlatinumElectrodeItem Base_Client_FloatingObjectItem",
+   "locKey": "Platinum Electrode",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 5,
+   "rareLoot": false,
+   "icon": "icons/platinum_electrode.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\platinumelectrode_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "beb0fa86-2355-47c5-94b9-8846b8d35bda",
+    "seconds": 1.2,
+    "inputs": [
+     {
+      "item": "Platinum",
+      "guid": "187b275c-aa7e-46b6-af52-7401ff2b06d0",
+      "amount": 5
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Platinum Electrode",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Platinum": 5.0
+   },
+   "rawOreTotal": 5
+  },
+  {
+   "guid": "f40fb282-ca03-49ae-a0e6-cb8e4b3b26b5",
+   "name": "Radiation Shielding",
+   "internalName": "RadiationShieldingItem Base_Client_FloatingObjectItem",
+   "locKey": "Radiation Shielding",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 150,
+   "rareLoot": false,
+   "icon": "icons/radiation_shielding.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\radiationshielding_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "5b23a433-0734-41de-82ed-02d53e503dc0",
+    "seconds": 1,
+    "inputs": [
+     {
+      "item": "Lead",
+      "guid": "8b0ac095-9deb-4014-a27c-7148878b7451",
+      "amount": 150
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Radiation Shielding",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Lead": 150.0
+   },
+   "rawOreTotal": 150
+  },
+  {
+   "guid": "4fce2b3e-0b52-4dc1-84bb-5d82c0796078",
+   "name": "Silver Rod",
+   "internalName": "SilverRodItem Base_Client_FloatingObjectItem",
+   "locKey": "Silver Rod",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 25,
+   "rareLoot": false,
+   "icon": "icons/silver_rod.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\silverrod_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "e0efbe6a-0a9f-4431-91ae-ddcaebeec09e",
+    "seconds": 1.2,
+    "inputs": [
+     {
+      "item": "Silver",
+      "guid": "c584e5cf-7640-47a1-851f-8b72cdfdb5f3",
+      "amount": 25
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Silver Rod",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silver": 25.0
+   },
+   "rawOreTotal": 25
+  },
+  {
+   "guid": "aeeaef61-786a-43ed-9fbb-f44d5def6627",
+   "name": "Stainless Steel",
+   "internalName": "StainlessSteelItem Base_Client_FloatingObjectItem",
+   "locKey": "Stainless Steel",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 35,
+   "rareLoot": false,
+   "icon": "icons/stainless_steel.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\stainless_steel_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "593f7f72-0f6f-4bac-8989-fa97a172c981",
+    "seconds": 1,
+    "inputs": [
+     {
+      "item": "Iron",
+      "guid": "cb651320-76fb-413d-bdde-c46f35b7180d",
+      "amount": 35
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Stainless Steel",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Iron": 35.0
+   },
+   "rawOreTotal": 35
+  },
+  {
+   "guid": "396fb13b-d437-41dc-92ad-2578656e1f6b",
+   "name": "Superconductor",
+   "internalName": "SuperconductorItem Base_Client_FloatingObjectItem",
+   "locKey": "Superconductor",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 100,
+   "rareLoot": false,
+   "icon": "icons/superconductor.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\superconductor_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "af1283ab-7ea7-40dd-97c7-487aad5c09ed",
+    "seconds": 1.2,
+    "inputs": [
+     {
+      "item": "Gold",
+      "guid": "4cd573d9-f760-47f8-bdfd-0c998136f301",
+      "amount": 100
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Superconductor",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Gold": 100.0
+   },
+   "rawOreTotal": 100
+  },
+  {
+   "guid": "25708e8a-c097-434c-96c2-56641fb0c3d1",
+   "name": "Titanium Sheet",
+   "internalName": "TitaniumSheetpartial",
+   "locKey": "Titanium Sheet",
+   "type": "Component",
+   "tier": "Refined",
+   "massKg": 30,
+   "rareLoot": false,
+   "icon": "icons/titanium_sheet.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\refined\\titaniumsheet_icon.png",
+   "volume": null,
+   "madeIn": "Refinery",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "e3cbc6a9-1ec1-48fb-943e-d818972f2b90",
+    "seconds": 1.2,
+    "inputs": [
+     {
+      "item": "Titanium",
+      "guid": "2c9196be-ffb9-4f95-ae8a-4482791a97c6",
+      "amount": 30
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Titanium Sheet",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Titanium": 30.0
+   },
+   "rawOreTotal": 30
+  },
+  {
+   "guid": "8d847ff1-7dae-473e-8234-83170492af3f",
+   "name": "Chrome Coating",
+   "internalName": "ChromeCoatingItem Base_Client_FloatingObjectItem",
+   "locKey": "Chrome Coating",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 15,
+   "rareLoot": false,
+   "icon": "icons/chrome_coating.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\chromecoating_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "a164f1cf-245e-4601-b335-42e351ff3d48",
+    "seconds": 0.7,
+    "inputs": [
+     {
+      "item": "Chromium",
+      "guid": "272aa03a-6b76-486d-8f8b-ee106f7fbc67",
+      "amount": 15
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Chrome Coating",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Chromium": 15.0
+   },
+   "rawOreTotal": 15
+  },
+  {
+   "guid": "824e331b-a798-479e-9276-5d35dc02df35",
+   "name": "Construction Component",
+   "internalName": "ItemConstructionComponent",
+   "locKey": "Construction Component",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 5,
+   "rareLoot": false,
+   "icon": "icons/construction_component.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\constructioncomponent.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "66c7492a-1a2e-4058-83e4-d77843361c94",
+    "seconds": 0.2,
+    "inputs": [
+     {
+      "item": "Iron",
+      "guid": "cb651320-76fb-413d-bdde-c46f35b7180d",
+      "amount": 5
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Construction Component",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Iron": 5.0
+   },
+   "rawOreTotal": 5
+  },
+  {
+   "guid": "3df97616-e714-4ddc-baa6-d8fa2df800ce",
+   "name": "Electronic Parts",
+   "internalName": "ItemElectronicParts",
+   "locKey": "Electronic Parts",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 5,
+   "rareLoot": false,
+   "icon": "icons/electronic_parts.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\electronic_parts_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "922a9fa8-61dc-4ec2-b9f8-8a9f26a32512",
+    "seconds": 0.4,
+    "inputs": [
+     {
+      "item": "Silicon",
+      "guid": "b07f5e41-7d0b-4f74-ac7e-24fd4d39fb1e",
+      "amount": 5
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Electronic Parts",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silicon": 5.0
+   },
+   "rawOreTotal": 5
+  },
+  {
+   "guid": "f882a509-434f-4d05-ad2d-41491f6591b5",
+   "name": "Glass",
+   "internalName": "ItemGlass",
+   "locKey": "Glass",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 20,
+   "rareLoot": false,
+   "icon": "icons/glass.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\glass_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "f5894a81-f036-41d8-8591-33d0ff1b021e",
+    "seconds": 0.2,
+    "inputs": [
+     {
+      "item": "Silicon",
+      "guid": "b07f5e41-7d0b-4f74-ac7e-24fd4d39fb1e",
+      "amount": 20
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Glass",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Silicon": 20.0
+   },
+   "rawOreTotal": 20
+  },
+  {
+   "guid": "d92a5083-ff39-4fd9-a876-fef754d08c13",
+   "name": "Gold Thread",
+   "internalName": "GoldThreadItem_FloatingObjectItem",
+   "locKey": "Gold Thread",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 5,
+   "rareLoot": false,
+   "icon": "icons/gold_thread.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\goldthread_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "347b06a1-1e62-4553-ae5c-14872b4358db",
+    "seconds": 0.7,
+    "inputs": [
+     {
+      "item": "Gold",
+      "guid": "4cd573d9-f760-47f8-bdfd-0c998136f301",
+      "amount": 5
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Gold Thread",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Gold": 5.0
+   },
+   "rawOreTotal": 5
+  },
+  {
+   "guid": "942cffbd-9836-44a1-84e9-b10953ada571",
+   "name": "Lead Bar",
+   "internalName": "LeadBarItem_FloatingObjectItem",
+   "locKey": "Lead Bar",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 50,
+   "rareLoot": false,
+   "icon": "icons/lead_bar.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\leadbar_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "d14d2ee4-87c4-444c-8a5f-dfe857183bc0",
+    "seconds": 0.5,
+    "inputs": [
+     {
+      "item": "Lead",
+      "guid": "8b0ac095-9deb-4014-a27c-7148878b7451",
+      "amount": 50
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Lead Bar",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Lead": 50.0
+   },
+   "rawOreTotal": 50
+  },
+  {
+   "guid": "1441250f-0df3-43ff-9224-dd3a935866a0",
+   "name": "Magnesium Powder",
+   "internalName": "MagnesiumPowderItem_FloatingObjectItem",
+   "locKey": "Magnesium Powder",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 15,
+   "rareLoot": false,
+   "icon": "icons/magnesium_powder.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\magnesiumpowder_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "783fc56d-be5c-4797-91de-517d89359f0d",
+    "seconds": 0.5,
+    "inputs": [
+     {
+      "item": "Magnesium",
+      "guid": "34bac8be-d1d4-437d-a2f9-a60b61624e8a",
+      "amount": 15
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Magnesium Powder",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Magnesium": 15.0
+   },
+   "rawOreTotal": 15
+  },
+  {
+   "guid": "17344722-ff9a-4db4-a8ad-31d341992d26",
+   "name": "Metal Grid",
+   "internalName": "MetalGridItem Base_Client_FloatingObjectItem",
+   "locKey": "Metal Grid",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 15,
+   "rareLoot": false,
+   "icon": "icons/metal_grid.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\metalgrid_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "f1f33a12-a578-40b2-98a8-26b01079869a",
+    "seconds": 0.5,
+    "inputs": [
+     {
+      "item": "Cobalt",
+      "guid": "9e3bf455-0032-4d7c-8999-2a0022f86970",
+      "amount": 15
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Metal Grid",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Cobalt": 15.0
+   },
+   "rawOreTotal": 15
+  },
+  {
+   "guid": "13fe6b89-4d27-4291-88c0-d0ba06065fa0",
+   "name": "Motor",
+   "internalName": "ItemMotor",
+   "locKey": "Motor",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 25,
+   "rareLoot": false,
+   "icon": "icons/motor.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\motor.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "7390e8c2-6633-41cd-88c4-b5a2b3591dfb",
+    "seconds": 0.4,
+    "inputs": [
+     {
+      "item": "Nickel",
+      "guid": "71914bb7-1ead-4653-99b2-698afc3b5abe",
+      "amount": 25
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Motor",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Nickel": 25.0
+   },
+   "rawOreTotal": 25
+  },
+  {
+   "guid": "089240e7-2ad9-4ec9-adef-cceeda83666e",
+   "name": "Power Cell",
+   "internalName": "ItemPowerCell",
+   "locKey": "Power Cell",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 25,
+   "rareLoot": false,
+   "icon": "icons/power_cell.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\powercell_icon.png",
+   "volume": null,
+   "madeIn": null,
+   "note": "recipe file exists but no production block lists it (not craftable in game 4.1.1.97)"
+  },
+  {
+   "guid": "292eba9e-e5f8-4951-8038-e476a677b584",
+   "name": "Steel Plate",
+   "internalName": "ItemSteelPlate",
+   "locKey": "Steel Plate",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 35,
+   "rareLoot": false,
+   "icon": "icons/steel_plate.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\steelplate.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "eaf91378-721f-49a7-b1d4-e0823c79e56b",
+    "seconds": 0.2,
+    "inputs": [
+     {
+      "item": "Iron",
+      "guid": "cb651320-76fb-413d-bdde-c46f35b7180d",
+      "amount": 35
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Steel Plate",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Iron": 35.0
+   },
+   "rawOreTotal": 35
+  },
+  {
+   "guid": "b4216d5c-5c05-4788-a737-e6cd42c9f635",
+   "name": "Steel Tube",
+   "internalName": "SteelTube_Item",
+   "locKey": "Steel Tube",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 5,
+   "rareLoot": false,
+   "icon": "icons/steel_tube.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\steeltube.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "49505151-2b85-4760-9106-3cc243ce6d3e",
+    "seconds": 0.2,
+    "inputs": [
+     {
+      "item": "Iron",
+      "guid": "cb651320-76fb-413d-bdde-c46f35b7180d",
+      "amount": 5
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Steel Tube",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Iron": 5.0
+   },
+   "rawOreTotal": 5
+  },
+  {
+   "guid": "cc7e3d12-b44e-43f8-8c21-ab30e45728c2",
+   "name": "Turbine Blades",
+   "internalName": "ItemTurbineBlades",
+   "locKey": "Turbine Blades",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 10,
+   "rareLoot": false,
+   "icon": "icons/turbine_blades.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\turbineblade_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "e41a47c9-11d5-4798-a9e5-cd783cd1c712",
+    "seconds": 0.5,
+    "inputs": [
+     {
+      "item": "Nickel",
+      "guid": "71914bb7-1ead-4653-99b2-698afc3b5abe",
+      "amount": 10
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Turbine Blades",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Nickel": 10.0
+   },
+   "rawOreTotal": 10
+  },
+  {
+   "guid": "e1f56096-b043-4f8e-aca0-40423c54b603",
+   "name": "Wire",
+   "internalName": "ItemWire",
+   "locKey": "Wire",
+   "type": "Component",
+   "tier": "Simple",
+   "massKg": 20,
+   "rareLoot": false,
+   "icon": "icons/wire.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\components\\simple\\wire_icon.png",
+   "volume": null,
+   "madeIn": "Smelter",
+   "fabricatorOnly": false,
+   "recipe": {
+    "guid": "881a6eba-85bb-4022-80d6-95b29968d22d",
+    "seconds": 0.5,
+    "inputs": [
+     {
+      "item": "Copper",
+      "guid": "b51dc4d7-aaeb-4116-9f82-d54a33fe4b0a",
+      "amount": 20
+     }
+    ],
+    "outputs": [
+     {
+      "item": "Wire",
+      "amount": 1
+     }
+    ]
+   },
+   "rawOre": {
+    "Copper": 20.0
+   },
+   "rawOreTotal": 20
+  },
+  {
+   "guid": "272aa03a-6b76-486d-8f8b-ee106f7fbc67",
+   "name": "Chromium",
+   "internalName": "ChromiumOre Base_Client_ItemDefinition",
+   "locKey": "Chromium",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_chromium.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\chromiumore\\chromiumore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "9e3bf455-0032-4d7c-8999-2a0022f86970",
+   "name": "Cobalt",
+   "internalName": "CobaltOreItem_FloatingObjectItem",
+   "locKey": "Cobalt",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_cobalt.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\cobaltore\\cobaltore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "b51dc4d7-aaeb-4116-9f82-d54a33fe4b0a",
+   "name": "Copper",
+   "internalName": "CopperOre_Item",
+   "locKey": "Copper",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_copper.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\copperore\\copperore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "4cd573d9-f760-47f8-bdfd-0c998136f301",
+   "name": "Gold",
+   "internalName": "GoldOre_Item",
+   "locKey": "Gold",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_gold.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\goldore\\goldore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "6ae64849-8c10-4341-88da-dbe385cbb3bb",
+   "name": "Ice",
+   "internalName": "IceOreItem",
+   "locKey": "Ice",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_ice.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\iceore\\ice_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "cb651320-76fb-413d-bdde-c46f35b7180d",
+   "name": "Iron",
+   "internalName": "IronOre_Item",
+   "locKey": "Iron",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_iron.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\ironore\\ironore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "8b0ac095-9deb-4014-a27c-7148878b7451",
+   "name": "Lead",
+   "internalName": "LeadOreItem_FloatingObjectItem",
+   "locKey": "Lead",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_lead.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\leadore\\leadore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "34bac8be-d1d4-437d-a2f9-a60b61624e8a",
+   "name": "Magnesium",
+   "internalName": "MagnesiumOreItem_FloatingObjectItem",
+   "locKey": "Magnesium",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_magnesium.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\magnesiumore\\magnesiumore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "71914bb7-1ead-4653-99b2-698afc3b5abe",
+   "name": "Nickel",
+   "internalName": "NickelOre_Item",
+   "locKey": "Nickel",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_nickel.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\nickelore\\nickelore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "187b275c-aa7e-46b6-af52-7401ff2b06d0",
+   "name": "Platinum",
+   "internalName": "PlatinumOreItem_FloatingObjectItem",
+   "locKey": "Platinum",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": true,
+   "icon": "icons/ore_platinum.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\platinumore\\platinumore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "b07f5e41-7d0b-4f74-ac7e-24fd4d39fb1e",
+   "name": "Silicon",
+   "internalName": "SiliconOre_Item",
+   "locKey": "Silicon",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_silicon.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\siliconore\\siliconore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "c584e5cf-7640-47a1-851f-8b72cdfdb5f3",
+   "name": "Silver",
+   "internalName": "SilverOreItem_FloatingObjectItem",
+   "locKey": "Silver",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": true,
+   "icon": "icons/ore_silver.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\silverore\\silverore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "c1786331-9c02-448a-a8ec-ac5aa46ea300",
+   "name": "Stone",
+   "internalName": "ItemStoneOre",
+   "locKey": "Stone",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": false,
+   "icon": "icons/ore_stone.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\mainmenudata\\ui\\terminal\\items\\stoneore.png",
+   "volume": null
+  },
+  {
+   "guid": "2c9196be-ffb9-4f95-ae8a-4482791a97c6",
+   "name": "Titanium",
+   "internalName": "TitaniumOreItem_FloatingObjectItem",
+   "locKey": "Titanium",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": true,
+   "icon": "icons/ore_titanium.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\titaniumore\\titaniumore_icon.png",
+   "volume": null
+  },
+  {
+   "guid": "8b4d767c-5970-4fda-9a5d-e7c78a8c1898",
+   "name": "Uranium",
+   "internalName": "UraniumOreItem_FloatingObjectItem",
+   "locKey": "Uranium",
+   "type": "Ore",
+   "tier": null,
+   "massKg": 1,
+   "rareLoot": true,
+   "icon": "icons/ore_uranium.png",
+   "iconResource": "56dacb76-e25e-468a-9432-21964a9a0569\\items\\ores\\uraniumore\\uraniumore_icon.png",
+   "volume": null
+  }
+ ],
+ "productionBlocks": [
+  {
+   "name": "Smelter",
+   "composition": "Smelter250_ServerComposition.def",
+   "speed": 1,
+   "efficiency": 1,
+   "recipes": 13
+  },
+  {
+   "name": "Refinery",
+   "composition": "Refinery750_ServerComposition.def",
+   "speed": 1,
+   "efficiency": 1,
+   "recipes": 9
+  },
+  {
+   "name": "Assembler",
+   "composition": "Assembler500_ServerComposition.def",
+   "speed": 1,
+   "efficiency": 1,
+   "recipes": 10
+  },
+  {
+   "name": "Gearforge",
+   "composition": "Gearforge250_ServerComposition.def",
+   "speed": 1,
+   "efficiency": 1,
+   "recipes": 27
+  },
+  {
+   "name": "Fabricator",
+   "composition": "Fabricator1000_ServerComposition.def",
+   "speed": 1,
+   "efficiency": 1,
+   "recipes": 7
+  }
+ ],
+ "blockComparison": [
+  {
+   "name": "Gravity Generator",
+   "guid": "7e25572d-dd59-41a4-be37-39c0ff481a14",
+   "sizeM": 5,
+   "blockMassKg": 5172,
+   "pcu": 70,
+   "itemsAsListed": [
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 18
+    },
+    {
+     "item": "Gravity Core",
+     "amount": 3
+    },
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 9
+    }
+   ],
+   "optionalItemsAtEnd": 9,
+   "itemsMassKg": 5340,
+   "rawOreTotal": 5880,
+   "rawOre": {
+    "Iron": 3780,
+    "Gold": 1200,
+    "Silver": 750,
+    "Cobalt": 150
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_gravity_generator_5m.png"
+  },
+  {
+   "name": "Reactor",
+   "guid": "4bdfe1ac-8279-4f1f-b03f-f8a4865dd270",
+   "sizeM": 2.5,
+   "blockMassKg": 1902,
+   "pcu": 50,
+   "itemsAsListed": [
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 8
+    },
+    {
+     "item": "Reactor Core",
+     "amount": 4
+    },
+    {
+     "item": "Motherboard",
+     "amount": 1
+    },
+    {
+     "item": "Wire",
+     "amount": 1
+    },
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 6
+    }
+   ],
+   "optionalItemsAtEnd": 6,
+   "itemsMassKg": 3180,
+   "rawOreTotal": 3460,
+   "rawOre": {
+    "Iron": 1960,
+    "Lead": 1000,
+    "Cobalt": 240,
+    "Gold": 235,
+    "Copper": 20,
+    "Silicon": 5
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_reactor_2_5m.png"
+  },
+  {
+   "name": "Reactor",
+   "guid": "b3c2c4c7-3ebe-44b7-9ebf-a9906897621f",
+   "sizeM": 7.5,
+   "blockMassKg": 13999,
+   "pcu": 50,
+   "itemsAsListed": [
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 24
+    },
+    {
+     "item": "Reactor Core",
+     "amount": 12
+    },
+    {
+     "item": "Silver Rod",
+     "amount": 3
+    },
+    {
+     "item": "Radiation Shielding",
+     "amount": 3
+    },
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 18
+    }
+   ],
+   "optionalItemsAtEnd": 18,
+   "itemsMassKg": 12615,
+   "rawOreTotal": 13665,
+   "rawOre": {
+    "Titanium": 8820,
+    "Lead": 3450,
+    "Cobalt": 720,
+    "Gold": 600,
+    "Silver": 75
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_reactor_7_5m.png"
+  },
+  {
+   "name": "Battery",
+   "guid": "68ab6f18-d6ff-407c-ba58-55dca595b0db",
+   "sizeM": 1.5,
+   "blockMassKg": 523,
+   "pcu": 25,
+   "itemsAsListed": [
+    {
+     "item": "Steel Plate",
+     "amount": 8
+    },
+    {
+     "item": "Construction Component",
+     "amount": 2
+    },
+    {
+     "item": "Electronic Parts",
+     "amount": 4
+    },
+    {
+     "item": "Steel Plate",
+     "amount": 6
+    }
+   ],
+   "optionalItemsAtEnd": 6,
+   "itemsMassKg": 520,
+   "rawOreTotal": 520,
+   "rawOre": {
+    "Iron": 500,
+    "Silicon": 20
+   },
+   "initialUnlock": true,
+   "icon": "icons/block_battery_1_5m.png"
+  },
+  {
+   "name": "Battery",
+   "guid": "a2eb43c3-c8c2-4179-b234-0870022b8c01",
+   "sizeM": 2.5,
+   "blockMassKg": 1902,
+   "pcu": 25,
+   "itemsAsListed": [
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 8
+    },
+    {
+     "item": "Lead Bar",
+     "amount": 1
+    },
+    {
+     "item": "Motherboard",
+     "amount": 1
+    },
+    {
+     "item": "Wire",
+     "amount": 4
+    },
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 6
+    }
+   ],
+   "optionalItemsAtEnd": 6,
+   "itemsMassKg": 1850,
+   "rawOreTotal": 2130,
+   "rawOre": {
+    "Iron": 1960,
+    "Copper": 80,
+    "Lead": 50,
+    "Gold": 35,
+    "Silicon": 5
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_battery_2_5m.png"
+  },
+  {
+   "name": "Hydrogen Thruster",
+   "guid": "ad07f4ea-c8c3-4d6a-859a-aa868368b4e6",
+   "sizeM": 7.5,
+   "blockMassKg": 7096,
+   "pcu": 100,
+   "itemsAsListed": [
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 20
+    },
+    {
+     "item": "Pressure Pipe",
+     "amount": 2
+    },
+    {
+     "item": "Combustion Chamber",
+     "amount": 4
+    },
+    {
+     "item": "Permanent Magnet",
+     "amount": 2
+    },
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 12
+    }
+   ],
+   "optionalItemsAtEnd": 12,
+   "itemsMassKg": 6190,
+   "rawOreTotal": 7050,
+   "rawOre": {
+    "Titanium": 6720,
+    "Nickel": 120,
+    "Lead": 100,
+    "Cobalt": 80,
+    "Iron": 30
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_hydrogen_thruster_7_5m.png"
+  },
+  {
+   "name": "Ion Thruster",
+   "guid": "97e73a64-d74b-4e8c-a975-17ce13f6f020",
+   "sizeM": 7.5,
+   "blockMassKg": 6188,
+   "pcu": 150,
+   "itemsAsListed": [
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 33
+    },
+    {
+     "item": "Ion Accelerator",
+     "amount": 1
+    },
+    {
+     "item": "Platinum Electrode",
+     "amount": 1
+    },
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 15
+    }
+   ],
+   "optionalItemsAtEnd": 15,
+   "itemsMassKg": 9285,
+   "rawOreTotal": 10485,
+   "rawOre": {
+    "Titanium": 10080,
+    "Gold": 300,
+    "Silver": 75,
+    "Platinum": 30
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_ion_thruster_7_5m.png"
+  },
+  {
+   "name": "Atmospheric Thruster",
+   "guid": "10c9594f-9d30-4366-9cb7-6fa85c6e0403",
+   "sizeM": 10,
+   "blockMassKg": 8343,
+   "pcu": 150,
+   "itemsAsListed": [
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 16
+    },
+    {
+     "item": "Advanced Compressor",
+     "amount": 8
+    },
+    {
+     "item": "Combustion Chamber",
+     "amount": 4
+    },
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 12
+    }
+   ],
+   "optionalItemsAtEnd": 12,
+   "itemsMassKg": 8680,
+   "rawOreTotal": 9920,
+   "rawOre": {
+    "Titanium": 7800,
+    "Nickel": 800,
+    "Lead": 800,
+    "Copper": 320,
+    "Iron": 140,
+    "Cobalt": 60
+   },
+   "initialUnlock": false,
+   "icon": null
+  },
+  {
+   "name": "Warhead",
+   "guid": "52ae0010-bf33-4c97-afae-bcf391aacad0",
+   "sizeM": 0.5,
+   "blockMassKg": 56,
+   "pcu": 100,
+   "itemsAsListed": [
+    {
+     "item": "Steel Plate",
+     "amount": 2
+    },
+    {
+     "item": "Electronic Parts",
+     "amount": 1
+    },
+    {
+     "item": "Magnesium Powder",
+     "amount": 4
+    },
+    {
+     "item": "Steel Plate",
+     "amount": 3
+    }
+   ],
+   "optionalItemsAtEnd": 3,
+   "itemsMassKg": 240,
+   "rawOreTotal": 240,
+   "rawOre": {
+    "Iron": 175,
+    "Magnesium": 60,
+    "Silicon": 5
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_warhead_0_5m.png"
+  },
+  {
+   "name": "Warhead",
+   "guid": "d580e0f9-24d2-4069-a578-b851598dcddd",
+   "sizeM": 2.5,
+   "blockMassKg": 1883,
+   "pcu": 100,
+   "itemsAsListed": [
+    {
+     "item": "Steel Plate",
+     "amount": 16
+    },
+    {
+     "item": "Electronic Parts",
+     "amount": 8
+    },
+    {
+     "item": "Magnesium Powder",
+     "amount": 32
+    },
+    {
+     "item": "Steel Plate",
+     "amount": 24
+    }
+   ],
+   "optionalItemsAtEnd": 24,
+   "itemsMassKg": 1920,
+   "rawOreTotal": 1920,
+   "rawOre": {
+    "Iron": 1400,
+    "Magnesium": 480,
+    "Silicon": 40
+   },
+   "initialUnlock": false,
+   "icon": "icons/block_warhead_2_5m.png"
+  },
+  {
+   "name": "Gyroscope",
+   "guid": "c851f307-98bf-4172-a4f5-ae5efe31f56c",
+   "sizeM": 7.5,
+   "blockMassKg": 8942,
+   "pcu": 30,
+   "itemsAsListed": [
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 32
+    },
+    {
+     "item": "Mainframe",
+     "amount": 4
+    },
+    {
+     "item": "Motor",
+     "amount": 12
+    },
+    {
+     "item": "Laser",
+     "amount": 8
+    },
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 24
+    }
+   ],
+   "optionalItemsAtEnd": 24,
+   "itemsMassKg": 9440,
+   "rawOreTotal": 10940,
+   "rawOre": {
+    "Iron": 7960,
+    "Magnesium": 1000,
+    "Gold": 840,
+    "Copper": 480,
+    "Silicon": 360,
+    "Nickel": 300
+   },
+   "initialUnlock": false,
+   "icon": null
+  },
+  {
+   "name": "Fabricator",
+   "guid": "ea6791bb-82d1-4317-abb3-d7167fc06671",
+   "sizeM": 10,
+   "blockMassKg": 13577,
+   "pcu": 60,
+   "itemsAsListed": [
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 64
+    },
+    {
+     "item": "Compressor",
+     "amount": 16
+    },
+    {
+     "item": "Titanium Sheet",
+     "amount": 2
+    },
+    {
+     "item": "Platinum Electrode",
+     "amount": 2
+    },
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 36
+    }
+   ],
+   "optionalItemsAtEnd": 36,
+   "itemsMassKg": 13510,
+   "rawOreTotal": 15590,
+   "rawOre": {
+    "Iron": 14080,
+    "Nickel": 800,
+    "Copper": 640,
+    "Titanium": 60,
+    "Platinum": 10
+   },
+   "initialUnlock": true,
+   "icon": "icons/block_fabricator_10m.png"
+  },
+  {
+   "name": "Assembler",
+   "guid": "7ed56556-5897-44ba-b4d8-837f14b9c5c0",
+   "sizeM": 5,
+   "blockMassKg": 4561,
+   "pcu": 60,
+   "itemsAsListed": [
+    {
+     "item": "Steel Plate",
+     "amount": 64
+    },
+    {
+     "item": "Motor",
+     "amount": 32
+    },
+    {
+     "item": "Electronic Parts",
+     "amount": 8
+    },
+    {
+     "item": "Gold Thread",
+     "amount": 8
+    },
+    {
+     "item": "Steel Plate",
+     "amount": 48
+    }
+   ],
+   "optionalItemsAtEnd": 48,
+   "itemsMassKg": 4800,
+   "rawOreTotal": 4800,
+   "rawOre": {
+    "Iron": 3920,
+    "Nickel": 800,
+    "Silicon": 40,
+    "Gold": 40
+   },
+   "initialUnlock": true,
+   "icon": "icons/block_assembler_5m.png"
+  },
+  {
+   "name": "Refinery",
+   "guid": "9c76cfdc-a5cc-43f1-ae8e-a2d40a07950f",
+   "sizeM": 7.5,
+   "blockMassKg": 8696,
+   "pcu": 60,
+   "itemsAsListed": [
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 32
+    },
+    {
+     "item": "Compressor",
+     "amount": 8
+    },
+    {
+     "item": "Motherboard",
+     "amount": 1
+    },
+    {
+     "item": "Chemical Synthesizer",
+     "amount": 1
+    },
+    {
+     "item": "Heavy-Duty Plate",
+     "amount": 18
+    }
+   ],
+   "optionalItemsAtEnd": 18,
+   "itemsMassKg": 6850,
+   "rawOreTotal": 7890,
+   "rawOre": {
+    "Iron": 7040,
+    "Nickel": 400,
+    "Copper": 380,
+    "Gold": 35,
+    "Chromium": 30,
+    "Silicon": 5
+   },
+   "initialUnlock": true,
+   "icon": null
+  },
+  {
+   "name": "Wormhole Jump Drive",
+   "guid": "c669c459-2221-5805-8a6e-1c88c00051d0",
+   "sizeM": 7.5,
+   "blockMassKg": 11423,
+   "pcu": 100,
+   "itemsAsListed": [
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 24
+    },
+    {
+     "item": "Reactor Core",
+     "amount": 12
+    },
+    {
+     "item": "Silver Rod",
+     "amount": 3
+    },
+    {
+     "item": "Radiation Shielding",
+     "amount": 3
+    },
+    {
+     "item": "Ultra-Resistant Plate",
+     "amount": 18
+    }
+   ],
+   "optionalItemsAtEnd": 18,
+   "itemsMassKg": 12615,
+   "rawOreTotal": 13665,
+   "rawOre": {
+    "Titanium": 8820,
+    "Lead": 3450,
+    "Cobalt": 720,
+    "Gold": 600,
+    "Silver": 75
+   },
+   "initialUnlock": true,
+   "icon": "icons/block_wormhole_jump_drive_7_5m.png"
+  }
+ ],
+ "proposals": {
+  "small_ship_drive": {
+   "model": "Reactor 2.5 m cube (guid 4bdfe1ac, mass 1902 kg) or Gyroscope 2.5 m (eb548712); no small jump drive model exists",
+   "displaySizeM": 2.5,
+   "buildTimePerItemSec": 3.0,
+   "critical": {
+    "Ultra-Resistant Plate": 10,
+    "Gravity Core": 2,
+    "Mainframe": 2,
+    "Ion Accelerator": 1,
+    "Advanced Compressor": 1,
+    "Laser": 2,
+    "Superconductor": 4
+   },
+   "optional": {
+    "Ultra-Resistant Plate": 6
+   },
+   "totalItems": 28,
+   "itemsMassKg": 6390,
+   "rawOre": {
+    "Titanium": 3600,
+    "Gold": 1860,
+    "Silver": 575,
+    "Magnesium": 250,
+    "Silicon": 180,
+    "Copper": 160,
+    "Cobalt": 100,
+    "Lead": 100,
+    "Nickel": 90,
+    "Iron": 45,
+    "Platinum": 25
+   },
+   "rawOreTotal": 6985,
+   "buildTimeSec": 84.0,
+   "fabricatorOnlyParts": [
+    "Advanced Compressor",
+    "Gravity Core",
+    "Ion Accelerator",
+    "Laser",
+    "Mainframe",
+    "Ultra-Resistant Plate"
+   ],
+   "recipeScaleNote": "cost = recipe amounts x round(blockMass / sum(amount x itemMass)), minimum 1; these recipes give scale 1 because their item mass exceeds the block mass",
+   "itemsMassVsBlockMass": 3.36
+  },
+  "large_ship_drive": {
+   "model": "Jump Drive 750 body (current model, block mass 11423 kg)",
+   "displaySizeM": 7.5,
+   "buildTimePerItemSec": 3.0,
+   "critical": {
+    "Ultra-Resistant Plate": 36,
+    "Gravity Core": 7,
+    "Mainframe": 6,
+    "Ion Accelerator": 3,
+    "Advanced Compressor": 4,
+    "Laser": 6,
+    "Superconductor": 20,
+    "Titanium Blades": 4,
+    "Radiation Shielding": 6,
+    "Enriched Uranium": 6
+   },
+   "optional": {
+    "Ultra-Resistant Plate": 18
+   },
+   "totalItems": 116,
+   "itemsMassKg": 24550,
+   "rawOre": {
+    "Titanium": 13020,
+    "Gold": 6780,
+    "Silver": 1975,
+    "Lead": 1300,
+    "Magnesium": 750,
+    "Uranium": 600,
+    "Silicon": 540,
+    "Copper": 520,
+    "Iron": 430,
+    "Nickel": 360,
+    "Cobalt": 350,
+    "Platinum": 75
+   },
+   "rawOreTotal": 26700,
+   "buildTimeSec": 348.0,
+   "fabricatorOnlyParts": [
+    "Advanced Compressor",
+    "Gravity Core",
+    "Ion Accelerator",
+    "Laser",
+    "Mainframe",
+    "Titanium Blades",
+    "Ultra-Resistant Plate"
+   ],
+   "recipeScaleNote": "cost = recipe amounts x round(blockMass / sum(amount x itemMass)), minimum 1; these recipes give scale 1 because their item mass exceeds the block mass",
+   "itemsMassVsBlockMass": 2.15
+  },
+  "station_drive": {
+   "model": "Gravity Generator 5 m (7e25572d, 2.5x5x2.5 m, 5172 kg) with its model; or Jump Drive 750 body with DisplaySizeOverride so it gets its own size slot",
+   "displaySizeM": 5,
+   "buildTimePerItemSec": 3.0,
+   "critical": {
+    "Ultra-Resistant Plate": 50,
+    "Gravity Core": 12,
+    "Mainframe": 10,
+    "Ion Accelerator": 6,
+    "Advanced Compressor": 8,
+    "Laser": 10,
+    "Superconductor": 32,
+    "Titanium Blades": 6,
+    "Radiation Shielding": 10,
+    "Enriched Uranium": 12,
+    "Reactor Core": 4
+   },
+   "optional": {
+    "Ultra-Resistant Plate": 30
+   },
+   "totalItems": 190,
+   "itemsMassKg": 41550,
+   "rawOre": {
+    "Titanium": 19800,
+    "Gold": 11800,
+    "Silver": 3450,
+    "Lead": 3300,
+    "Magnesium": 1250,
+    "Uranium": 1200,
+    "Copper": 920,
+    "Silicon": 900,
+    "Cobalt": 840,
+    "Nickel": 720,
+    "Iron": 690,
+    "Platinum": 150
+   },
+   "rawOreTotal": 45020,
+   "buildTimeSec": 570.0,
+   "fabricatorOnlyParts": [
+    "Advanced Compressor",
+    "Gravity Core",
+    "Ion Accelerator",
+    "Laser",
+    "Mainframe",
+    "Titanium Blades",
+    "Ultra-Resistant Plate"
+   ],
+   "recipeScaleNote": "cost = recipe amounts x round(blockMass / sum(amount x itemMass)), minimum 1; these recipes give scale 1 because their item mass exceeds the block mass",
+   "itemsMassVsBlockMass": 8.03
+  }
+ },
+ "blockKindSizes": "blocks sharing one BlockKind form one tile; sorted by DisplaySize, assigned BlockSize1..4",
+ "tiles_of_interest": [
+  {
+   "category": "Energy",
+   "subcategory": "Fuel-Based Power",
+   "group": "Reactor",
+   "groupGuid": "68e7c9ee-4810-487f-9374-d45839074974",
+   "kinds": [
+    {
+     "kind": "Reactor",
+     "guid": "47df8385-d76d-4136-84eb-ec9108c5a09c",
+     "blocks": [
+      {
+       "guid": "4bdfe1ac-8279-4f1f-b03f-f8a4865dd270",
+       "size": 2.5
+      },
+      {
+       "guid": "b3c2c4c7-3ebe-44b7-9ebf-a9906897621f",
+       "size": 7.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "category": "Energy",
+   "subcategory": "Storage",
+   "group": "Battery",
+   "groupGuid": "d57277d4-73b0-48ea-b838-54bb5048054a",
+   "kinds": [
+    {
+     "kind": "Battery",
+     "guid": "5743835c-a47e-4bfd-ac3c-c0f77a885586",
+     "blocks": [
+      {
+       "guid": "6e253201-64fa-4394-b012-ce4fd3b41d5d",
+       "size": 0.5
+      },
+      {
+       "guid": "68ab6f18-d6ff-407c-ba58-55dca595b0db",
+       "size": 1.5
+      },
+      {
+       "guid": "a2eb43c3-c8c2-4179-b234-0870022b8c01",
+       "size": 2.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "category": "Movement",
+   "subcategory": "Gravity",
+   "group": "Gravity Generator",
+   "groupGuid": "4d56007b-e484-45a4-bf78-8e0226d535aa",
+   "kinds": [
+    {
+     "kind": "Gravity Generator",
+     "guid": "8160d03c-3620-4569-aaf6-e4878197ae04",
+     "blocks": [
+      {
+       "guid": "7e25572d-dd59-41a4-be37-39c0ff481a14",
+       "size": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "category": "Movement",
+   "subcategory": "Gravity",
+   "group": "Wormhole Jump Drive",
+   "groupGuid": "66328f18-49d0-5cce-8151-df9fec7b4a77",
+   "kinds": [
+    {
+     "kind": "Wormhole Jump Drive",
+     "guid": "7c8287e9-245d-528a-a52e-08caaf6c47f5",
+     "blocks": [
+      {
+       "guid": "c669c459-2221-5805-8a6e-1c88c00051d0",
+       "size": 7.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "category": "Weapons",
+   "subcategory": "Explosives",
+   "group": "Warhead",
+   "groupGuid": "f193299b-f058-484d-b997-d4032d6db141",
+   "kinds": []
+  },
+  {
+   "category": "Weapons",
+   "subcategory": "Explosives",
+   "group": "Warhead",
+   "groupGuid": "832868ca-fb5f-44f4-a60b-62290afb24b5",
+   "kinds": []
+  },
+  {
+   "category": "Weapons",
+   "subcategory": "Explosives",
+   "group": "Warheads",
+   "groupGuid": "f466e8ef-d5e3-4877-a882-4ba2a421a06c",
+   "kinds": [
+    {
+     "kind": "Warhead",
+     "guid": "84ff8187-7f99-44c8-99c7-296072112223",
+     "blocks": [
+      {
+       "guid": "52ae0010-bf33-4c97-afae-bcf391aacad0",
+       "size": 0.5
+      },
+      {
+       "guid": "d580e0f9-24d2-4069-a578-b851598dcddd",
+       "size": 2.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
