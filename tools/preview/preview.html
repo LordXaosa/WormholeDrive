@@ -60,6 +60,7 @@ float3 SkyAlong(float3 dir, float lod){ return skyOn>.5?Exposed(textureLod(skyTe
 
 #define TAU 6.2831853
 #define TUNNEL_FLOW 6.0   // how fast the tunnel's walls go past on the ride, in radii a second
+#define PATH_LONGEST 8191.96875   // how far along can be told, in radii (Rules/TunnelRoute.cs LongestPath)
 
 struct WormholeLook
 {
@@ -82,6 +83,7 @@ struct WormholeLook
     float cells;         // how many stretches of it may hold something (Rules/TunnelRoute.cs)
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
+    float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
 };
 
@@ -116,6 +118,14 @@ float Threads(float3 p, float sharpness) { return pow(saturate(1.0 - abs(Cloud(p
 float2 Axis(float z, WormholeLook look)
 {
     float k = 0.15;
+    if (look.flies > 0.5 && look.path >= 0.0)
+    {
+        // The ship flies the bends itself: they run right up to it, timed by how far along it is, as the server has them
+        // (Rules/TunnelFlight.cs Axis), and settle down before that can no longer be told.
+        float a = look.path / TUNNEL_FLOW * k * TUNNEL_FLOW;
+        float lasting = 1.0 - smoothstep(PATH_LONGEST - 10.0 * TUNNEL_FLOW, PATH_LONGEST, look.path);
+        return 0.80 * look.bend * lasting * (float2(sin(z * k + a), cos(z * k * 0.8 + a * 0.7)) - float2(sin(a), cos(a * 0.7)));
+    }
     float t = look.time * k * TUNNEL_FLOW * look.ride;   // the bends come past with the walls
     // Seen through the opening it winds a little on the way and comes back to the middle at the far end, so looking
     // straight in, its end is straight ahead.
@@ -153,6 +163,30 @@ float3 TunnelStars(float3 ray, WormholeLook look)
     return stars;
 }
 
+// The dark passage: 1 in its tunnel, where the clouds close in, the sky is all but gone and lightning never rests; 0 elsewhere.
+#ifndef STORM
+#define STORM 0.0
+#endif
+// 1 for the way out of the dark passage: ember red and orange from every side.
+#ifndef EMBER
+#define EMBER 0.0
+#endif
+// 1 where the eye looks into the back of a mouth, and the dark passage behind it.
+#ifndef FROM_BEHIND
+#define FROM_BEHIND 0.0
+#endif
+// How bright the host wants the tunnel, seen through an opening as from inside it.
+#ifndef TUNNEL_GAIN
+#define TUNNEL_GAIN 1.0
+#endif
+// The colours of the dark passage: black, with dull red where there is any light.
+void StormTints(inout WormholeLook look)
+{
+    look.rimTint = float3(0.30, 0.022, 0.012);
+    look.deepTint = float3(0.014, 0.0015, 0.0025);
+    look.lightTint = float3(0.15, 0.022, 0.016);
+}
+
 // Now and then, deep in the clouds, lightning flickers: unseen, only lighting the gas from within for a moment, at random.
 // Faint, and never the same place twice. Done after the march, cheaply, by where the eye's ray passes nearest the flash.
 float3 Undercurrent(float3 origin, float3 ray, WormholeLook look)
@@ -160,10 +194,10 @@ float3 Undercurrent(float3 origin, float3 ray, WormholeLook look)
     float3 light = float3(0.0, 0.0, 0.0);
     for (int k = 0; k < 2; k++)
     {
-        float span = 1.9 + 0.8 * float(k);
+        float span = (1.9 + 0.8 * float(k)) * (1.0 - 0.55 * STORM);
         float t = look.time / span + float(k) * 0.37 + look.seed * 0.013;
         float n = floor(t);
-        if (Hash(float2(n, 3.3 + float(k))) > 0.42) continue;                    // most moments, nothing
+        if (Hash(float2(n, 3.3 + float(k))) > 0.42 + 0.55 * STORM) continue;     // most moments, nothing
         float age = (frac(t) - Hash(float2(n, 1.1 + float(k))) * 0.6) * span;    // seconds since it struck
         if (age < 0.0 || age > 0.45) continue;
         float strobe = exp(-age * 9.0) + 0.7 * exp(-abs(age - 0.16) * 40.0) + 0.4 * exp(-abs(age - 0.29) * 50.0);
@@ -176,7 +210,7 @@ float3 Undercurrent(float3 origin, float3 ray, WormholeLook look)
         float3 off = origin + ray * along - at;
         float gap = dot(off, off);
         float gas = Cloud(float3(at.xy * 0.4, at.z * 0.05 + look.time * 0.02));
-        light += lerp(look.rimTint, float3(0.70, 0.62, 1.0), 0.5) * strobe * (exp(-gap / 0.5) * 0.35 + exp(-gap / 0.03) * 0.6) * (0.4 + gas) / (1.0 + along * 0.15);
+        light += (1.0 + 2.6 * STORM) * lerp(look.rimTint, float3(0.70, 0.62, 1.0), 0.5 + 0.4 * STORM) * strobe * (exp(-gap / 0.5) * 0.35 + exp(-gap / 0.03) * 0.6) * (0.4 + gas) / (1.0 + along * 0.15);
     }
     return light;
 }
@@ -391,12 +425,13 @@ float Parted(float x) { return smoothstep(-16.0, 12.0, x); }
 float2 OurWay(float z, Route route, WormholeLook look)
 {
     float2 at = Axis(z, look);
-    if (route.forkZ < 9e4) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
+    if (route.forkZ < 9e4 && look.flies < 0.5) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
     return at;
 }
 float2 OtherWay(float z, Route route, WormholeLook look)
 {
     float x = z - route.forkZ;
+    if (look.flies > 0.5) return Axis(z, look) - route.forkWay * (3.8 * Parted(x) + 0.10 * max(x, 0.0));   // ours runs on as it was
     return Axis(z, look) - route.forkWay * (2.3 * Parted(x) + 0.10 * max(x, 0.0) + 1.5 * Parted(-route.forkZ));
 }
 
@@ -405,6 +440,7 @@ float2 OtherWay(float z, Route route, WormholeLook look)
 // the turn and levels out of it, with the small corrections of a hand on the stick. Near a mouth it flies dead straight.
 void Steer(inout float3 origin, inout float3 ray, Route route, WormholeLook look)
 {
+    if (look.flies > 0.5) return;   // the ship itself turns, leans and goes aside, and the view with it
     float2 way = OurWay(LOOK_AHEAD, route, look) * 0.95 + (route.driftSoon - route.drift) * 2.4;
     float t = look.time;
     float2 nose = way / LOOK_AHEAD + look.bend * 0.010 * float2(sin(t * 0.83) + 0.6 * sin(t * 1.37 + 1.0), sin(t * 0.71 + 2.0) + 0.5 * sin(t * 1.53));
@@ -559,9 +595,9 @@ float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float b
 
     float3 light = float3(0.0, 0.0, 0.0);
     clear = 1.0;
-    float3 white = float3(0.80, 0.92, 1.0);
+    float3 white = lerp(float3(0.80, 0.92, 1.0), float3(0.42, 0.050, 0.020), STORM);   // embers, in the dark
     // Far down, everything melts into the light from round the next bend, so no bend ever shows an edge.
-    float3 haze = look.rimTint * 0.085 + look.lightTint * 0.022 + float3(0.006, 0.012, 0.020);
+    float3 haze = look.rimTint * 0.085 + look.lightTint * 0.022 + lerp(float3(0.006, 0.012, 0.020), float3(0.006, 0.0005, 0.0005), STORM);
     float last = min(tOut, tEnd);
     const int STEPS = 16;
     float stride = (last - tIn) / float(STEPS);
@@ -589,7 +625,7 @@ float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float b
         float body = Cloud(at);
         float fine = Cloud(at * float3(3.1, 3.1, 2.6) + float3(0.37, 0.11, look.time * 0.021));
         float depth = smoothstep(CLOUDS_FROM, CLOUDS_FROM + 0.22, r);
-        float mass = saturate(body * 1.45 + fine * 0.95 - 1.38 + 0.12 * depth) * depth;
+        float mass = saturate(body * 1.45 + fine * 0.95 - 1.38 + 0.12 * depth + 0.50 * STORM) * depth;
         if (mass > 0.002)
         {
             // Lit from within the tunnel: thin edges glow, thick hearts stay dusky, the hollows violet.
@@ -653,7 +689,7 @@ float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float b
                          + look.rimTint * threads * 0.16;
             wall = lerp(strut, wall, join);
         }
-        light += clear * lerp(wall, haze, far1);
+        light += clear * lerp(wall * (1.0 - 0.86 * STORM), haze, far1);
         clear = 0.0;
     }
     light += Undercurrent(origin, ray, look);
@@ -1267,8 +1303,8 @@ void SideTint(inout WormholeLook look, float trueRayZ, float patch1)
     float3 violet = float3(0.58, 0.32, 0.86), orange = float3(1.0, 0.40, 0.10);
     look.rimTint = hot < 0.5 ? lerp(look.rimTint, violet, hot * 2.0) : lerp(violet, orange, hot * 2.0 - 1.0);
     look.deepTint = lerp(look.deepTint, float3(0.20, 0.050, 0.025), hot);
-    float toFront = abs(look.way) < 0.5 ? 1.0 : smoothstep(-0.12, 0.12, trueRayZ);
-    look.rimTint = lerp(float3(1.0, 0.42, 0.12), look.rimTint, toFront);
+    float toFront = abs(look.way) < 0.5 ? 1.0 : smoothstep(-0.12, 0.12, trueRayZ) * (1.0 - EMBER);
+    look.rimTint = lerp(lerp(float3(1.0, 0.42, 0.12), float3(0.95, 0.15, 0.035), EMBER), look.rimTint, toFront);
     look.deepTint = lerp(float3(0.10, 0.025, 0.01), look.deepTint, toFront);
     // Before any of that, from every side: blood red, all but black.
     float blood = smoothstep(0.0, 1.0, Dark(look.stage) * 1.7 - patch1 * 0.7);
@@ -1370,7 +1406,7 @@ float4 MouthCore(float2 xyPlane, float3 ray, float front, WormholeLook look, int
     {
         // From behind it looks the same, a funnel going in, but dark grey-red inside: the wrong side of a one-way door.
         WormholeLook inner = look;
-        if (front < 0.5)
+        if (front < 0.5 || EMBER > 0.5)
         {
             inner.deepTint = float3(0.09, 0.015, 0.015);
             inner.rimTint = float3(0.30, 0.05, 0.04);
@@ -1388,25 +1424,27 @@ float4 MouthCore(float2 xyPlane, float3 ray, float front, WormholeLook look, int
         float3 bent = normalize(ray + float3(tilt * 0.060, 0.0));
         // From afar, a funnel of gas. As the eye comes up to it, the tunnel itself: the very one the ride shows, at the same
         // place, so going through the plane changes nothing.
-        float near1 = front > 0.5 ? 1.0 - smoothstep(0.9, 3.1, look.eyeOut) : 0.0;
+        float near1 = front > 0.5 || FROM_BEHIND > 0.5 ? 1.0 - smoothstep(0.9, 3.1, look.eyeOut) : 0.0;
         float3 within = float3(0.0, 0.0, 0.0);
         if (near1 < 1.0) within = Interior(float3(xy + tilt * 0.022, 0.0), bent, inner, steps);
         if (near1 > 0.0)
         {
             WormholeLook ride = look;
             ride.ride = 1.0; ride.bend = 0.0; ride.burst = 0.0;
+            if (STORM > 0.5) StormTints(ride);
             float gone;
             float2 from = xy + tilt * 0.012;
             bent = normalize(ray + float3(tilt * 0.016, 0.0));   // far down a straight tunnel a little bending goes a long way
             // An entrance is the tunnel's back end; an exit its front end, and the tunnel lies the other way round.
-            bool leaving = look.way < -0.5;
-            float3 at1 = leaving ? float3(-from.x, from.y, look.tunnelZ) : float3(from, look.tunnelZ);
-            float3 to1 = leaving ? float3(-bent.x, bent.y, -bent.z) : bent;
+            // Into its back one goes as into an entrance, seen the other way round.
+            bool behind = FROM_BEHIND > 0.5 && front < 0.5, leaving = look.way < -0.5 && !behind;
+            float3 at1 = float3(leaving || behind ? -from.x : from.x, from.y, look.tunnelZ);
+            float3 to1 = leaving ? float3(-bent.x, bent.y, -bent.z) : float3(behind ? -bent.x : bent.x, bent.yz);
             float3 ahead1 = Tunnel(at1, to1, PlanRoute(ride), ride, leaving ? -1e4 : look.tunnelZ - 1e-3, leaving ? look.tunnelZ + 1e-3 : 1e4, gone);
-            within = lerp(within, ahead1, near1);
+            within = lerp(within, ahead1 * TUNNEL_GAIN, near1);
         }
         within = lerp(within, look.rimTint * dot(within, float3(0.5, 0.7, 0.6)) * 1.8, 0.96 * dark);   // nothing but red in there at first
-        light += within * max(1.0 + 0.34 * height, 0.2) * inside * (front < 0.5 ? 0.6 : 1.0) * (1.0 - 0.55 * dark);   // and darker from behind, and at first
+        light += within * max(1.0 + 0.34 * height, 0.2) * inside * (front < 0.5 ? lerp(0.6, 1.0, near1) : 1.0) * (1.0 - 0.55 * dark);   // and darker from behind, and at first
         float crest = saturate(height);
         light += lerp(look.rimTint, Heat(float3(0.80, 0.92, 1.0), look), 0.30) * crest * crest * (0.016 + 0.055 * exp(edge / 0.40)) * inside;
         // Gloss: the inside of the edge is a curved, glassy surface. A sheen just inside it, and a highlight that catches
@@ -1469,7 +1507,7 @@ void Over(inout vec3 back, vec4 front){ back = back*(1.-front.w)+front.xyz; }
 void main(){
   vec2 px=(gl_FragCoord.xy-.5*size)/(.5*size.y); vec3 ray=normalize(view*vec3(px*tan(fov*.5),1.));
   WormholeLook look; look.rimTint=vec3(.10,.42,1.); look.deepTint=vec3(.20,.13,.42); look.lightTint=vec3(1.,.74,.66);
-  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.ride=scene>=1?1.:0.;
+  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.ride=scene>=1?1.:0.;
   look.dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   vec3 c;
   if(scene>=1){   // (the ride is the same tunnel with no ends in sight)

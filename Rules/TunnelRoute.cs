@@ -15,6 +15,10 @@ public static class TunnelRoute
     /// <summary>Nothing this close to the end, so a trip doesn't end in the middle of something.</summary>
     private const double ClearEnd = 12;
     private const int MostStretches = 63;
+    /// <summary>How finely how far along is told, in steps a radius (WormholePixel.hlsl reads it the same).</summary>
+    public const double PathSteps = 32;
+    /// <summary>The furthest along that can be told, in radii: at <see cref="Speed"/>, some 22 minutes.</summary>
+    public const double LongestPath = ((1 << 18) - 1) / PathSteps;
 
     public static Landmark WhatLies(int stretch, int seed)
     {
@@ -35,13 +39,13 @@ public static class TunnelRoute
         (int)Math.Clamp(Math.Floor((seconds * Speed - ClearEnd) / Stretch + 0.5), 0, MostStretches);
 
     /// <summary>
-    /// For the shader, the tunnel's per-object colour: how far along (bits 0-17, in 1/128 radii) and where the end it shows is
+    /// For the shader, the tunnel's per-object colour: how far along (bits 0-17, in 1/32 radii) and where the end it shows is
     /// in the tunnel's gas (18-31, in 1/160 radii). In a mouth's plane there is nothing to come, and the first field carries
     /// the age of a ship's ripple over it instead (<see cref="PackRipple"/>).
     /// </summary>
     public static uint Pack(double elapsed, double held, int stretches)
     {
-        uint path = stretches > 0 ? (uint)Math.Clamp(Math.Round(Whole(elapsed) * Speed * 128), 0, (1 << 18) - 1) : 0;
+        uint path = stretches > 0 ? (uint)Math.Clamp(Math.Round(Whole(elapsed) * Speed * PathSteps), 0, (1 << 18) - 1) : 0;
         return path | (uint)Math.Clamp(Math.Round(Math.Abs(Whole(held)) * 160), 0, (1 << 14) - 1) << 18;
     }
 
@@ -51,13 +55,14 @@ public static class TunnelRoute
 
     /// <summary>
     /// The tunnel's radius with its last 13 bits (a 1000th of it) saying what the mesh stands on (0-1), how many stretches may
-    /// hold something (2-7) and which route (8-11), and whether the viewer is inside a ship (12): the
-    /// tunnel's light isn't laid over the cabin round them. Everything placed by the radius must use the number returned here.
+    /// hold something (2-7) and which route (8-11), whether the viewer is inside a ship (12): the tunnel's light isn't laid
+    /// over the cabin round them; and whether the ship flies the tunnel itself (13, <see cref="TunnelFlight"/>). Everything
+    /// placed by the radius must use the number returned here.
     /// </summary>
-    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false)
+    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false, bool flies = false)
     {
-        int bits = BitConverter.SingleToInt32Bits((float)Math.Clamp(double.IsFinite(radius) ? radius : 60, 1, 5000)) & ~0x1FFF;
-        return BitConverter.Int32BitsToSingle(bits | (int)anchor | Math.Clamp(stretches, 0, MostStretches) << 2 | (seed & 15) << 8 | (indoors ? 1 << 12 : 0));
+        int bits = BitConverter.SingleToInt32Bits((float)Math.Clamp(double.IsFinite(radius) ? radius : 60, 1, 5000)) & ~0x3FFF;
+        return BitConverter.Int32BitsToSingle(bits | (int)anchor | Math.Clamp(stretches, 0, MostStretches) << 2 | (seed & 15) << 8 | (indoors ? 1 << 12 : 0) | (flies ? 1 << 13 : 0));
     }
 
     private static double Whole(double value) => double.IsFinite(value) ? value : 0;

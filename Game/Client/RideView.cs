@@ -112,6 +112,8 @@ internal sealed class RideView : IDisposable
 
     /// <summary>How the ship is lit, while its viewer is in the tunnel: how much daylight still reaches it.</summary>
     public double? Lit { get; private set; }
+    /// <summary>The way of travel through the tunnel.</summary>
+    public Vector3D Way => _axis;
 
     private static double Daylight(double toEnd, double radius) => 1 - Math.Clamp(Math.Abs(toEnd) / (3 * radius), 0, 1);
 
@@ -332,7 +334,17 @@ internal sealed class RideView : IDisposable
             _gasSeen = along - shape.Along;
         }
         _changed = false;
-        Draw(middle + _axis * shape.Along, shape.Anchor, shape.Held, null, stretches, t + _pathOn);
+        Vector3D at = middle + _axis * shape.Along;
+        if (_ride is { Flies: true } && stretches > 0)
+        {
+            // The ship flies the tunnel's bends itself (TunnelFlight), along the lane's line. The shader's bends start from
+            // where the box stands, which may be a few radii off the ship: the box goes aside so their middle is where the ship is.
+            double zShip = Vector3D.Dot((_ship?.At ?? eye) - at, _axis) / _radius;
+            Vec2 bent = TunnelFlight.Axis(zShip, t + _pathOn, TunnelFlight.ShaderBend(shape.Held) * TunnelFlight.Lasting((t + _pathOn) * TunnelRoute.Speed));
+            Quaternion box = Flying.Frame(_axis); // (the box faces as TunnelView.Facing has it)
+            at -= (Vector3D.Transform(new Vector3D(1, 0, 0), box) * bent.X + Vector3D.Transform(new Vector3D(0, 1, 0), box) * bent.Y) * _radius;
+        }
+        Draw(at, shape.Anchor, shape.Held, null, stretches, t + _pathOn);
         return new RideFrame(way_in != null ? _ride?.Entrance ?? _boarding?.Mouth : null, null, crossed, false);
     }
 
@@ -414,7 +426,7 @@ internal sealed class RideView : IDisposable
     }
 
     private void Draw(Vector3D at, TunnelAnchor anchor, double held, uint? ripple, int stretches, double t, Vector3D? axis = null) =>
-        _tunnel.Show(at, axis ?? _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors), ripple ?? TunnelRoute.Pack(t, held, stretches));
+        _tunnel.Show(at, axis ?? _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0), ripple ?? TunnelRoute.Pack(t, held, stretches));
 
     private void Drone()
     {

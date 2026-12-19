@@ -8,7 +8,7 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 10;
+    private const int Newest = 11;   // 11: TunnelFlight
     /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
@@ -55,6 +55,12 @@ public sealed record WormholeConfig
     public double GateMaxMetres { get; init; } = 200;
     /// <summary>The game's own station-to-station fast travel is turned off while this is true.</summary>
     public bool ReplaceFastTravel { get; init; } = true;
+
+    /// <summary>
+    /// On: ships fly the tunnel for real, turning and leaning into its bends, going over and under its bridges and wandering a
+    /// little in it, seen the same by everyone. Off: they go straight down it and each player's view only turns as if they flew.
+    /// </summary>
+    public bool TunnelFlight { get; init; } = false;
 
     // The dark passage: going into a ship's wormhole from behind
     /// <summary>Off: the back of a wormhole does nothing.</summary>

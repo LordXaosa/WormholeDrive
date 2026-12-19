@@ -5,6 +5,7 @@
 //   RefractiveIndex              what this surface is: 0 a mouth, 1 its two upright cards (seen near edge on), 2 the tunnel round a ship,
 //                                4 a bolt of lightning (FieldMesh.Bolt: x along it, plus 2 on the second card, y across; colour: life, seed)
 //                                3 the shroud: the space behind a mouth, which hides a ship passing through from outside
+//                                5 a streamer off a corner of the ship in the tunnel (FieldMesh.Bolt, first card; colour: strength, seed)
 //   HighlightFalloffPower        which way it flows: 1 in (an entrance, and a station gate), -1 out (an exit; -2: out of the dark passage); 0 (unused now) a gate open from both sides, 3 the tunnel of the dark passage
 //   CollisionHighlightDistance   steps of the march through the clouds: quality against cost
 //   EmissivityStrength           brightness
@@ -15,11 +16,12 @@
 //   UVScale.xy, HighlightStrength the tint of the rim (red, green, blue)
 //   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-13, 0..2.6), its seed
 //                                (14-19), the bolt's direction (20-25) and life (26-31, 0 = none); see MouthView.cs Pack
-//                                tunnel: how far along the trip (bits 0-17) and where the end it shows is (18-31)
+//                                tunnel: how far along the trip (bits 0-17, 1/32 radii) and where the end it shows is (18-31)
 //   per-object size             a mouth's last 9 bits: whether a ship's ripple runs over it, and where it started. While one
 //                                does, bits 20-31 of the colour are its age instead of a bolt; see Rules/Wake.cs
 //                                a tunnel's last 12 bits: what its box stands on (0-1), how many stretches may hold
-//                                something (2-7) and which route (8-11), and whether the viewer is inside a ship (12); see Rules/TunnelRoute.cs and Rules/Flight.cs
+//                                something (2-7) and which route (8-11), whether the viewer is inside a ship (12) and whether the
+//                                ship flies the tunnel itself (13); see Rules/TunnelRoute.cs, Rules/Flight.cs and Rules/TunnelFlight.cs
 //
 // Mouths and tunnels are built with one normal (the axis, towards the one who looks in) and one tangent for the whole mesh,
 // so those two give the axes of the wormhole.
@@ -104,6 +106,7 @@ static float TunnelGain = 1.0f;
 
 #define TAU 6.2831853
 #define TUNNEL_FLOW 6.0   // how fast the tunnel's walls go past on the ride, in radii a second
+#define PATH_LONGEST 8191.96875   // how far along can be told, in radii (Rules/TunnelRoute.cs LongestPath)
 
 struct WormholeLook
 {
@@ -126,6 +129,7 @@ struct WormholeLook
     float cells;         // how many stretches of it may hold something (Rules/TunnelRoute.cs)
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
+    float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
 };
 
@@ -160,6 +164,14 @@ float Threads(float3 p, float sharpness) { return pow(saturate(1.0 - abs(Cloud(p
 float2 Axis(float z, WormholeLook look)
 {
     float k = 0.15;
+    if (look.flies > 0.5 && look.path >= 0.0)
+    {
+        // The ship flies the bends itself: they run right up to it, timed by how far along it is, as the server has them
+        // (Rules/TunnelFlight.cs Axis), and settle down before that can no longer be told.
+        float a = look.path / TUNNEL_FLOW * k * TUNNEL_FLOW;
+        float lasting = 1.0 - smoothstep(PATH_LONGEST - 10.0 * TUNNEL_FLOW, PATH_LONGEST, look.path);
+        return 0.80 * look.bend * lasting * (float2(sin(z * k + a), cos(z * k * 0.8 + a * 0.7)) - float2(sin(a), cos(a * 0.7)));
+    }
     float t = look.time * k * TUNNEL_FLOW * look.ride;   // the bends come past with the walls
     // Seen through the opening it winds a little on the way and comes back to the middle at the far end, so looking
     // straight in, its end is straight ahead.
@@ -459,12 +471,13 @@ float Parted(float x) { return smoothstep(-16.0, 12.0, x); }
 float2 OurWay(float z, Route route, WormholeLook look)
 {
     float2 at = Axis(z, look);
-    if (route.forkZ < 9e4) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
+    if (route.forkZ < 9e4 && look.flies < 0.5) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
     return at;
 }
 float2 OtherWay(float z, Route route, WormholeLook look)
 {
     float x = z - route.forkZ;
+    if (look.flies > 0.5) return Axis(z, look) - route.forkWay * (3.8 * Parted(x) + 0.10 * max(x, 0.0));   // ours runs on as it was
     return Axis(z, look) - route.forkWay * (2.3 * Parted(x) + 0.10 * max(x, 0.0) + 1.5 * Parted(-route.forkZ));
 }
 
@@ -473,6 +486,7 @@ float2 OtherWay(float z, Route route, WormholeLook look)
 // the turn and levels out of it, with the small corrections of a hand on the stick. Near a mouth it flies dead straight.
 void Steer(inout float3 origin, inout float3 ray, Route route, WormholeLook look)
 {
+    if (look.flies > 0.5) return;   // the ship itself turns, leans and goes aside, and the view with it
     float2 way = OurWay(LOOK_AHEAD, route, look) * 0.95 + (route.driftSoon - route.drift) * 2.4;
     float t = look.time;
     float2 nose = way / LOOK_AHEAD + look.bend * 0.010 * float2(sin(t * 0.83) + 0.6 * sin(t * 1.37 + 1.0), sin(t * 0.71 + 2.0) + 0.5 * sin(t * 1.53));
@@ -1673,6 +1687,7 @@ void __MaterialPixel(
     look.path = -1.0f;
     look.cells = 0.0f;
     look.routeSeed = 0.0f;
+    look.flies = 0.0f;
     // A new pattern every frame: the game's own anti-aliasing then blends it away.
     look.dither = frac(52.9829189f * frac(dot(input.PositionScreenSpace.xy, float2(0.06711056f, 0.00583715f))) + float(Engine_.FrameId & 255u) * 0.618034f);
 
@@ -1686,7 +1701,32 @@ void __MaterialPixel(
     output.NormalView = normal;
     output.Color = (ColorLinearPremultiplied)float4(0.0f, 0.0f, 0.0f, 0.0f);
     output.ColorOpacity = 0.0f;
-    if (materialInstance.RefractiveIndex > 3.5f)
+    if (materialInstance.RefractiveIndex > 4.5f)
+    {
+        // A streamer: a faint ribbon of the tunnel's wind off a corner of the ship, fluttering, with a few brighter puffs
+        // running down it and starting again. Drawn on the first card only, which is kept turned to face the eye (Streamers.cs).
+        result = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        if (at.x < 1.5f)
+        {
+            float fade = float(packed & 0xFFu) / 255.0f * 3.0f, seed2 = float((packed >> 8) & 0xFFu);
+            float s2 = saturate(at.x), tm = look.time;
+            float wave = (0.08f + 0.50f * s2) * (0.55f * sin(s2 * 7.0f - tm * 3.1f + seed2) + 0.30f * sin(s2 * 13.0f - tm * 5.3f + seed2 * 1.7f)
+                                               + 0.15f * sin(s2 * 23.0f - tm * 8.9f + seed2 * 2.3f));
+            float off2 = abs(at.y - wave * 0.5f), width2 = 0.03f + 0.15f * s2;
+            float band = exp(-off2 * off2 / (width2 * width2));
+            float along2 = smoothstep(0.0f, 0.04f, s2) * pow(1.0f - s2, 1.6f);
+            float puffs = 0.0f;
+            for (int k2 = 0; k2 < 4; k2++)
+            {
+                float u2 = frac(tm * 0.9f + float(k2) * 0.25f + seed2 * 0.13f), d2 = (s2 - u2) / 0.05f;
+                puffs += exp(-d2 * d2) * (1.0f - u2);
+            }
+            float glow2 = band * along2 * (0.35f + 1.6f * puffs) * fade * smoothstep(1.0f, 0.75f, abs(at.y));
+            Forget = saturate(glow2 * 0.5f);
+            result = float4(AsMade(float3(0.78f, 0.86f, 1.0f) * glow2 * 0.6f), saturate(glow2 * 0.18f));
+        }
+    }
+    else if (materialInstance.RefractiveIndex > 3.5f)
     {
         // A bolt: a jagged line that jumps to a new path twice as it flickers out, with finer ones branching off.
         float life = float(packed & 0xFFu) / 255.0f, seed1 = float((packed >> 8) & 0xFFu) + floor(life * 2.99f) * 17.0f;
@@ -1782,7 +1822,8 @@ void __MaterialPixel(
             look.ride = 1.0f;
             look.cells = float((sizeBits >> 2) & 63u);
             look.routeSeed = float((sizeBits >> 8) & 15u);
-            look.path = float(packed & 0x3FFFFu) / 128.0f;
+            look.path = float(packed & 0x3FFFFu) / 32.0f;   // (Rules/TunnelRoute.cs PathSteps)
+            look.flies = (sizeBits & 0x2000u) != 0u ? 1.0f : 0.0f;
             if (look.cells < 0.5f)
             {
                 // At a mouth's plane nothing lies ahead, and the field says how long ago a ship broke the surface.

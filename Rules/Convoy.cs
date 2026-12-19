@@ -97,12 +97,14 @@ public static class Flying
     /// <summary>Where a ship is at a moment, from the middle of its lane, and how it is turned.</summary>
     /// <param name="along">How far along the lane.</param>
     /// <param name="ship">Where its leading part is from the middle of it all, and how it was turned as it went in.</param>
-    public static Pose At(Course course, double t, double along, Quaternion way, Pose ship)
+    /// <param name="flown">Where the ship flies the tunnel itself (<see cref="TunnelFlight.At"/>), in place of its sway and lean.</param>
+    public static Pose At(Course course, double t, double along, Quaternion way, Pose ship, (double Across, double Up, Quaternion Turn)? flown = null)
     {
-        (double across, double up) = course.Sway(t);
+        (double across, double up) = flown is { } f ? (f.Across, f.Up) : course.Sway(t);
         (double roll, double pitch, double yaw) = course.Lean(t);
+        Quaternion turn = flown?.Turn ?? Quaternion.CreateFromYawPitchRoll((float)yaw, (float)pitch, (float)roll);
         // (Turned about the tunnel's own directions, not the ship's: it may have gone in sideways.)
-        Quaternion lean = Quaternion.Normalize(way * Quaternion.CreateFromYawPitchRoll((float)yaw, (float)pitch, (float)roll) * Quaternion.Inverse(way));
+        Quaternion lean = Quaternion.Normalize(way * turn * Quaternion.Inverse(way));
         return new Pose(Vector3D.Transform(new Vector3D(across, up, -along), way) + Vector3D.Transform(ship.At, lean), Quaternion.Normalize(lean * ship.Turn));
     }
 

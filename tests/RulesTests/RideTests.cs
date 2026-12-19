@@ -221,7 +221,7 @@ public class RideTests
             Assert.True(ride.Tick(50 + t, eye, _ => null, out _, new Pose(ship, Quaternion.Identity)));
             Assert.True(tunnel.Shown, $"no tunnel at {t:0.00}");
             uint bits = BitConverter.SingleToUInt32Bits(tunnel.Size);
-            double path = (tunnel.State & 0x3FFFF) / 128.0, gas = tunnel.Anchor is TunnelAnchor.ShipEntranceBehind or TunnelAnchor.ShipExitAhead ? Vector3D.Dot(eye - tunnel.At, Way) : double.NaN;
+            double path = (tunnel.State & 0x3FFFF) / TunnelRoute.PathSteps, gas = tunnel.Anchor is TunnelAnchor.ShipEntranceBehind or TunnelAnchor.ShipExitAhead ? Vector3D.Dot(eye - tunnel.At, Way) : double.NaN;
             if (t > 1 && tunnel.Stretches > 0)
             {
                 route = route == 0 ? 1 + (bits >> 8 & 15) : route;

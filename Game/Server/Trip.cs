@@ -28,6 +28,8 @@ internal sealed class Trip(long id, Travellers group, int lane, Quaternion frame
     public long EntranceId { get; init; }
     /// <summary>How it moves in there.</summary>
     public Course Course { get; init; }
+    /// <summary>How it flies the tunnel itself (the TunnelFlight setting, decided as it went in); null: straight down its lane.</summary>
+    public TunnelFlight? Plan { get; set; }
     public Bubble? Bubble { get; init; }
     /// <summary>When its tunnel was dug: the whole lane flies on from then.</summary>
     public double TunnelSince { get; init; }

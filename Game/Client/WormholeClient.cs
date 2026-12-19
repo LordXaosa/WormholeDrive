@@ -52,6 +52,7 @@ internal sealed class WormholeClient : IDisposable
     private readonly Dictionary<long, (double Until, bool Dark)> _passing = new();
     private readonly List<StrikeNews> _strikes = new();
     private Bolts? _bolts;
+    private Streamers? _streamers;
     private readonly Alarms _alarms;
     private readonly WhoPasses _who;
     private FieldMaterial? _darkMaterial;
@@ -514,6 +515,28 @@ internal sealed class WormholeClient : IDisposable
         _bolts?.Tick(now, _leading is { } led && !led.Gone() ? led.Data.GetWorldTransform() : null);
     }
 
+    /// <summary>The streamers off the ship's back corners: deep in the tunnel, gone near its ends and out of it.</summary>
+    private void Stream(double now, Vector3D eye, bool riding)
+    {
+        EffectSettings settings = _effects.Current;
+        if (_streamers == null && (!riding || settings.Streamers <= 0 || settings.SimpleMaterial || !WormholeShaders.Available))
+            return;
+        (WorldTransform, BoundingBox)? ship = riding && _leading is { } led && !led.Gone() && led.Data.TryGet<BoundingBoxData>(out var box) && box.BoundingBox.IsValid
+            ? (led.Data.GetWorldTransform(), box.BoundingBox) : null;
+        double wanted = riding && _ride is { } ride ? 1 - (ride.Lit ?? 1) : 0;
+        try
+        {
+            (_streamers ??= new Streamers(settings)).Tick(now, ship, _ride?.Way ?? new Vector3D(0, 0, -1), eye, wanted);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"The streamers can't be shown: {ex.Message}");
+            _streamers?.Dispose();
+            _streamers = null;
+            settings.Streamers = 0; // not tried again this game
+        }
+    }
+
     private Entity? _leading;
     private int _leadingLane = -1;
     private bool _alone;
@@ -600,6 +623,7 @@ internal sealed class WormholeClient : IDisposable
             (_tunnelLight ??= new TunnelLight(_effects.Current, _ride.Dark)).Show(lit);
         else
             _tunnelLight?.Hide();
+        Stream(now, eye, riding);
         // (Fills the view from about here on, and goes on doing so for a moment after.)
         bool fills = _ride != null || _mouths.Values.Any(m => (m.View.Centre - eye).Length() < 5 * m.View.Radius);
         _fillsUntil = fills ? now + 1.5 : _fillsUntil;
@@ -649,6 +673,8 @@ internal sealed class WormholeClient : IDisposable
         FieldMaterial? old = _tunnelMaterial, oldDark = _darkMaterial;
         _tunnelMaterial = _darkMaterial = null;
         _bolts?.Dispose();
+        _streamers?.Dispose();
+        _streamers = null;
         _bolts = null;
         _warm?.Dispose();
         _warm = null;
@@ -693,6 +719,8 @@ internal sealed class WormholeClient : IDisposable
         _tunnelMaterial?.Dispose();
         _darkMaterial?.Dispose();
         _bolts?.Dispose();
+        _streamers?.Dispose();
+        _streamers = null;
         _sounds.Dispose();
         _screen.Dispose();
     }

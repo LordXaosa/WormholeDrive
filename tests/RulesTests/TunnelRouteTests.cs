@@ -40,7 +40,7 @@ public class TunnelRouteTests
     public void The_shader_reads_back_how_far_and_where_the_end_is()
     {
         uint state = TunnelRoute.Pack(12.345, -40, 3);
-        Assert.Equal(12.345 * 6, (state & 0x3FFFF) / 128.0, 2);
+        Assert.Equal(12.345 * 6, (state & 0x3FFFF) / TunnelRoute.PathSteps, 1);
         Assert.Equal(40, (state >> 18) / 160.0, 2);
         Assert.Equal(0x3FFFFu, TunnelRoute.Pack(1e9, 1e9, 3) & 0x3FFFF);  // a very long trip stays in its bits
         Assert.Equal(0x3FFFu, TunnelRoute.Pack(0, 1e9, 3) >> 18);         // and an end beyond sight reads as none

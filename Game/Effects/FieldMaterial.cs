@@ -36,6 +36,7 @@ internal sealed class FieldMaterial : IDisposable
     // The tunnel fills the whole screen, so it marches fewer steps than a mouth.
     public static FieldMaterial Tunnel(EffectSettings settings, bool dark = false) => Create(settings, Surface.Tunnel, dark ? 3f : 1f, (int)(settings.Steps * 0.65f));
     public static FieldMaterial Bolt(EffectSettings settings) => Create(settings, Surface.Bolt, 1f, 8);
+    public static FieldMaterial Streamer(EffectSettings settings) => Create(settings, Surface.Streamer, 1f, 8);
 
     public static FieldMaterial Shroud(EffectSettings settings, MouthKind kind, bool dark = false) =>
         Create(settings, Surface.Shroud, Way(kind, dark), 8);
@@ -46,7 +47,7 @@ internal sealed class FieldMaterial : IDisposable
     // the ember-orange rim and the burning dark beyond, where going in leads.
     private static float Way(MouthKind kind, bool dark) => kind switch { MouthKind.Exit => dark ? -2f : -1f, _ => 1f };
 
-    private enum Surface { Mouth, Cards, Tunnel, Shroud, Bolt }
+    private enum Surface { Mouth, Cards, Tunnel, Shroud, Bolt, Streamer }
 
     private static FieldMaterial Create(EffectSettings settings, Surface surface, float flow, int steps)
     {
@@ -58,7 +59,7 @@ internal sealed class FieldMaterial : IDisposable
         if (WormholeShaders.Available && !settings.SimpleMaterial)
         {
             // What each number means here is at the top of WormholePixel.hlsl.
-            b.DefaultState = CloudState(behindThings: surface is not (Surface.Cards or Surface.Bolt));
+            b.DefaultState = CloudState(behindThings: surface is not (Surface.Cards or Surface.Bolt or Surface.Streamer));
             b.AnimationSpeed = new Vector2(3f * Sane(settings.TunnelGlow), Sane(settings.HullLight)); // (it only moves texture coordinates the shader doesn't use)
             // The rim's tint rides in fields the shader doesn't otherwise use (see the top of WormholePixel.hlsl).
             float[] tint = settings.Colour;

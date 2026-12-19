@@ -7,6 +7,7 @@
 
 #define TAU 6.2831853
 #define TUNNEL_FLOW 6.0   // how fast the tunnel's walls go past on the ride, in radii a second
+#define PATH_LONGEST 8191.96875   // how far along can be told, in radii (Rules/TunnelRoute.cs LongestPath)
 
 struct WormholeLook
 {
@@ -29,6 +30,7 @@ struct WormholeLook
     float cells;         // how many stretches of it may hold something (Rules/TunnelRoute.cs)
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
+    float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
 };
 
@@ -63,6 +65,14 @@ float Threads(float3 p, float sharpness) { return pow(saturate(1.0 - abs(Cloud(p
 float2 Axis(float z, WormholeLook look)
 {
     float k = 0.15;
+    if (look.flies > 0.5 && look.path >= 0.0)
+    {
+        // The ship flies the bends itself: they run right up to it, timed by how far along it is, as the server has them
+        // (Rules/TunnelFlight.cs Axis), and settle down before that can no longer be told.
+        float a = look.path / TUNNEL_FLOW * k * TUNNEL_FLOW;
+        float lasting = 1.0 - smoothstep(PATH_LONGEST - 10.0 * TUNNEL_FLOW, PATH_LONGEST, look.path);
+        return 0.80 * look.bend * lasting * (float2(sin(z * k + a), cos(z * k * 0.8 + a * 0.7)) - float2(sin(a), cos(a * 0.7)));
+    }
     float t = look.time * k * TUNNEL_FLOW * look.ride;   // the bends come past with the walls
     // Seen through the opening it winds a little on the way and comes back to the middle at the far end, so looking
     // straight in, its end is straight ahead.
@@ -362,12 +372,13 @@ float Parted(float x) { return smoothstep(-16.0, 12.0, x); }
 float2 OurWay(float z, Route route, WormholeLook look)
 {
     float2 at = Axis(z, look);
-    if (route.forkZ < 9e4) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
+    if (route.forkZ < 9e4 && look.flies < 0.5) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
     return at;
 }
 float2 OtherWay(float z, Route route, WormholeLook look)
 {
     float x = z - route.forkZ;
+    if (look.flies > 0.5) return Axis(z, look) - route.forkWay * (3.8 * Parted(x) + 0.10 * max(x, 0.0));   // ours runs on as it was
     return Axis(z, look) - route.forkWay * (2.3 * Parted(x) + 0.10 * max(x, 0.0) + 1.5 * Parted(-route.forkZ));
 }
 
@@ -376,6 +387,7 @@ float2 OtherWay(float z, Route route, WormholeLook look)
 // the turn and levels out of it, with the small corrections of a hand on the stick. Near a mouth it flies dead straight.
 void Steer(inout float3 origin, inout float3 ray, Route route, WormholeLook look)
 {
+    if (look.flies > 0.5) return;   // the ship itself turns, leans and goes aside, and the view with it
     float2 way = OurWay(LOOK_AHEAD, route, look) * 0.95 + (route.driftSoon - route.drift) * 2.4;
     float t = look.time;
     float2 nose = way / LOOK_AHEAD + look.bend * 0.010 * float2(sin(t * 0.83) + 0.6 * sin(t * 1.37 + 1.0), sin(t * 0.71 + 2.0) + 0.5 * sin(t * 1.53));

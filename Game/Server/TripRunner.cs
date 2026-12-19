@@ -159,6 +159,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             mouth.Cycle.Radius, exit.Cycle.Radius, speedIn, speed, path.Distance / 1000, voyage.Seconds, 0)
         {
             Middle = Vector3D.Transform(to.Position - led.Position, Quaternion.Inverse(led.Orientation)), Start = start, Dark = dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
+            Flies = rules.TunnelFlight && !wreck && group.Root.TryGet<CubeGridComponent>() != null && TunnelFlight.Flies(voyage.Seconds),
         };
         var trip = new Trip(id, group, lane, frame) { News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, TunnelRadius = mouth.Cycle.Radius, Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * profile.HalfLength, voyage.Seconds, rules.DarkDamage) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since, Turned = led.Orientation, FromMiddle = led.Position - to.Position, ExitSpeed = speed, Gyros = gyros, Voyage = voyage, Hole = mouth.Hole, ExitMouth = exit, HalfLength = profile.HalfLength, Width = profile.Width };
         _trips.Add(trip);
@@ -299,8 +300,20 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             double k = Math.Clamp((t - 1.0) / AlignSeconds, 0, 1);
             turned = Quaternion.Slerp(trip.Turned, way, (float)(k * k * (3 - 2 * k)));
         }
-        Pose p = Flying.At(trip.Course, t, along, way, new Pose(trip.FromMiddle, turned));
+        Pose p = Flying.At(trip.Course, t, along, way, new Pose(trip.FromMiddle, turned), Plan(trip)?.At(t));
         return (TransitLanes.PositionOf(trip.Lane) + p.At, p.Turn);
+    }
+
+    /// <summary>How the ship flies the tunnel itself, the same sums the players' games draw it with; null if it goes straight.</summary>
+    private static TunnelFlight? Plan(Trip trip)
+    {
+        if (trip.Plan != null || trip.News is not { Flies: true } n || !trip.IsShip || trip.Wreck)
+            return trip.Plan;
+        double depthIn = n.From is var f ? -Vector3D.Dot(f, Vector3D.Normalize(n.Axis)) : 0;   // as the player's game has it (RideView)
+        var flight = new Flight(n.Seconds, n.Radius, depthIn, n.Ahead, n.SpeedIn, n.SpeedOut);
+        trip.Plan = new TunnelFlight(flight, n.Radius, n.ExitRadius, (int)(n.Id & 15), TunnelFlight.Room(Math.Min(n.Radius, n.ExitRadius), trip.Width / 2));
+        Log.Write($"Trip {trip.Id}: flies the tunnel itself (room {TunnelFlight.Room(Math.Min(n.Radius, n.ExitRadius), trip.Width / 2):0.00}).");
+        return trip.Plan;
     }
 
     private void Advance(Trip trip, WormholeConfig rules, double now, double seconds)
@@ -677,6 +690,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                     note.Radius, note.Radius, Math.Max(1, note.Cruise + note.SpeedIn), note.ExitSpeed, note.Kilometres, note.Seconds, elapsed)
                 {
                     Middle = Vector3D.Transform(size.Centre - led.Position, Quaternion.Inverse(led.Orientation)), Start = note.Along(note.Entered), Dark = note.Dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
+                    Flies = rules.TunnelFlight && group.Root.TryGet<CubeGridComponent>() != null && TunnelFlight.Flies(note.Seconds),
                 };
                 var crew = new Crew(group);
                 var trip = new Trip(ride.Id, group, lane, Frame(axis, group.Root))

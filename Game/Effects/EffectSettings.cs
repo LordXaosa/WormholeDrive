@@ -9,6 +9,8 @@ public sealed class EffectSettings
     public float TunnelGlow { get; set; } = 1f;
     /// <summary>The light of the tunnel streaming back along ships in it, 0 to 10. 0 turns it off.</summary>
     public float HullLight { get; set; } = 1f;
+    /// <summary>The faint streamers of wind off the back corners of your ship in the tunnel, 0 to 3. 0 turns them off.</summary>
+    public float Streamers { get; set; } = 1f;
     /// <summary>0 turns the lights that mouths cast off.</summary>
     public float LightStrength { get; set; } = 1f;
     public float Volume { get; set; } = 1f;
