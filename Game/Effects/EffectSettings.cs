@@ -12,6 +12,8 @@ public sealed class EffectSettings
     /// <summary>0 turns the lights that mouths cast off.</summary>
     public float LightStrength { get; set; } = 1f;
     public float Volume { get; set; } = 1f;
+    /// <summary>Show a notice in the game when a newer release is out (looked for on GitHub every twelve hours).</summary>
+    public bool CheckForUpdates { get; set; } = true;
     /// <summary>Red, green and blue, 0 to 1.</summary>
     public float[] Colour { get; set; } = [0.316f, 0.648f, 1f];
     /// <summary>How much the view kicks wider as you pass a mouth and while you race through the tunnel, 0 to 1. 0 keeps your own field of view.</summary>

@@ -220,6 +220,9 @@ internal sealed class WormholeClient : IDisposable
     private long _ownExit = -1;
     private double _fillsUntil = double.NegativeInfinity;
 
+    private long _updateTold;
+    private bool _updateShown;
+
     private void Tick(CameraComponent camera)
     {
         if (_disposed)
@@ -228,6 +231,13 @@ internal sealed class WormholeClient : IDisposable
         double seconds = Math.Clamp(now - _now, 0, 0.5);
         _now = now;
         bool changed = _effects.Refresh(now); // first of all: what is made below is made with these settings
+        if (_effects.Current.CheckForUpdates && !_updateShown && _session.Get<InGameUI>() is { } ui && UpdateChecker.Shared.Poll(ref _updateTold) is { } tag)
+        {
+            _updateShown = true; // once a game: the server's console keeps reminding its admin
+            ui.DisplayNotification(new NotificationViewModel("WormholeDrive update",
+                $"{tag} is out (you have {UpdateChecker.Shared.Running?.ToString(3)}). Update in SE2 Plugin Loader or from GitHub; your server needs it too.", TimeSpan.FromSeconds(12)));
+            Log.Write($"Update available: WormholeDrive {tag}. {UpdateChecker.ReleasePage}");
+        }
         if (!_greeted)
         {
             _greeted = true;

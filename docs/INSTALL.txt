@@ -1,52 +1,66 @@
-WORMHOLE JUMP DRIVE - Space Engineers 2 (SE2 Online)
-=====================================================
+WORMHOLEDRIVE - wormhole jump drives for Space Engineers 2
+==========================================================
+Website and full install guide: https://skyehosting.github.io/WormholeDrive/
 
-ONE package for both the server and every player. The plugin detects by itself
-whether it is running the world (dedicated server or host) or just a client, so
-the SAME files go on both - there is no separate "server" or "client" build.
-
-Everyone on a world needs it, at the SAME version. Without it the game cannot
-load a world that contains the wormhole block.
+ONE package for players and servers: the plugin works out by itself whether it is
+running the world (dedicated server or host) or is just a player.
 
 REQUIREMENTS
-  - Space Engineers 2
-  - SE2 Online 0.18.26-custom1  (the server and all players must match)
-  - Harmony 2.4.3 - included here as 0Harmony.dll; keep it beside the plugin
+  - Space Engineers 2, game version 4.1.1.97
+  - Players: SE2 Plugin Loader   https://se2pl.dev/
+  - Multiplayer: SE2 Online 0.18.x   https://se2pl.dev/plugins/se2online
+    (the server and every player on the same SE2 Online AND WormholeDrive version)
+  - 0Harmony.dll is included: keep it beside WormholeDrive.dll
 
-KEEP THE WHOLE "WormholeDrive" FOLDER TOGETHER. The .dll needs WormholeContent,
-Sounds and 0Harmony.dll next to it. Extract to a SHORT path such as
-C:\SE2Plugins\ - a deep Downloads folder triggers Windows' "path too long" error.
+KEEP THE WHOLE "WormholeDrive" FOLDER TOGETHER. WormholeDrive.dll needs WormholeContent,
+Sounds and 0Harmony.dll next to it. On Windows, extract to a short path such as
+C:\SE2Plugins\ (a deep Downloads folder can hit Windows' "path too long" error).
 
------------------------------------------------------------------------
-SERVER (dedicated, e.g. Pterodactyl)
------------------------------------------------------------------------
-  1. Stop the server.
-  2. Upload the whole WormholeDrive folder to   /home/container/WormholeDrive/
-  3. In the panel's startup command, add this in front, on the same line:
-
-       env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start
-
-  4. Start it. The log should show:
-       [WormholeDrive] ... loaded ...
-       wormhole drive block added
-       Wormholes (server): ON
-  Server rules live in   /home/container/profile/WormholeDrive/config.json
-  (edited live - re-read within ~5 seconds).
-
------------------------------------------------------------------------
-PLAYER (client, via SE2PL)
------------------------------------------------------------------------
+-----------------------------------------------------------------------------
+PLAYERS
+-----------------------------------------------------------------------------
   1. Close the game.
-  2. Unzip to a short path, e.g.  C:\SE2Plugins\
-     so that  C:\SE2Plugins\WormholeDrive\WormholeDrive.dll  exists.
-  3. SE2PL -> Add Plugin -> pick that WormholeDrive.dll
-  4. Be on SE2 Online 0.18.26-custom1. In SE2PL, if you added SE2 Online
-     yourself, untick the catalog "Space Engineers 2 Online" so only one copy
-     loads (its Harmony must be 2.4.3 or newer).
-  5. Start the game; if asked about joining an unofficial build, say yes.
-  Check: G (build) menu -> search "wormhole" -> the Wormhole Jump Drive appears.
-  You set nothing locally - all the rules come from the server.
+  2. Extract so that  C:\SE2Plugins\WormholeDrive\WormholeDrive.dll  exists.
+  3. SE2 Plugin Loader -> Add Plugin -> pick that WormholeDrive.dll
+     (for multiplayer, keep SE2 Online enabled too).
+  4. Start the game. G menu -> search "wormhole" -> Wormhole Jump Drive.
+  On a server, every rule comes from the server; you set nothing locally.
+
+-----------------------------------------------------------------------------
+DEDICATED SERVER (SE2 Online's dedicated runner)
+-----------------------------------------------------------------------------
+SE2 Online's runner loads exactly one plugin (its own), so WormholeDrive goes in
+through a .NET startup hook. Put the WormholeDrive folder in the server folder,
+then start the runner with DOTNET_STARTUP_HOOKS set to the FULL path of
+WormholeDrive.dll (no spaces in the path).
+
+  Linux, by hand (official package in /opt/y51-se2online):
+      cd /opt/y51-se2online
+      DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll ./start.sh
+
+  Linux, systemd (y51-se2online.service) - add under [Service], then
+  systemctl daemon-reload && systemctl restart y51-se2online:
+      Environment=DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll
+
+  Game panels (Pterodactyl and similar) - in front of the startup command:
+      env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start
+
+  Windows: see the website's install section.
+
+  Check the server log: "[WormholeDrive] ... loaded", the blocks added, and
+  "Wormholes running in this world." A wrong path stops the server at once with
+  "Startup hook assembly ... failed to load".
+
+  Rules: <server>/profile/WormholeDrive/config.json - edited live (re-read in ~5 s).
+
+-----------------------------------------------------------------------------
+UPDATES
+-----------------------------------------------------------------------------
+A server writes to its console and log, and players get an in-game notice, when a
+newer release is out (checked on GitHub every 12 hours; nothing but the request is
+sent). Turn it off with "CheckForUpdates": false in config.json (server) or
+effects.json (player).
 
 Trouble? Send the newest log:
-  client:  %APPDATA%\SpaceEngineers2\WormholeDrive\
-  server:  /home/container/profile/WormholeDrive/
+  player:  %APPDATA%\SpaceEngineers2\WormholeDrive\
+  server:  <server>/profile/WormholeDrive/

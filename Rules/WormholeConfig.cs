@@ -13,6 +13,8 @@ public sealed record WormholeConfig
     public int FileVersion { get; init; } = Newest;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
     public bool Debug { get; init; }
+    /// <summary>Look on GitHub every twelve hours for a newer release, and say so in the server's console and log.</summary>
+    public bool CheckForUpdates { get; init; } = true;
 
     // Travel
     public double ShipMaxKm { get; init; } = 2000;

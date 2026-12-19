@@ -49,6 +49,7 @@ internal sealed class WormholeServer
     private List<WormholeDriveComponent> _drives = [];
     private double _now, _drivesAt = double.NegativeInfinity, _panelsAt;
     private long _nextId = 1;
+    private long _updateTold;
     private readonly NegativeExits _negative;
 
     private WormholeServer(Session session)
@@ -140,6 +141,16 @@ internal sealed class WormholeServer
         double now = _session.Get<IGameTime>().FrameTime.TotalSeconds;
         double seconds = Math.Clamp(now - _now, 0, 0.5);
         _now = now;
+        if (Rules.CheckForUpdates)
+            Guard("updates", () =>
+            {
+                if (UpdateChecker.Shared.Poll(ref _updateTold) is { } tag)
+                {
+                    string line = $"Update available: WormholeDrive {tag} (this server runs {UpdateChecker.Shared.Running?.ToString(3)}). Players need the same version. {UpdateChecker.ReleasePage}";
+                    WormholeDrive.WormholePlugin.Say(line);
+                    Console.WriteLine("[WormholeDrive] " + line);
+                }
+            });
         Guard("rules", () =>
         {
             if (!_config.Refresh(now))
