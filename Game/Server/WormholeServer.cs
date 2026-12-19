@@ -84,7 +84,8 @@ internal sealed class WormholeServer
             Close = id => { if (_holes.FirstOrDefault(h => h.Id == id) is { } hole) Close(hole, "The station gate network was turned off."); },
             Announce = WormholeDrive.WormholePlugin.Say,
         };
-        _boarding = new Boarding(session, () => Rules, _news) { ComingOut = id => _trips.ComingOut(id, _now) };
+        _boarding = new Boarding(session, () => Rules, _news) { ComingOut = mouth => _trips.ComingOut(mouth, _now) };
+        _trips.GoingIn = _boarding.GoingIn;
         _watch.Near += (mouth, body, crossed) => _boarding.Near(mouth, body, _now, crossed);
         _boarding.Through += TakeIn;
         _boarding.Refused += TurnAway;

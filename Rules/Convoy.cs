@@ -94,6 +94,14 @@ public static class Flying
         return Quaternion.CreateFromForwardUp(forward, MathF.Abs(forward.Y) < 0.9f ? Vector3.Up : Vector3.Right);
     }
 
+    /// <summary>
+    /// How a ship is turned as it leaves a tunnel whose exit faces another way than its entrance did: as the tunnel itself is,
+    /// so against the ring, the clouds and its own tunnel it stands exactly as it did.
+    /// </summary>
+    /// <param name="turned">How it, or anything that goes with it, was turned in the tunnel.</param>
+    public static Quaternion Out(Vector3D entered, Vector3D leaves, Quaternion turned) =>
+        Quaternion.Normalize(Frame(leaves) * Quaternion.Inverse(Frame(entered)) * turned);
+
     /// <summary>Where a ship is at a moment, from the middle of its lane, and how it is turned.</summary>
     /// <param name="along">How far along the lane.</param>
     /// <param name="ship">Where its leading part is from the middle of it all, and how it was turned as it went in.</param>

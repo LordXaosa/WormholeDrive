@@ -22,9 +22,13 @@ public readonly struct Doorway
 
     /// <summary>
     /// How deep behind the opening, in metres, the mist inside hides a ship from those who look in. Ships are taken away and put
-    /// back only past this, so nobody sees one blink out or in. WormholePixel.hlsl (Deep) has the same numbers.
+    /// back only past this, so nobody sees one blink out or in, and those aboard see where they come out while the ring is still
+    /// well ahead of them. WormholePixel.hlsl (Deep) has the same numbers.
     /// </summary>
-    public static double Deep(double radius) => Math.Min(1.5 * radius, 160);
+    public static double Deep(double radius) => Math.Min(4 * radius, 240);
+
+    /// <summary>As deep as it has to be at the very least, where something solid stands further in.</summary>
+    public static double Shallow(double radius) => Math.Min(1.5 * radius, 160);
 
     public Doorway(Vector3D centre, Vector3D axis)
     {

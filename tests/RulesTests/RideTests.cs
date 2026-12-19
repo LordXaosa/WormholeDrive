@@ -35,7 +35,7 @@ public class RideTests
         double takenIn = 0, time = 100;
         RideNews? news = null;
         int sinceLane = 0;
-        for (; time < 100 + 3 + seconds + 40; time += Dt)
+        for (; time < 100 + 3 + seconds + 90; time += Dt)
         {
             // The server's part.
             if (!inLane && !isOut)

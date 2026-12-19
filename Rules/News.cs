@@ -62,7 +62,11 @@ public sealed record MouthClosing(long Id, double ClosesAt);
 public sealed record MouthTouched(long Id, Spot At);
 
 /// <summary>A ship is passing through a mouth, going in or coming out, or is wholly through (not <paramref name="On"/>). While one does, what is behind the opening is seen only through it.</summary>
-public sealed record MouthPassing(long Id, bool On, bool Dark = false);
+public sealed record MouthPassing(long Id, bool On, bool Dark = false)
+{
+    /// <summary>It comes out of a station gate, the same way others go in there: until then it is hidden on the side they come from.</summary>
+    public bool Out { get; init; }
+}
 
 /// <summary>
 /// The ship the player is aboard is about to go in (or has turned away, when not <paramref name="On"/>). Sent a moment before

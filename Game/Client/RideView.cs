@@ -173,7 +173,7 @@ internal sealed class RideView : IDisposable
         Vector3D way = going.Behind is { } behind1 ? (Vector3D)behind1 : mouth.Axis;
         double depth = Vector3D.Dot(eye - mouth.Stands, way);
         double off = (eye - mouth.Stands - way * depth).Length();
-        bool through = depth > 0 && depth < 4 * going.HalfLength + 200 && off < 3 * mouth.Radius;
+        bool through = depth > 0 && depth < 4 * going.HalfLength + 200 + Doorway.Deep(mouth.Radius) && off < 3 * mouth.Radius;
         bool crossed = through && !_through;
         if (seconds(now) is { } dt && dt > 0)
             _speed = Math.Clamp((depth - _lastAlong) / dt, 0, 1000);
@@ -385,7 +385,7 @@ internal sealed class RideView : IDisposable
             return Out(now);
         double depth = Vector3D.Dot(eye - exit.Stands, exit.Axis);
         double off = (eye - exit.Stands - exit.Axis * depth).Length(), wide = Math.Max(_radius, exit.Radius);
-        bool behind = depth < 0 && depth > -(Math.Max(0, -_lastAlong) + 500 + 4 * exit.Radius) && off < 3 * wide;
+        bool behind = depth < 0 && depth > -(Math.Max(0, -_lastAlong) + 500 + 4 * exit.Radius + Doorway.Deep(exit.Radius)) && off < 3 * wide;
         if (first && !behind && !(depth >= 0 && depth < Math.Max(0, _lastAlong) + 500 + 4 * exit.Radius && off < 3 * wide))
         {
             _tunnel.Hide();

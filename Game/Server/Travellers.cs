@@ -438,11 +438,12 @@ internal sealed class Travellers
 
     public Vector3D Velocity => !Root.Gone() && Root.Data.TryGet<RigidBodyData>(out RigidBodyData body) ? (Vector3D)body.LinearVelocity : Vector3D.Zero;
 
-    public void HoldSpeed(Vector3 velocity)
+    /// <param name="straight">Keeps it from turning as well.</param>
+    public void HoldSpeed(Vector3 velocity, bool straight = false)
     {
-        // Only where it goes: which way it faces is the pilot's again.
+        // Else only where it goes: which way it faces is the pilot's again.
         foreach (Entity grid in Grids)
-            grid.Data.TryWrite(new RigidBodyData(velocity, grid.Data.TryGet<RigidBodyData>(out RigidBodyData body) ? body.AngularVelocity : Vector3.Zero));
+            grid.Data.TryWrite(new RigidBodyData(velocity, !straight && grid.Data.TryGet<RigidBodyData>(out RigidBodyData body) ? body.AngularVelocity : Vector3.Zero));
     }
 
     public static bool IsStatic(Entity entity) =>

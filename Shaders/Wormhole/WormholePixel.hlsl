@@ -174,7 +174,7 @@ float3 HullLight(float2 pixel, float3 p, float away, bool indoors, float3 scene,
 #define OVER 0.05f
 
 // Where the mist inside hides a ship from those who look in, in radii (Doorway.Deep).
-float Deep(float radius) { return min(1.5f, 160.0f / radius); }
+float Deep(float radius) { return min(4.0f, 240.0f / radius); }
 
 // Whether a solid thing (a point of it, with the opening at z = 0 and the tunnel along +z) belongs to a ship that has gone in.
 bool GoneIn(float3 p, float side) { p.z *= side; return p.z > 0.0f && p.z < SHROUD_LENGTH && dot(p.xy, p.xy) < SHIP_WIDTH * SHIP_WIDTH; }
@@ -244,6 +244,7 @@ void __MaterialPixel(
     look.cells = 0.0f;
     look.routeSeed = 0.0f;
     look.flies = 0.0f;
+    look.clearAt = 0.0f;
     // A new pattern every frame: the game's own anti-aliasing then blends it away.
     look.dither = frac(52.9829189f * frac(dot(input.PositionScreenSpace.xy, float2(0.06711056f, 0.00583715f))) + float(Engine_.FrameId & 255u) * 0.618034f);
 
@@ -320,16 +321,16 @@ void __MaterialPixel(
         // Only the ship that goes through, as deep and as wide as it is (Wake.PackRoom): whoever else is about there is seen.
         float3 solid = eye + ray * solidAt;
         float roomDeep = float((packed >> 20) & 63u) / 7.875f, roomWide = float(packed >> 26) / 50.0f;
-        // Masked only from a viewer looking IN through the opening (eye on the near side), never from the ship's own crew (aboard)
-        // or from anyone on the same side as it — so flying in through the back, you see your own ship the whole way.
-        bool hide = passing && !aboard && eye.z * side1 < 0.0f && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
+        // Masked from everyone outside, on whichever side of the opening they are; never from the ship's own crew (aboard), so
+        // flying in through the back, you see your own ship the whole way.
+        bool hide = passing && !aboard && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
         if (hide && eye.z * ray.z < 0.0f)
         {
-            // Through the opening it is seen, and the opening draws it. From behind, a gate's other face is in the way.
+            // Through the opening it is seen, and the opening draws it; and where the opening is behind it, the opening covers it.
             float2 through = eye.xy - ray.xy * (eye.z / ray.z);
             float stir1;
             float2 way1 = through / max(length(through), 1e-4f);
-            hide = length(through) > EdgeRadius(way1, look, stir1) || (eye.z * side1 > 0.0f && abs(way) > 0.5f);
+            hide = length(through) > EdgeRadius(way1, look, stir1);
         }
         Forget = hide ? 1.0f : 0.0f;
         result = hide ? float4(min(sky, 4.0f), 1.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -380,6 +381,7 @@ void __MaterialPixel(
             look.routeSeed = float((sizeBits >> 8) & 15u);
             look.path = float(packed & 0x3FFFFu) / 32.0f;   // (Rules/TunnelRoute.cs PathSteps)
             look.flies = (sizeBits & 0x2000u) != 0u ? 1.0f : 0.0f;
+            look.clearAt = Deep(entityInstanceCustomData.Scale);
             if (look.cells < 0.5f)
             {
                 // At a mouth's plane nothing lies ahead, and the field says how long ago a ship broke the surface.
@@ -483,7 +485,7 @@ void __MaterialPixel(
             // What is behind is looked up where space was pushed from, by the same measure as in the preview. (The shield's own
             // refraction goes by the slope alone: far off, where a wave should hardly stir the stars, it stood there like glass.)
             float pull = warp * 3.0f + lens * 0.10f;
-            float bends = smoothstep(0.0015f, 0.020f, abs(pull)) * (1.0f - result.w);
+            float bends = smoothstep(0.0015f, 0.020f, abs(pull)) * MayBend(ray.z) * (1.0f - result.w);
             float3 outward = (across * at.x + upward * at.y) / max(r, 0.001f);
             float3 from = normalize(eyeRay * surfaceAt - outward * pull);
             if (bends > 0.004f && from.z < -0.01f)

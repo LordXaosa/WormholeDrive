@@ -3,6 +3,7 @@ using Keen.Game2.Client.GameSystems.CameraSystems;
 using Keen.Game2.Client.GameSystems.PlayerControl;
 using Keen.Game2.Client.UI.InGame;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Simulation.WorldObjects.Movement;
 using Keen.Game2.Simulation.WorldObjects.SafeZones;
 using Keen.Game2.Client.UI.Shared.SystemNotification;
 using Keen.VRage.Core;
@@ -49,7 +50,7 @@ internal sealed class WormholeClient : IDisposable
     private readonly Dictionary<long, ShownMouth> _mouths = new();
     private readonly Dictionary<long, (MouthNews News, double OpenedAt)> _known = new();
     /// <summary>Mouths a ship is passing through, and until when that is believed without hearing it is over.</summary>
-    private readonly Dictionary<long, (double Until, bool Dark)> _passing = new();
+    private readonly Dictionary<long, (double Until, bool Dark, bool Out)> _passing = new();
     private readonly List<StrikeNews> _strikes = new();
     private Bolts? _bolts;
     private Streamers? _streamers;
@@ -120,18 +121,21 @@ internal sealed class WormholeClient : IDisposable
             // Sat down, got up, or looks at something else: not a jump to put right.
             (_followed, _lockTold) = (ship, true);
             _lock.Forget();
-            _shipTurns.Clear();
+            _shipTurned = null;
         }
         if (ship == null)
             return;
         WorldTransform at = ship.Data.GetWorldTransform(), eye = camera.Entity.Data.GetWorldTransform();
-        _shipTurns.Enqueue(at.Orientation);
-        while (_shipTurns.Count > 5)
-            _shipTurns.Dequeue();
+        Quaternion was = _shipTurned ?? at.Orientation;
+        _shipTurned = at.Orientation;
         double now = _session.Get<IGameTime>().FrameTime.TotalSeconds, before = _lock.MovedAt;
         Pose own = new(eye.Position, eye.Orientation), shown = _lock.Step(now, new Pose(at.Position, at.Orientation), own, watched: _ride != null);
-        if (_lock.MovedAt != before)
+        bool moved = _lock.MovedAt != before;
+        if (moved)
+        {
             (_lockTold, _movedWithShip, _carried, _timing) = (false, true, 0, "");
+            Carry(ship, Quaternion.Normalize(at.Orientation * Quaternion.Inverse(was)));
+        }
         else if (!_lockTold && now - _lock.MovedAt > 2)
         {
             _lockTold = true;
@@ -141,10 +145,29 @@ internal sealed class WormholeClient : IDisposable
         }
         if (shown == own)
             return;
-        _gamesOwn = eye;
+        // (On the frame of the move ours is left standing: the game's camera goes on from where it was, and would come trailing
+        // round from where it looked in the tunnel.)
+        _gamesOwn = moved ? null : eye;
         var held = new WorldTransform(shown.At, shown.Turn);
         camera.Entity.Data.SetWorldTransform(in held);
     }
+
+    /// <summary>
+    /// The ship came out turned, as its exit faces another way than its entrance did. A pilot who steers by looking has their aim
+    /// kept as a direction in the world, not on the ship: left alone it would point back where they came from, the view would
+    /// swing round to it and, once the gyros are back, so would the ship. So the aim is turned with the ship. It is this player's
+    /// to say (the game sends it to the server).
+    /// </summary>
+    private static void Carry(Entity ship, Quaternion turn)
+    {
+        if (Math.Abs(turn.W) > 0.99999f || !ship.Data.TryGet<TargetControlData>(out TargetControlData aim))
+            return;
+        aim.TargetOrientation = Quaternion.Normalize(turn * aim.TargetOrientation);
+        ship.Data.Set(aim);
+        Log.Write($"View: the ship came out turned {2 * Math.Acos(Math.Min(1, Math.Abs(turn.W))) * 180 / Math.PI:0}°, and the pilot's aim with it.");
+    }
+
+    private Quaternion? _shipTurned; // how the followed ship was turned last frame
 
     private void UnlockView(CameraComponent camera)
     {
@@ -177,13 +200,7 @@ internal sealed class WormholeClient : IDisposable
             // With their ship through a wormhole, the player sees the same before and after: the renderer carries on as if nothing
             // had happened (RenderCarryOn). Any other jump is a cut, which it hides by holding the last picture for a few frames.
             if (Hooks.Seamless?.On == true && ours is { _movedWithShip: true })
-            {
                 ours._carried++;
-                // A big turn came with the move (out of a station gate, which faces the other way): the game's chase camera
-                // would swing round after the ship, seen as a barrel roll. Told this one is a cut, it is behind the ship at once.
-                if (ours.ShipTurnedLately() > BigTurnDegrees)
-                    camera.SetNextTransitionNonSmooth();
-            }
             else
                 camera.SetNextTransitionNonSmooth();
         }
@@ -217,17 +234,6 @@ internal sealed class WormholeClient : IDisposable
             Log.Write($"Station shields can't be found here, so wormholes behind them show over them: {ex.Message}");
         }
         return _shields;
-    }
-    private const double BigTurnDegrees = 30;
-    private readonly Queue<Quaternion> _shipTurns = new(); // the followed ship's last few orientations
-
-    /// <summary>How far, in degrees, the followed ship has turned over the last few frames.</summary>
-    private double ShipTurnedLately()
-    {
-        if (_shipTurns.Count < 2)
-            return 0;
-        Quaternion first = _shipTurns.Peek(), last = _shipTurns.Last();
-        return 2 * Math.Acos(Math.Min(1, Math.Abs(Quaternion.Dot(Quaternion.Normalize(first), Quaternion.Normalize(last))))) * 180 / Math.PI;
     }
     private int _carried;
     private long _frameAt;
@@ -405,9 +411,9 @@ internal sealed class WormholeClient : IDisposable
         if (news.Passing is { } passing)
         {
             if (passing.On)
-                _passing[passing.Id] = (_now + 90, passing.Dark);
+                _passing[passing.Id] = (_now + 90, passing.Dark, passing.Out);
             else
-                _passing[passing.Id] = (_now + 0.7, passing.Dark); // (the ship itself may still be seen there a moment longer)
+                _passing[passing.Id] = (_now + 0.7, passing.Dark, passing.Out || _passing.TryGetValue(passing.Id, out var last) && last.Out); // (the ship itself may still be seen there a moment longer)
         }
         if (news.Gate is { } gate)
             GateOutline.Show(gate);
@@ -640,9 +646,11 @@ internal sealed class WormholeClient : IDisposable
             // (The ship may still be coming out when the ride is over for the eyes.)
             mouth.View.Aboard = _ride?.Uses(id) == true || id == _ownExit && _passing.TryGetValue(id, out var still) && now < still.Until;
             mouth.View.Passing = mouth.View.Aboard || _passing.TryGetValue(id, out var until) && now < until.Until;
-            mouth.View.Backwards = _ride is { Dark: true } && _ride.ExitMouth != id && _ride.Uses(id) || _passing.TryGetValue(id, out var how) && now < how.Until && how.Dark;
+            // Out of a station gate it comes the way others go in, and is hidden before the opening, not behind it.
+            bool comesOut = mouth.View.Kind == MouthKind.Gate && (_passing.TryGetValue(id, out var how) && now < how.Until ? how.Out : id == _ride?.ExitMouth);
+            mouth.View.Backwards = comesOut || _ride is { Dark: true } && _ride.ExitMouth != id && _ride.Uses(id) || _passing.TryGetValue(id, out var which) && now < which.Until && which.Dark;
             mouth.View.Room = mouth.View.Passing ? _who.Room(id, mouth.View.Stands, mouth.View.Axis * (mouth.View.Kind == MouthKind.Exit != mouth.View.Backwards ? -1 : 1), mouth.View.Radius,
-                mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards, eye, mouth.View.Aboard) : default;
+                !comesOut && (mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards), eye, mouth.View.Aboard) : default;
             mouth.View.Move(frame.Moved is { } moved && moved.Id == id ? (moved.Centre, moved.Scale) : null);
             if (mouth.Hum != null)
                 mouth.Hum.Place = mouth.View.Centre;

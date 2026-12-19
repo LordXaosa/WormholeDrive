@@ -25,6 +25,8 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         public Dampeners? Dampers { get; set; }
         /// <summary>When it was cut in two. A few frames later the game has made two ships of it.</summary>
         public double? CutAt { get; set; }
+        /// <summary>How deep behind the opening its stern has to be before it is taken.</summary>
+        public double? Deep { get; set; }
         /// <summary>Every grid there was that isn't its own, just before.</summary>
         public HashSet<Entity> Others { get; set; } = [];
     }
@@ -38,8 +40,8 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     private readonly Clearway _clearway = new(session, config);
     private const double FallsApart = 0.1; // seconds until the game has made two ships of one that was cut
 
-    /// <summary>Says whether a ship is coming out of a mouth now.</summary>
-    public Func<long, bool> ComingOut { get; set; } = _ => false;
+    /// <summary>Says whether a ship is coming out of a mouth now, so that nobody can go in there meanwhile.</summary>
+    public Func<Mouth, bool> ComingOut { get; set; } = _ => false;
 
     /// <summary>Its stern is through: take it in, with its dampeners, held since its nose was.</summary>
     public event Action<Mouth, Travellers, Dampeners?>? Through;
@@ -64,7 +66,7 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         if (group.HasStatic || group.Root != body)
             return; // part of a station, a person aboard, or a docked craft: the leading ship decides
         // Two can't go through one opening against each other: whoever comes second is pushed aside.
-        if (_going.Any(b => b.Mouth.Id == mouth.Id && b.Mouth != mouth) || mouth.Dark && ComingOut(mouth.Id))
+        if (_going.Any(b => b.Mouth.Id == mouth.Id && b.Mouth != mouth) || (mouth.Dark || mouth.Kind == MouthKind.Gate) && ComingOut(mouth))
             return;
         ShipProfile ship = group.Measure(mouth.Door.Axis);
         double depth = mouth.Door.Depth(ship.Centre), off = Off(mouth, ship.Centre), open = Open(mouth, now);
@@ -129,7 +131,9 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             }
             bool shut = !b.Mouth.Cycle.Admits(b.Mouth.Age(now), 0);
             // In once the stern is well through. One that has gone more than half way is never left sticking out of a closing hole.
-            if (!gone && depth > 0 && (depth >= b.HalfLength + Doorway.Deep(b.Mouth.Cycle.Radius) || shut))
+            if (!gone && depth + b.HalfLength > 0)
+                b.Deep ??= Reach(b.Mouth, b.HalfLength, ship.Width);
+            if (!gone && depth > 0 && (depth >= b.HalfLength + (b.Deep ?? Doorway.Deep(b.Mouth.Cycle.Radius)) || shut))
             {
                 Remove(b);
                 Through?.Invoke(b.Mouth, b.Group, b.Dampers);
@@ -155,6 +159,17 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         foreach (var key in _askAgain.Where(p => p.Value < now - 10).Select(p => p.Key).ToList())
             _askAgain.Remove(key);
     }
+
+    /// <summary>How deep in it can be flown before it is taken: as far as the mist hides it, unless there is rock in the way.</summary>
+    private double Reach(Mouth mouth, double halfLength, double width)
+    {
+        double deep = Doorway.Deep(mouth.Cycle.Radius), least = Doorway.Shallow(mouth.Cycle.Radius), end = deep + 2 * halfLength;
+        double half = Math.Max(end / 2, width / 2 + 5);
+        return deep > least && _clearway.Rock(mouth.Door.Centre + mouth.Door.Axis * (half + 1), half) ? least : deep;
+    }
+
+    /// <summary>Whether someone is on their way in through an opening now.</summary>
+    public bool GoingIn(long mouth) => _going.Any(b => b.Mouth.Id == mouth);
 
     /// <summary>Whether someone is on their way into a wormhole now.</summary>
     public bool Any(Wormhole hole) => _going.Any(b => b.Mouth.Hole == hole);

@@ -71,6 +71,8 @@ internal sealed class Trip(long id, Travellers group, int lane, Quaternion frame
     public Vector3D OutAxis { get; set; }
     /// <summary>Came out where it steered (or a stranded ship): wholly in front of the spot, not out of an opening.</summary>
     public bool Early { get; set; }
+    /// <summary>Something solid stands behind the station gate it comes out of: it is put in front of it instead.</summary>
+    public bool InFront { get; set; }
     public Landing? Landing { get; set; }
     /// <summary>How often room has been looked for at the far end.</summary>
     public int Looked { get; set; }
@@ -83,6 +85,8 @@ internal sealed record Coasting(Travellers Group, Vector3 Velocity, double Until
 {
     /// <summary>It is still in the opening until then: nothing the pilot does stops it there.</summary>
     public double NoSteeringBefore { get; init; }
+    /// <summary>Nor does anything turn it until then: its gyros are its own again, but what they last aimed at lies where it came from.</summary>
+    public bool Straight { get; init; }
 }
 
 /// <summary>A ship on its way out of an opening.</summary>

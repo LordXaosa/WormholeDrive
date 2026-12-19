@@ -71,6 +71,7 @@ internal static class Hooks
             f.Postfix(CameraType, "Update", typeof(Hooks), nameof(AfterCameraUpdate));
             f.Prefix(CameraType, "Update", typeof(Hooks), nameof(BeforeCameraUpdate));
             f.NeedMethod(CameraType, "SetNextTransitionNonSmooth");
+            f.NeedType("Keen.Game2.Simulation.WorldObjects.Movement.TargetControlData");
             // Not Session.Dispose itself: it has an exception filter Harmony can't rewrite. Dispose calls this on every
             // session component first; those that don't override it run this empty base, so it runs as each world closes.
             f.Postfix(typeof(SessionComponent), "OnBeforeSessionUnloaded", typeof(Hooks), nameof(AfterComponentUnloaded));

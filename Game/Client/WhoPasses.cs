@@ -46,8 +46,13 @@ internal sealed class WhoPasses(Session session) : IDisposable
                     _toHide.Add(e);
                 continue;
             }
-            if (high > 0.5 && side < 1.6 * radius)
-                (deep, wide) = (Math.Max(deep, high / radius), Math.Max(wide, side / radius));
+            if (high <= 0.5 || side >= 1.6 * radius)
+                continue;
+            // All of it is in there: nobody outside sees it at all, from either side, but through the opening. (While part of it is
+            // still, or already, out, the shroud hides the rest.)
+            if (!aboard && low > 0 && high < Deepest * radius && !Behind.SeenThrough(eye - centre, middle - centre, way, 1.2 * radius + (high - low) / 2, false))
+                _toHide.Add(e);
+            (deep, wide) = (Math.Max(deep, high / radius), Math.Max(wide, side / radius));
         }
         return (Math.Min(Deepest, deep + (deep > 0 ? 0.06 : 0)), Math.Min(Widest, wide + 0.04));
     }

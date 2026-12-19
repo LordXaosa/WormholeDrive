@@ -64,7 +64,7 @@ void Over(inout vec3 back, vec4 front){ back = back*(1.-front.w)+front.xyz; }
 void main(){
   vec2 px=(gl_FragCoord.xy-.5*size)/(.5*size.y); vec3 ray=normalize(view*vec3(px*tan(fov*.5),1.));
   WormholeLook look; look.rimTint=vec3(.10,.42,1.); look.deepTint=vec3(.20,.13,.42); look.lightTint=vec3(1.,.74,.66);
-  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.ride=scene>=1?1.:0.;
+  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.clearAt=4.; look.ride=scene>=1?1.:0.;
   look.dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   vec3 c;
   if(scene>=1){   // (the ride is the same tunnel with no ends in sight)
@@ -74,18 +74,25 @@ void main(){
     vec3 st=ray.z<0.?Stars(out1):Stars(sky*vec3(-out1.x,out1.y,-out1.z));
     c=st*(1.-pv.w)+pv.rgb; }
   else {
-    vec3 o=eye;
-    // Space bends round the mouth: the background is looked up where the warp pushed it from (the game refracts the same way).
-    vec3 starRay=ray; float th=-o.z/ray.z; if(th>0.){ vec2 xy=o.xy+ray.xy*th; float rr=length(xy); vec2 sd; float w=Warp(rr,ShockR(xy,ray,look,sd),look); if(rr>1e-3&&abs(w)>1e-4){ vec2 from=xy-xy/rr*w*3.; starRay=normalize(vec3(from,0.)-o); } }
-    c=Stars(sky*starRay);
-    // The opening, and the game's two upright cards through the axis (near edge on they draw the cloud and the shock),
-    // the cards last. Each line of sight uses the card it crosses more squarely, as in the game.
+    vec3 o=eye; c=Stars(sky*ray);
+    // The opening, and the game's two upright cards through the axis (near edge on they draw the cloud and the shock). Each
+    // line of sight uses the card it crosses more squarely. The game doesn't sort the two, it averages them by what they
+    // cover (weighted transparency), so this does the same: an edge that shows in the game must show here.
     bool onX=abs(ray.x)>=abs(ray.y); float tc=onX?-o.x/ray.x:-o.y/ray.y; vec3 pc=o+ray*tc;
     bool card=tc>0.&&abs(onX?pc.y:pc.x)<10.&&abs(pc.z)<4.;
     float td=-o.z/ray.z; vec2 xyd=o.xy+ray.xy*td; bool disc=td>0.&&length(xyd)<14.;
-    // The cloud goes over the opening from any angle, as the opening's own share of it does.
-    if(disc) Over(c,Mouth(xyd,ray.z>0.?ray:vec3(ray.xy,-ray.z),ray.z>0.?1.:0.,look,steps));
-    if(card) Over(c,CardVolume(onX?vec3(0.,pc.y,pc.z):vec3(pc.x,0.,pc.z),ray,look));
+    vec4 A=vec4(0.), B=vec4(0.);
+    if(disc){
+      float front=ray.z>0.?1.:0.; A=Mouth(xyd,vec3(ray.xy,abs(ray.z)),front,look,steps);
+      // What is behind is looked up where space was pushed from, as WormholePixel.hlsl does it.
+      float rr=length(xyd), mv; float R=EdgeRadius(xyd/max(rr,1e-4),look,mv);
+      float lens=rr<R?(1.-front)*smoothstep(.15,.95,rr)*.6:(1.-smoothstep(1.,1.28,rr))*step(.8,R)*.5;
+      vec2 sd; float pull=Warp(rr,ShockR(xyd,ray,look,sd),look)*3.+lens*.10;
+      float bends=smoothstep(.0015,.020,abs(pull))*MayBend(ray.z)*(1.-A.w);
+      A.rgb+=Stars(sky*normalize(ray*td-vec3(xyd/max(rr,.001),0.)*pull))*bends; A.w=clamp(A.w+bends,0.,1.); }
+    if(card) B=CardVolume(onX?vec3(0.,pc.y,pc.z):vec3(pc.x,0.,pc.z),ray,look);
+    float open1=(1.-A.w)*(1.-B.w);
+    if(A.w+B.w>1e-4) c=c*open1+(A.rgb+B.rgb)/(A.w+B.w)*(1.-open1);
     }
   // Crossing a mouth's plane: the rim's own blue light washing in from the edges of the view as it sweeps past. No white-out:
   // both sides of the plane show the same thing, so there is nothing to hide.

@@ -47,7 +47,7 @@ internal sealed class Landing : IDisposable
         _box = new OrientedBoundingBoxD(Vector3D.Zero, halfSize, orientation);
         try
         {
-            _reach = halfSize.Length() + maxDistance;
+            _reach = halfSize.Length() + Math.Max(maxDistance, 300); // (what it flies into is there too, not only where it starts)
             // Low, never High: a High preload walks every voxel chunk in the box on this thread, which near a planet is millions
             // of chunks - tens of seconds of frozen server, or an out-of-memory on the client. Low streams the area without that walk.
             _preload = session.Get<ISpaceProbeSystem>().PreloadAsync(BoundingBoxD.CreateFromHalfExtent(centre, _reach), Precision.Low);

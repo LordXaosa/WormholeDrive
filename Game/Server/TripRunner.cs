@@ -35,6 +35,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     /// <summary>Those just out, kept on their feet for a moment longer.</summary>
     private readonly List<(Crew Crew, long Trip, double Until)> _landing = new();
     private const double ClearFirst = 8, TellFirst = 1.2; // seconds before a ship comes out
+    private const double ClearGateFirst = 3;              // and of a station gate, where people stand about
     private readonly TransitLanes _lanes = new(journal.NextLane);
     private readonly List<(Landing Landing, double Until)> _releasing = new();
     private readonly HashSet<int> _unknownLanes = new();
@@ -44,6 +45,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
 
     /// <summary>Opens the wormhole of a saved trip again: its entrance, long shut, and its exit.</summary>
     public Func<TripNote, TripEnd, (Mouth Entrance, Mouth Exit)>? Reopen { get; set; }
+    /// <summary>Says whether a ship is on its way in through a mouth: at a station gate nobody comes out meanwhile.</summary>
+    public Func<long, bool> GoingIn { get; set; } = _ => false;
     private double _checkedStrandedAt, _floatersFailed = double.NegativeInfinity;
 
     public IReadOnlyList<Trip> Trips => _trips;
@@ -348,22 +351,22 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                     break;
                 default:
                     if (trip.Landing == null && voyage.Remaining(now) < PreloadAhead && trip.ExitMouth != null)
-                        trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ExitMouth.Door.Centre, trip.ExitMouth.Door.Axis), trip.ExitMouth.Door.Axis, now);
+                        trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ExitMouth.Door.Centre, trip.ExitMouth.Door.Axis), trip.ExitMouth.Door.Axis, now, SearchFor(trip));
                     else
-                        trip.Landing?.Poll(now, search: false); // notes when the area has loaded; the room itself is checked at the exit
+                        trip.Landing?.Poll(now, search: Emerges(trip)); // (out of an opening only what never moves is in its way: that can be known before, and it needn't wait there)
                     break;
             }
         }
-        if (trip.ExitMouth is { } out1 && !trip.Early && Emerges(trip.Hole, trip.Early) && trip.Voyage is { } way1)
+        if (trip.ExitMouth is { } out1 && Emerges(trip) && trip.Voyage is { } way1)
         {
             double left = way1.Remaining(now);
-            if (left < ClearFirst)
+            if (left < (out1.Kind == MouthKind.Gate ? ClearGateFirst : ClearFirst))
                 _clearway.Clear(out1.Key, out1.Door.Centre, -out1.Door.Axis, out1.Cycle.Radius, Inside(trip.HalfLength, out1) + trip.HalfLength + 10, Arriving(out1, trip), now, seconds);
             // Told before it is there, or it would be seen standing behind the opening for a moment.
             if (left < TellFirst && !trip.Announced)
             {
                 trip.Announced = true;
-                news.ToAll(new News { Passing = new MouthPassing(out1.Id, On: true) });
+                news.ToAll(new News { Passing = Leaving(out1) });
             }
         }
         if (trip.Stage == TripStage.Leaving && now - trip.LeavingSince > StuckSeconds)
@@ -386,7 +389,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             return;
         }
         // One at a time out of a mouth: the next waits in the tunnel until the last has cleared it.
-        if (trip.ExitMouth is { } way && !trip.Early && _clearAt.TryGetValue(way.Id, out double clear) && now < clear)
+        if (trip.ExitMouth is { } way && !trip.Early && (_clearAt.TryGetValue(way.Id, out double clear) && now < clear || way.Kind == MouthKind.Gate && GoingIn(way.Id)))
             return;
         Arrive(trip, rules, now);
         if (trip.ExitMouth != null && !trip.Early)
@@ -411,8 +414,11 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     public Wormhole? HoleOf(int lane) => _trips.FirstOrDefault(t => t.Lane == lane)?.Hole;
 
     /// <summary>Whether a ship is coming out of a mouth, or just about to.</summary>
-    public bool ComingOut(long mouth, double now) => _emerging.Any(e => e.Mouth.Id == mouth)
-        || _trips.Any(t => t.ExitMouth?.Id == mouth && !t.Early && Emerges(t.Hole, t.Early) && t.Voyage?.Remaining(now) < ClearFirst);
+    public bool ComingOut(Mouth mouth, double now) => _emerging.Any(e => e.Mouth.Id == mouth.Id)
+        || _trips.Any(t => t.ExitMouth?.Id == mouth.Id && Emerges(t) && (mouth.Kind == MouthKind.Gate ? t.Announced : t.Voyage?.Remaining(now) < ClearFirst));
+
+    /// <summary>For everyone's game: a ship is about to come out of this one.</summary>
+    private static MouthPassing Leaving(Mouth mouth) => new(mouth.Id, On: true) { Out = mouth.Kind == MouthKind.Gate };
 
     private void BeginLeaving(Trip trip, WormholeConfig rules, double now, bool early)
     {
@@ -439,29 +445,32 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         {
             trip.ComeOut = trip.ExitMouth.Door.Centre;
             trip.OutAxis = trip.ExitMouth.Door.Axis;
-            trip.Landing ??= Prepare(trip, ArrivalCentre(trip, trip.ComeOut, trip.OutAxis), trip.OutAxis, now);
+            trip.Landing ??= Prepare(trip, ArrivalCentre(trip, trip.ComeOut, trip.OutAxis), trip.OutAxis, now, SearchFor(trip));
         }
     }
 
     /// <summary>
-    /// Where the middle of the ship goes. Out of a ship's exit, in open space, it starts behind the opening, still out of sight in
-    /// the mist inside, so it is seen to come flying out of it. Out of a station gate, or where it steered out, it starts wholly in front, clear of the station.
+    /// Where the middle of the ship goes. It starts behind the opening, still out of sight in the mist inside, so it is seen to come
+    /// flying out of it, and those aboard see through the ring what they are flying into. Where it steered out, it starts wholly in front.
     /// </summary>
     private static Vector3D ArrivalCentre(Trip trip, Vector3D mouth, Vector3D axis)
     {
-        return mouth + Vector3D.Normalize(axis) * (Emerges(trip.Hole, trip.Early) && trip.ExitMouth is { } exit ? -Inside(trip.HalfLength, exit) : Clear(trip.HalfLength));
+        return mouth + Vector3D.Normalize(axis) * (Emerges(trip) && trip.ExitMouth is { } exit ? -Inside(trip.HalfLength, exit) : Clear(trip.HalfLength));
     }
 
     /// <summary>How far behind the opening the middle of a ship is as it starts to come out.</summary>
     private static double Inside(double halfLength, Mouth exit) => halfLength + Doorway.Deep(exit.Cycle.Radius);
     /// <summary>How far a ship flies from where it is let out until its stern is out of the opening.</summary>
-    private static double WayOut(Trip trip) => Emerges(trip.Hole, trip.Early) && trip.ExitMouth is { } exit ? Inside(trip.HalfLength, exit) + trip.HalfLength : 0;
-    private static bool Emerges(Wormhole? hole, bool early) => !early && hole is { IsGate: false };
+    private static double WayOut(Trip trip) => Emerges(trip) && trip.ExitMouth is { } exit ? Inside(trip.HalfLength, exit) + trip.HalfLength : 0;
+    private static bool Emerges(Wormhole? hole, bool early) => !early && hole != null;
+    private static bool Emerges(Trip trip) => Emerges(trip.Hole, trip.Early) && !trip.InFront;
     private static double Clear(double halfLength) => halfLength + 10;
 
     // How far the free-space search may look. Small on purpose: its probe box is inflated by this and wakes every voxel
     // chunk it touches, so a wide search near a planet stalls the server. Widened in small steps only when there is no room.
     private const float RoomSearch = 300;
+    /// <summary>Behind a station gate there is nothing to look for: it goes right through the station, or comes out in front.</summary>
+    private static float SearchFor(Trip trip) => Emerges(trip) && trip.ExitMouth is { Kind: MouthKind.Gate } ? 0 : RoomSearch;
 
     /// <summary>Gets the far end loaded and checks for room exactly where the ship will be put.</summary>
     private Landing Prepare(Trip trip, Vector3D centre, Vector3D axis, double now, float within = RoomSearch)
@@ -479,14 +488,21 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         trip.Group.TakeAlong(session, trip.Lane, _trips.Where(t => t != trip && t.Lane == trip.Lane).Select(t => t.Group).ToList());
         Vector3D axis = Vector3D.Normalize(trip.OutAxis);
         Vector3D shift = trip.Landing?.Shift ?? Vector3D.Zero;
+        if (trip.ExitMouth is { Kind: MouthKind.Gate } gate && Emerges(trip)
+            && _clearway.Rock(gate.Door.Centre - axis * (Inside(trip.HalfLength, gate) + trip.HalfLength) / 2, (Inside(trip.HalfLength, gate) + trip.HalfLength) / 2))
+        {
+            trip.InFront = true;
+            news.ToAll(new News { Passing = new MouthPassing(gate.Id, On: false) });
+            Log.Write($"Trip {trip.Id}: there is rock behind this station gate, so it is put out in front of it.");
+        }
         // Out of an opening it comes through the middle of it. What was in the way as it was looked at is most often the ship before
         // it, long gone, or something the wormhole has pushed aside since: only what never moves counts.
-        if (shift.LengthSquared() > 1 && Emerges(trip.Hole, trip.Early) && !_clearway.Blocked(ArrivalCentre(trip, trip.ComeOut, axis), here.HalfLength + here.Width / 2))
+        if (shift.LengthSquared() > 1 && Emerges(trip) && !_clearway.Blocked(ArrivalCentre(trip, trip.ComeOut, axis), here.HalfLength + here.Width / 2))
             shift = Vector3D.Zero;
         Vector3D centre = ArrivalCentre(trip, trip.ComeOut, axis) + shift;
 
         Quaternion outFrame = trip.ExitMouth != null && Vector3D.Dot(axis, Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame)) < 0.9999
-            ? Frame(axis, trip.Group.Root) : trip.Frame;
+            ? Flying.Out(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame), axis, trip.Frame) : trip.Frame;
         var velocity = (Vector3)(axis * trip.ExitSpeed);
         // What was blown off it comes out with it and drifts on as it did; only the ship and its crew are flown out.
         List<Entity> adrift = trip.Storm != null ? trip.Group.Members.Skip(own).ToList() : [];
@@ -500,7 +516,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         // Held from the moment its stern is out: never braked while it is still in the opening.
         double wayOut = Math.Min(20, WayOut(trip) / Math.Max(trip.ExitSpeed, 1));
         if (rules.ExitHoldSeconds + wayOut > 0)
-            _coasting.Add(new Coasting(trip.Group, velocity, now + wayOut + rules.ExitHoldSeconds, trip.Dampers) { NoSteeringBefore = now + wayOut });
+            _coasting.Add(new Coasting(trip.Group, velocity, now + wayOut + rules.ExitHoldSeconds, trip.Dampers) { NoSteeringBefore = now + wayOut, Straight = !trip.Wreck });
         else
             trip.Dampers?.Release();
         trip.Arrived = true;
@@ -516,9 +532,9 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             news.ToAll(new News { Mouth = new MouthNews(-trip.Id, centre - axis * (here.HalfLength + 5), axis, Math.Max(10, here.Width * 0.8), MouthKind.Exit, 0, 0.5) });
         else if (trip.ExitMouth is { } mouth)
         {
-            if (Emerges(trip.Hole, trip.Early))
+            if (Emerges(trip))
             {
-                news.ToAll(new News { Passing = new MouthPassing(mouth.Id, On: true) });
+                news.ToAll(new News { Passing = Leaving(mouth) });
                 _emerging.Add(new Emerging(mouth, trip.Group, here.HalfLength, now + 60) { Trip = trip, Adrift = adrift });
             }
             else
@@ -591,7 +607,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 if (!over)
                 {
                     c.Dampers?.Hold();
-                    c.Group.HoldSpeed(c.Velocity);
+                    c.Group.HoldSpeed(c.Velocity, c.Straight && now < c.NoSteeringBefore);
                 }
             }
             catch (Exception ex)

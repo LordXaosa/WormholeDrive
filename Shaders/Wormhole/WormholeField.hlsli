@@ -30,6 +30,7 @@ struct WormholeLook
     float cells;         // how many stretches of it may hold something (Rules/TunnelRoute.cs)
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
+    float clearAt;       // how far before the exit ships are back in the world, in radii (Rules/Doorway.cs Deep); 0 = always
     float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
 };
@@ -657,6 +658,8 @@ float3 Ride(float3 origin, float3 ray, WormholeLook look)
 // shows; round the hole, the rim as seen from inside, white-hot, with its glow. Near a mouth the tunnel runs straight, so
 // the hole is in view; it winds as they fall away.
 // lean: how the ripples on the opening's surface bend the way out; the sky is to be looked up along ray + lean.
+float2 dir2(float a) { return float2(cos(a), sin(a)); }
+
 float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float frontZ, out float2 lean)
 {
     lean = float2(0.0, 0.0);
@@ -679,6 +682,18 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
             float R = 0.9 + 0.05 * (Cloud(float3(cos(around) * 0.6, sin(around) * 0.6, look.time * 0.15)) - 0.5);
             float soft = 0.006 + 0.0018 * t;
             hole = smoothstep(R + soft, R - soft, r);
+            // The exit from afar is only light: what lies beyond it isn't round the ship yet, and the sky that is there instead is
+            // another. It clears as the ship comes up to it, once it is really there (Doorway.Deep), and shows where it leads.
+            float bright = ray.z > 0.0 && look.clearAt > 0.0 ? smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, frontZ - origin.z + 0.6 * r) : 0.0;   // (from its middle outwards)
+            if (bright > 0.0)
+            {
+                // Rays of it streaming out of the middle, where it is white, into the tunnel's own colour by the ring.
+                float rays = Cloud(float3(dir2(around + 0.35 * r) * 1.3 + 0.3, r * 0.55 - look.time * 0.55));
+                float core = exp(-r * r * 3.2);
+                light += clear * hole * bright * lerp(look.rimTint * 1.15, float3(0.90, 0.96, 1.0), saturate(0.18 + 0.75 * core + 0.20 * rays))
+                       * (0.22 + 0.95 * core + 0.34 * rays * (1.0 - core));
+                hole *= 1.0 - bright;
+            }
             float flick = 0.55 + 0.9 * Cloud(float3(cos(around) * 2.2, sin(around) * 2.2, look.time * 1.7));
             float line1 = exp(-(r - R) * (r - R) / (soft * soft * 2.0));
             float3 white = float3(0.85, 0.93, 1.0);
@@ -1120,7 +1135,9 @@ float4 CloudRing3(float3 o, float3 ray, WormholeLook look, float strength, float
         float zN = p.z / max(ringR, 0.35);
         if (rho < 0.80) continue;
         // Everything thins to nothing well before the march's outer reach: no edge line, however bright.
-        float outer = 1.0 - smoothstep(REACH - 0.35, REACH + 0.75, rho);
+        // (From early on, and slowly: seen from the side it must end like smoke, never along a line.)
+        float outer = 1.0 - smoothstep(1.15, REACH + 0.70, rho);
+        outer *= outer * (1.0 - smoothstep(0.25, 0.80, abs(p.z)));
         float density = 0.0;
         float3 col = float3(0.0, 0.0, 0.0);
         const float TUBE = 0.27;
@@ -1158,7 +1175,9 @@ float4 CloudRing3(float3 o, float3 ray, WormholeLook look, float strength, float
             // Twin flanges: from the torus's top and bottom, curving out and down to meet in the plane.
             float flangeH = TUBE * exp(-max(rho - (1.0 + TUBE), 0.0) / 0.42);
             float offF = abs(zN) - flangeH * (1.0 + 0.16 * wave);
-            float sheet = exp(-offF * offF / (0.05 * 0.05)) * exp(-(rho - 1.0) * 1.0) * smoothstep(1.0 + TUBE * 0.6, 1.0 + TUBE * 1.2, rho);
+            // A skin by the ring, loose gas further out: a thin sheet seen along its length shows as a hard edge.
+            float loose = 0.06 + 0.22 * smoothstep(1.1, 1.9, rho);
+            float sheet = exp(-offF * offF / (loose * loose)) * pow(0.05 / loose, 0.7) * exp(-(rho - 1.0) * 1.1) * smoothstep(1.0 + TUBE * 0.6, 1.0 + TUBE * 1.2, rho);
             if (sheet > 0.01)
             {
                 float lr = log(rho);
@@ -1224,6 +1243,10 @@ float3 ShockVolume(float2 xy, float3 ray, float k, WormholeLook look, float side
 #define CARD_SPLIT 0.25
 // How much of it the flat surface draws for this line of sight; the cards draw the rest, so neither ends in a line.
 float FromSurface(float rayZ) { return smoothstep(CARD_SPLIT - 0.06, CARD_SPLIT + 0.06, abs(rayZ)); }
+// How much the opening may bend what is behind it, for this line of sight. What it bends it lays over the scene as a solid
+// layer, and the game averages that with the cards' cloud instead of putting the cloud on top: a dark lens with an edge of its
+// own, right through the cloud. So there is none of it left where the cards begin to draw.
+float MayBend(float rayZ) { return smoothstep(CARD_SPLIT + 0.06, CARD_SPLIT + 0.25, abs(rayZ)); }
 
 // How much of the cloud body there is: a faint wisp when space first tears, thickening as the ring steadies, thinning as
 // it gives way.
@@ -1267,6 +1290,7 @@ float4 CardVolume(float3 p, float3 ray, WormholeLook look)
     if (mine <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
     float side = abs(look.way) < 0.5 ? 1.0 : (ray.z >= 0.0 ? 1.0 : -1.0);
     SideTint(look, ray.z, 0.5);
+    look.burst += Flare(look.stage);   // as the opening has it
     float3 o = p; float3 r = ray;
     if (abs(look.way) < 0.5 && ray.z < 0.0) { o.z = -o.z; r.z = -r.z; }   // a gate is the same from either side
     float4 v = CloudRing3(o, r, look, Stood(look) * mine, side);
@@ -1291,6 +1315,10 @@ float4 MouthCore(float2 xyPlane, float3 ray, float front, WormholeLook look, int
     // The cloud storm grows with the ring: a faint wisp when space first tears, thickening as the ring steadies; it
     // thins away as the ring gives way.
     float stood = Stood(look) * volumes;
+    // (Before the far part is told from the near: a standing ring flares a little all the time, and a cloud brighter on one
+    // side of that line than on the other shows it as a hard circle.)
+    float flare = Flare(look.stage) + look.burst;
+    look.burst = flare;
     if (r > 2.05)
     {
         // Out here there is only the cloud ring and, once it has shut, the shock wave.
@@ -1300,8 +1328,6 @@ float4 MouthCore(float2 xyPlane, float3 ray, float front, WormholeLook look, int
         return far1;
     }
     float2 dir = xy / r;
-    float flare = Flare(look.stage) + look.burst;
-    look.burst = flare;
 
     // The edge, held by points that each tear at their own time: ragged where it is still tearing, d = outside it in radii.
     float moving;

@@ -9,6 +9,7 @@ using Keen.VRage.DCS.Accessors;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Mathematics;
 using Keen.VRage.Physics;
+using Keen.VRage.Voxels.Components;
 using WormholeDrive.Rules;
 
 namespace WormholeDrive.Game.Server;
@@ -24,6 +25,18 @@ internal sealed class Clearway(Session session, Func<WormholeConfig> config)
 
     /// <summary>Once a frame: whoever was let through and is done is solid again.</summary>
     public void Tick(double now) => _ghosts.Tick(now);
+
+    /// <summary>Whether there is rock (an asteroid, a planet) within so many metres of a spot. Stations are gone right through; rock can't be.</summary>
+    public bool Rock(Vector3D spot, double within)
+    {
+        using var hits = Keen.VRage.Library.Memory.Buffer.Inline8<DEntity>("Wormhole.Clearway");
+        var query = new AABBQueryArgs(BoundingBoxD.CreateFromHalfExtent(spot, within));
+        session.Get<IPhysics>().QueryAABB(hits, in query, CollisionPreset.Any);
+        foreach (DEntity hit in hits)
+            if (Entity.TryGetFromDataEntity((Scene: session.Scene, Entity: hit)) is { } body && !body.Gone() && body.TryGet<VoxelPhysicsComponent>() != null)
+                return true;
+        return false;
+    }
 
     /// <summary>Whether anything that never moves (a station, an asteroid) is within so many metres of a spot.</summary>
     public bool Blocked(Vector3D spot, double within)
