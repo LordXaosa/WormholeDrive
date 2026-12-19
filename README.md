@@ -79,7 +79,7 @@ same license as this project.
 
 ## License & credits
 
-Released under the [GNU General Public License v3.0](LICENSE). In short: you may use, study, modify, fork and
+Released under the [GNU General Public License v3.0](LICENSE) (see also [NOTICE](NOTICE)). In short: you may use, study, modify, fork and
 redistribute it freely, **but** any fork or redistribution must **stay open source under the GPL**, must keep the
 copyright notice — which credits the original author (**skyehosting**) and links back to this project — and may not be
 presented as your own work.
