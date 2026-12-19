@@ -129,6 +129,11 @@
   /* ---------- open source ---------- */
   .os{display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 
+  /* ---------- media (reel + embed) ---------- */
+  .media{position:relative; border-radius:var(--radius); overflow:hidden; border:1px solid var(--line); background:#000; aspect-ratio:16/9}
+  .media video,.media iframe{position:absolute; inset:0; width:100%; height:100%; border:0; object-fit:cover; display:block}
+  .media .tag{position:absolute; left:14px; bottom:12px; z-index:2; background:rgba(5,6,12,.62); border:1px solid var(--line-2); border-radius:999px; padding:6px 14px; font-size:.82rem; color:var(--ink); backdrop-filter:blur(6px)}
+
   /* ---------- footer ---------- */
   footer{border-top:1px solid var(--line); padding:40px 0; color:var(--faint); font-size:.9rem}
   .foot{display:flex; gap:18px; flex-wrap:wrap; align-items:center; justify-content:space-between}
@@ -157,6 +162,7 @@
       <a href="#features">Features</a>
       <a href="#blocks">Blocks</a>
       <a href="#gallery">Gallery</a>
+      <a href="#watch">Watch</a>
       <a href="#install">Install</a>
       <a href="#opensource">Open source</a>
       <a class="btn btn-primary cta" href="https://github.com/skyehosting/WormholeDrive/releases">Download</a>
@@ -209,6 +215,22 @@
   </div>
 </section>
 
+<section id="reel">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">In motion</span>
+      <h2>The cinematic, on loop</h2>
+      <p>The wormhole's full cycle — forming, opening, collapsing — captured in-engine.</p>
+    </div>
+    <div class="media">
+      <video autoplay muted loop playsinline preload="metadata" poster="look/wormhole-loop-poster.jpg">
+        <source src="look/wormhole-loop.mp4" type="video/mp4">
+      </video>
+      <span class="tag">Recorded in-engine</span>
+    </div>
+  </div>
+</section>
+
 <section id="blocks" style="background:var(--bg-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
   <div class="wrap">
     <div class="section-head">
@@ -236,6 +258,19 @@
       <figure class="shot"><img src="look/2-looking-in.jpg" alt="Looking into an open wormhole" loading="lazy"><figcaption>Looking in: the tunnel to the far end.</figcaption></figure>
       <figure class="shot"><img src="look/3-edge-on.jpg" alt="A wormhole seen edge-on" loading="lazy"><figcaption>Edge-on, the event horizon is a thin disc of light.</figcaption></figure>
       <figure class="shot"><img src="look/4-the-ride.jpg" alt="Riding through the wormhole tunnel" loading="lazy"><figcaption>The ride: flying the tunnel to somewhere far away.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="watch">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Live footage</span>
+      <h2>Watch a jump, start to finish</h2>
+      <p>A full wormhole jump in Space Engineers 2.</p>
+    </div>
+    <div class="media">
+      <iframe src="https://www.youtube-nocookie.com/embed/uv09v8xWYMI" title="WormholeDrive — live footage" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
     </div>
   </div>
 </section>
