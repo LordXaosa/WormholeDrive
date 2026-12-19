@@ -74,7 +74,7 @@ internal sealed class SoundBoard : IDisposable
         }
         catch (Exception ex)
         {
-            Log.Write($"Sound '{name}' not played: {ex.Message}");
+            Complain(name, ex.Message);
             if (channel.hasHandle())
                 channel.stop(); // started paused: never leave it holding a voice
             return null;
@@ -185,7 +185,11 @@ internal sealed class SoundBoard : IDisposable
         _studio = (FMOD.Studio.System)AccessTools.Field(ManagerType, "_system").GetValue(manager)!;
         Check(_studio.getCoreSystem(out _core));
         Check(_studio.getBus("bus:/SFX", out _bus));
-        Check(_bus.lockChannelGroup());
+        // Locked once already (an earlier connect, before the game rebuilt the group it hands out): that is fine, it only
+        // keeps the group alive. Treating it as a failure left every sound after it unplayed until the game restarted.
+        RESULT locked = _bus.lockChannelGroup();
+        if (locked != RESULT.ERR_ALREADY_LOCKED)
+            Check(locked);
         Check(_studio.flushCommands());
         Check(_bus.getChannelGroup(out _effects));
     }
@@ -216,6 +220,17 @@ internal sealed class SoundBoard : IDisposable
     {
         _voices.Clear();
         _loaded.Clear();
+    }
+
+    // One line per sound and reason a minute: a sound that can't play is asked for many times a second.
+    private readonly Dictionary<string, long> _complained = new();
+    private void Complain(string name, string why)
+    {
+        long now = Environment.TickCount64;
+        if (_complained.TryGetValue(name, out long last) && now - last < 60_000)
+            return;
+        _complained[name] = now;
+        Log.Write($"Sound '{name}' not played: {why}");
     }
 
     private static void Check(RESULT result)
