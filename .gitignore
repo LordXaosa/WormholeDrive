@@ -24,3 +24,6 @@ tools/preview/ship/
 
 # Large demo capture (not used by the site)
 docs/look/wormhole-cycle.mp4
+
+# Local design mockups and toolkit state
+.toolkit/
