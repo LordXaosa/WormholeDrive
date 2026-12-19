@@ -337,7 +337,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                     if (trip.Landing == null && voyage.Remaining(now) < PreloadAhead && trip.ExitMouth != null)
                         trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ExitMouth.Door.Centre, trip.ExitMouth.Door.Axis), trip.ExitMouth.Door.Axis, now);
                     else
-                        trip.Landing?.Poll(now); // watched while riding, so it is ready (and timed) when it really is
+                        trip.Landing?.Poll(now, search: false); // notes when the area has loaded; the room itself is checked at the exit
                     break;
             }
         }

@@ -12,7 +12,7 @@
     <!-- 13, not latest: the game's code generators fail on newer language versions. -->
     <LangVersion>13</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.7.16</Version>
+    <Version>0.7.17</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <NoWarn>$(NoWarn);CS1685</NoWarn>

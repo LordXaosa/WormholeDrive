@@ -28,6 +28,7 @@ internal sealed class Landing : IDisposable
     private readonly double _reach;
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private bool _told;
+    private long _loadedMs = -1, _searchFromMs = -1; // wall clock: when the area had loaded, when the room search began
 
     /// <summary>Where the ship can go: where it was wanted, moved as little as needed. Set once <see cref="Ready"/>.</summary>
     public Vector3D Spot { get; private set; }
@@ -73,10 +74,17 @@ internal sealed class Landing : IDisposable
     }
 
     /// <summary>Moves things along. True once there is an answer, or after waiting long enough to go without one.</summary>
-    public bool Poll(double now)
+    /// <param name="search">False while the ship is still riding: only notes when the area has loaded. The room is looked
+    /// for at the exit itself, so a ship parked there in the meantime is seen.</param>
+    public bool Poll(double now, bool search = true)
     {
         if (Ready)
             return true;
+        if (!search)
+        {
+            NoteLoaded();
+            return false;
+        }
         try
         {
             if (_maxDistance <= 0)
@@ -109,20 +117,39 @@ internal sealed class Landing : IDisposable
         return Ready;
     }
 
-    /// <summary>Marks the landing ready and reports how long it actually took on the wall clock, which a stalled frame hides from game time.</summary>
+    private void NoteLoaded()
+    {
+        try
+        {
+            if (_loadedMs < 0 && _preload.IsCompleted)
+                _loadedMs = _clock.ElapsedMilliseconds;
+        }
+        catch (Exception)
+        {
+            // no preload to watch (it failed to start): nothing to note
+        }
+    }
+
+    /// <summary>Marks the landing ready and reports, on the wall clock (a stalled frame hides it from game time), how long the
+    /// area took to load and how long the room search took once the ship was at the exit.</summary>
     private void Done()
     {
         Ready = true;
         if (_told || _maxDistance <= 0)
             return;
         _told = true;
-        WormholeDrive.WormholePlugin.Say($"Far end ready in {_clock.ElapsedMilliseconds} ms (search {_maxDistance / 1000:0.00} km, {(NoRoom ? "no room" : "placed")}).");
+        NoteLoaded();
+        string loaded = _loadedMs >= 0 ? $"area loaded in {_loadedMs} ms" : "area still loading";
+        string room = _searchFromMs >= 0 ? $"room found {_clock.ElapsedMilliseconds - _searchFromMs} ms after the exit" : "no room search";
+        WormholeDrive.WormholePlugin.Say($"Far end ready: {loaded}, {room} (search {_maxDistance / 1000:0.00} km, {(NoRoom ? "no room" : "placed")}).");
     }
 
     public Vector3D Shift => Spot - _wanted;
 
     private void StartSearch()
     {
+        NoteLoaded();
+        _searchFromMs = _clock.ElapsedMilliseconds;
         _searching = true;
         _search = _session.Get<IFindFreeSpace>().TryProbeLargeScaleFreeSpace(_wanted, new FreeSpaceLargeScaleSearchInfo
         {
