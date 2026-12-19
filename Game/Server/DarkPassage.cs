@@ -131,8 +131,8 @@ internal sealed class DarkPassage(Session session, ServerNews news)
         {
             _looked = true;
             var all = Singleton<DefinitionManager>.Instance;
-            all.TryGetDefinition(SmallWarhead, out _blast);
-            all.TryGetDefinition(ItsLook, out _look);
+            all.TryGetDefinition<ExplosionDefinition>(SmallWarhead, out _blast);
+            all.TryGetDefinition<EntityCompositeDefinition>(ItsLook, out _look);
             if (_blast == null)
                 Log.Write("The game's small warhead isn't known by that name any more: the dark passage has no blasts.");
         }

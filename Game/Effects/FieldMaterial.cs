@@ -71,7 +71,7 @@ internal sealed class FieldMaterial : IDisposable
         }
         else
         {
-            if (!Singleton<DefinitionManager>.Instance.TryGetDefinition(SafeZoneState, out MaterialStateDefinition stock))
+            if (!Singleton<DefinitionManager>.Instance.TryGetDefinition<MaterialStateDefinition>(SafeZoneState, out MaterialStateDefinition? stock))
                 throw new InvalidOperationException("The game's safe-zone material is missing.");
             b.DefaultState = stock;
             b.OpacityTexture = new ResourceHandle<TextureAsset>(StreakTexture);

@@ -35,8 +35,8 @@ internal sealed class Blasts(Session session)
         if (!_found.TryGetValue(which.Blast, out var found))
         {
             var all = Singleton<DefinitionManager>.Instance;
-            ExplosionDefinition? blast = all.TryGetDefinition(which.Blast, out ExplosionDefinition one) ? one : null;
-            EntityCompositeDefinition? look = all.TryGetDefinition(which.Look, out EntityCompositeDefinition seen) ? seen : null;
+            ExplosionDefinition? blast = all.TryGetDefinition<ExplosionDefinition>(which.Blast, out ExplosionDefinition? one) ? one : null;
+            EntityCompositeDefinition? look = all.TryGetDefinition<EntityCompositeDefinition>(which.Look, out EntityCompositeDefinition? seen) ? seen : null;
             _found[which.Blast] = found = (blast, look);
             if (blast == null)
                 Log.Write("A warhead of the game isn't known by that name any more: its blast is left out.");

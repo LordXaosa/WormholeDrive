@@ -42,7 +42,7 @@ internal static class BlockCosts
     private static void Set(DriveSize size, DriveRecipe recipe)
     {
         var all = Singleton<DefinitionManager>.Instance;
-        if (!all.TryGetDefinition(WormholeDriveComponent.BlockOf(size), out CubeBlockDefinition block))
+        if (!all.TryGetDefinition<CubeBlockDefinition>(WormholeDriveComponent.BlockOf(size), out CubeBlockDefinition? block))
             return;
         var items = ImmutableArray.CreateBuilder<ItemAmount>();
         int Add(Dictionary<string, int> parts)
@@ -50,7 +50,7 @@ internal static class BlockCosts
             int count = 0;
             foreach ((string name, int amount) in parts)
             {
-                if (!all.TryGetDefinition(Recipes.Parts[name], out ItemDefinition item))
+                if (!all.TryGetDefinition<ItemDefinition>(Recipes.Parts[name], out ItemDefinition? item))
                     throw new InvalidOperationException($"{name} isn't in the game.");
                 items.Add(new ItemAmount(item, amount));
                 count += amount;

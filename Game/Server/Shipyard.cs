@@ -63,7 +63,10 @@ internal static class Shipyard
         using var services = Waiting.ThreadStaticServices.EnsureServices();
         var prefabs = Singleton<DefinitionManager>.Instance.GetPostProcessor<DefaultPrefabsPostProcessor>();
         using var reader = new EntityContainerDeserializer<BlueprintMetadata>(new Folder(folder), prefabs);
+        // Blocking on purpose: Read only ever runs on a pool thread (Load wraps it in Task.Run), never on the game's thread.
+#pragma warning disable CS0618 // WaitBlocking is marked "use sparingly"; this is one of the few places it is meant for
         return Waiting.TaskExtensions.WaitBlocking(reader.Deserialize(), TimeSpan.FromSeconds(60), out EntityBundle? ship) ? ship : throw new TimeoutException("it took more than a minute");
+#pragma warning restore CS0618
     }
 
     /// <summary>A copy of a ship to put into the world: where, how fast, free to move, under a name it is known by again.</summary>

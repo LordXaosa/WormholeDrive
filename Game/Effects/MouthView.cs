@@ -113,7 +113,7 @@ internal sealed class MouthView : IDisposable
         _shroudMesh = FieldMesh.Shroud(shroud.Definition);
         _shroudModel = render.CreateRuntimeModel(_shroudMesh, RenderRuntimeDataType.Unknown);
         _shroud = render.CreateModelEntity("WormholeShroud", _shroudModel, RelativeTransform.Identity, _root, RenderFlags.SkipCulling | RenderFlags.SkipFarPlaneCulling);
-        Singleton<DefinitionManager>.Instance.TryGetDefinition(BlueFlare, out FlareDefinition flare);
+        Singleton<DefinitionManager>.Instance.TryGetDefinition<FlareDefinition>(BlueFlare, out FlareDefinition? flare);
         // (A blue one, brightening close to. On a station gate, which people stand about near, it showed as a blue dot in the
         // middle of the opening: gates keep the light, not the flare.)
         _flare = dark || kind == MouthKind.Gate ? null : flare;

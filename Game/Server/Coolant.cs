@@ -210,5 +210,5 @@ internal sealed class Coolant
 
     private static double Holds(Found found, ItemDefinition ice) => found.Melting + found.Containers.Where(c => !c.Gone()).Sum(c => c.TryGet<InventoryComponent>(Cargo) is { } cargo ? (double)cargo.CountItem(ice) : 0);
 
-    private ItemDefinition? Ice() => _ice ??= Singleton<DefinitionManager>.Instance.TryGetDefinition(IceOre, out ItemDefinition item) ? item : null;
+    private ItemDefinition? Ice() => _ice ??= Singleton<DefinitionManager>.Instance.TryGetDefinition<ItemDefinition>(IceOre, out ItemDefinition? item) ? item : null;
 }
