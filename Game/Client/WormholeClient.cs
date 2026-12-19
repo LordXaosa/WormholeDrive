@@ -3,6 +3,7 @@ using Keen.Game2.Client.GameSystems.CameraSystems;
 using Keen.Game2.Client.GameSystems.PlayerControl;
 using Keen.Game2.Client.UI.InGame;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Simulation.WorldObjects.SafeZones;
 using Keen.Game2.Client.UI.Shared.SystemNotification;
 using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Components;
@@ -190,6 +191,32 @@ internal sealed class WormholeClient : IDisposable
     }
 
     private bool _movedWithShip;
+
+    private List<(Vector3D, double)> _shields = new();
+    private double _shieldsAt = double.NegativeInfinity;
+    private bool _shieldsBroken;
+
+    /// <summary>The stations' shields, looked for again every couple of seconds: they don't move, but may come and go.</summary>
+    private IReadOnlyList<(Vector3D, double)> Shields(double now)
+    {
+        if (_shieldsBroken || now - _shieldsAt < 2)
+            return _shields;
+        _shieldsAt = now;
+        try
+        {
+            var found = new List<(Vector3D, double)>();
+            foreach (Entity e in _session.GetEntitiesOfType<SafeZoneComponent>())
+                if (!e.Gone() && e.Get<SafeZoneComponent>() is { } zone && zone.WorldArea.Radius > 1)
+                    found.Add((zone.WorldArea.Center, zone.WorldArea.Radius));
+            _shields = found;
+        }
+        catch (Exception ex)
+        {
+            _shieldsBroken = true; // wormholes then show over shields, as before
+            Log.Write($"Station shields can't be found here, so wormholes behind them show over them: {ex.Message}");
+        }
+        return _shields;
+    }
     private const double BigTurnDegrees = 30;
     private readonly Queue<Quaternion> _shipTurns = new(); // the followed ship's last few orientations
 
@@ -289,9 +316,12 @@ internal sealed class WormholeClient : IDisposable
             _jolt = false;
             _screen.Jolt(camera, _effects.Current);
         }
+        Vector3D eye = camera.Entity.Data.GetWorldTransform().Position;
+        IReadOnlyList<(Vector3D, double)> shields = Shields(now);
         foreach ((long id, ShownMouth mouth) in _mouths.ToList())
         {
             double age = now - mouth.OpenedAt;
+            mouth.View.Shielded = shields.Count > 0 && ShieldCover.InFront(eye, mouth.View.Centre, mouth.View.Radius, shields);
             float volume = _effects.Current.Volume;
             Wake? wake = mouth.Touched is { } touch && new Wake(touch.X, touch.Y, age - touch.At) is { Running: true } running ? running : null;
             if (!mouth.Lingering && wake == null && mouth.Storm.Advance(mouth.Cycle.Stage(age), seconds))

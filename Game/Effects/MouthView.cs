@@ -164,6 +164,8 @@ internal sealed class MouthView : IDisposable
     public bool Aboard { get; set; }
     /// <summary>It goes in from behind: what has gone in is on this side of the opening, not the other.</summary>
     public bool Backwards { get; set; }
+    /// <summary>A station's shield stands between the viewer and it: the shield shows over it.</summary>
+    public bool Shielded { get; set; }
     /// <summary>How deep and how wide the room is in which the passing ship is hidden, in radii. Who stands beyond it is seen.</summary>
     public (double Deep, double Wide) Room { get; set; }
     public MouthKind Kind { get; }
@@ -182,7 +184,7 @@ internal sealed class MouthView : IDisposable
         // Its light goes as the mouth does: a dim blood red as it begins, orange while unsteady, then its own colour.
         float hot = (float)MouthCycle.Unsteady(stage), dark = (float)MouthCycle.Dark(stage);
         float[] c = Blend(Blend(_dark ? Ember : _settings.Colour, Unstable, hot), Blood, dark);
-        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards), Pack(stage, _cycle.Seed, bolt, wake));
+        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards, Shielded), Pack(stage, _cycle.Seed, bolt, wake));
         _opening.SetEntityCustomData<SafeZoneMeshData>(data);
         _cards.SetEntityCustomData<SafeZoneMeshData>(data);
         bool shrouds = Passing && _shown;

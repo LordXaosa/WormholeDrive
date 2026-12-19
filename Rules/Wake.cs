@@ -16,11 +16,11 @@ public readonly record struct Wake(double X, double Y, double Age)
     /// <summary>
     /// The size to send: bit 0 says a ripple runs, bits 1-4 and 5-8 say where. Bit 9: a ship is passing through, so what is
     /// behind the opening is in the tunnel. Bit 10: the viewer is of that ship, and sees it clearly in there.
-    /// Bit 11: it goes in from behind, so the tunnel is on the other side.
+    /// Bit 11: it goes in from behind, so the tunnel is on the other side. Bit 12: a station's shield is in front of it (<see cref="ShieldCover"/>).
     /// </summary>
-    public static float PackSize(float size, Wake? wake, bool passing = false, bool aboard = false, bool backwards = false)
+    public static float PackSize(float size, Wake? wake, bool passing = false, bool aboard = false, bool backwards = false, bool shielded = false)
     {
-        int bits = BitConverter.SingleToInt32Bits(size) & ~0xFFF | (passing ? 1 << 9 : 0) | (passing && aboard ? 1 << 10 : 0) | (passing && backwards ? 1 << 11 : 0);
+        int bits = BitConverter.SingleToInt32Bits(size) & ~0x1FFF | (passing ? 1 << 9 : 0) | (passing && aboard ? 1 << 10 : 0) | (passing && backwards ? 1 << 11 : 0) | (shielded ? 1 << 12 : 0);
         if (wake is { Running: true } w)
             bits |= 1 | Place(w.X) << 1 | Place(w.Y) << 5;
         return BitConverter.Int32BitsToSingle(bits);

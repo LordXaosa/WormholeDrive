@@ -1551,6 +1551,7 @@ float SolidAt(float2 pixel, float3 screenRay, float radius)
 // How little the game's upscaler may trust what it remembers of a pixel, 0..1. It goes by how solid things move, and our own
 // surfaces have no such motion: where the tunnel's wall was and open space is now, it would keep rags of the wall.
 static float Forget = 0.0f;
+static bool Shielded = false;               // a station's shield is in front of it: counted for its real distance
 // In a pixel where nothing of ours is drawn the game drops what we say: this much of the scene itself is drawn over it then.
 #define BARELY 0.004f
 
@@ -1646,6 +1647,7 @@ void __MaterialPixel(
     bool isTunnel = materialInstance.RefractiveIndex > 1.5f && materialInstance.RefractiveIndex < 2.5f;
     bool passing = !isTunnel && (sizeBits & 0x200u) != 0u, aboard = !isTunnel && (sizeBits & 0x400u) != 0u;
     float side1 = !isTunnel && (sizeBits & 0x800u) != 0u ? -1.0f : 1.0f;   // which side of the opening they are on once in
+    Shielded = !isTunnel && (sizeBits & 0x1000u) != 0u;
     if (isTunnel && way > 2.0f)
     {
         StormNow = 1.0f;
@@ -1925,7 +1927,8 @@ void __MaterialPixel(
 
 // The game doesn't sort what is see-through: it averages it, and counts what is further off for less, a hundredth past some
 // 150 m. Seen through a cockpit's glass a tunnel would all but vanish behind the glass's own faint sheen, and the soft glow of
-// a distant mouth would be lost. Ours counts for what it covers, however far it is.
+// a distant mouth would be lost. Ours counts for what it covers, however far it is: unless a station's shield is in front of it,
+// which then shows over it as it should.
 #ifdef PASS_TRANSPARENT
 #include <Common/TBuffer.hlsli>
 void WormholeTBufferWrite(out TBufferOutput output, float3 color, float3 addColor, float alpha, float linearZ, float weightFactor
@@ -1935,9 +1938,9 @@ void WormholeTBufferWrite(out TBufferOutput output, float3 color, float3 addColo
     )
 {
 #ifdef WRITE_MOTION_VECTOR
-    TBufferWrite(output, color, addColor, alpha, 0.0f, weightFactor, motion);
+    TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor, motion);
 #else
-    TBufferWrite(output, color, addColor, alpha, 0.0f, weightFactor);
+    TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor);
 #endif
 #ifdef FSR_MASKS
     output.Reactive = Forget;
