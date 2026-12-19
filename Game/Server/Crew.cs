@@ -15,6 +15,7 @@ namespace WormholeDrive.Game.Server;
 internal sealed class Crew(Travellers group)
 {
     private readonly Dictionary<Entity, (Vector3D At, Quaternion Turn)> _stood = new();
+    private readonly Dictionary<Entity, double> _settling = new(); // teleported at: let the player's game catch up first
     private double _movedAt = double.NegativeInfinity;
 
     public Travellers Group { get; } = group;
@@ -53,11 +54,23 @@ internal sealed class Crew(Travellers group)
                 continue;
             }
             Vector3 along = moves.LinearVelocity + Vector3.Cross(moves.AngularVelocity, (Vector3)(here.Position - at.Position));
-            if (Footing.Thrown(was.At, spot, seconds, since))
+            double off = (spot - was.At).Length();
+            if (_settling.TryGetValue(person, out double put) && now - put < Footing.Settle && off < Footing.NudgeMetres)
+                continue; // just teleported: their game is still taking it; correcting again would start it over once more
+            if (Footing.Thrown(was.At, spot, seconds, since, moves.LinearVelocity.Length()))
             {
                 PutBack++;
-                Furthest = Math.Max(Furthest, (spot - was.At).Length());
-                person.Data.Teleport(new WorldTransform(at.Position + Vector3D.Transform(was.At, at.Orientation), since < Footing.Shaken ? Quaternion.Normalize(at.Orientation * was.Turn) : here.Orientation));
+                Furthest = Math.Max(Furthest, off);
+                var back1 = new WorldTransform(at.Position + Vector3D.Transform(was.At, at.Orientation), since < Footing.Shaken ? Quaternion.Normalize(at.Orientation * was.Turn) : here.Orientation);
+                // A small put-back is written in place, so the player's game corrects smoothly; a teleport makes it drop
+                // what it predicted and wait, which is only worth it for someone really thrown.
+                if (off < Footing.NudgeMetres)
+                    person.Data.SetWorldTransform(in back1);
+                else
+                {
+                    person.Data.Teleport(in back1);
+                    _settling[person] = now;
+                }
                 person.Data.TryWrite(new RigidBodyData(along, Vector3.Zero));
                 continue;
             }

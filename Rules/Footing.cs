@@ -18,8 +18,18 @@ public static class Footing
 
     /// <param name="was">Where they were, seen from the ship, one step ago.</param>
     /// <param name="since">How long ago the ship was moved, in seconds.</param>
-    public static bool Thrown(Vector3D was, Vector3D now, double seconds, double since) =>
-        (now - was).Length() > Fastest(since) * Math.Clamp(seconds, 1 / 60.0, 0.25) + 0.03;
+    /// <param name="shipSpeed">How fast the ship itself flies, m/s: the person and the ship may be read on different sides of a
+    /// physics step, which looks like a step of the ship's whole flight. Allowed for, so that isn't taken for a throw.</param>
+    public static bool Thrown(Vector3D was, Vector3D now, double seconds, double since, double shipSpeed = 0)
+    {
+        double step = Math.Clamp(seconds, 1 / 60.0, 0.25);
+        return (now - was).Length() > (Fastest(since) + Math.Max(0, shipSpeed)) * step + 0.03;
+    }
+
+    /// <summary>A put-back this small is written in place; only a bigger one is a teleport (which makes the player's game start over).</summary>
+    public const double NudgeMetres = 2.5;
+    /// <summary>After someone on foot is teleported, they are left alone this long, unless they are further out than <see cref="NudgeMetres"/>.</summary>
+    public const double Settle = 0.75;
 
     /// <summary>Whether a speed against the ship is one nobody has aboard by their own doing.</summary>
     public static bool Flung(Vector3 against, double since) => against.Length() > Fastest(since);

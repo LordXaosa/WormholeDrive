@@ -1,0 +1,1951 @@
+// The wormhole in the game: hands what WormholeField.hlsli needs to it, and adds the bending of the stars round the rim,
+// for which it uses the same refraction as the game's safe-zone shields.
+//
+// The vertex shader, the parameter block and the per-object data (size and colour) are the game's safe-zone ones. Here they mean:
+//   RefractiveIndex              what this surface is: 0 a mouth, 1 its two upright cards (seen near edge on), 2 the tunnel round a ship,
+//                                4 a bolt of lightning (FieldMesh.Bolt: x along it, plus 2 on the second card, y across; colour: life, seed)
+//                                3 the shroud: the space behind a mouth, which hides a ship passing through from outside
+//   HighlightFalloffPower        which way it flows: 1 in (an entrance, and a station gate), -1 out (an exit; -2: out of the dark passage); 0 (unused now) a gate open from both sides, 3 the tunnel of the dark passage
+//   CollisionHighlightDistance   steps of the march through the clouds: quality against cost
+//   EmissivityStrength           brightness
+//   AnimationSpeed               how bright the tunnel is, and the light that runs along ships in it
+//   TexCoordFar                  mouth: the point in units of the radius, across the axis.
+//                                tunnel: the place on one of the six walls of its box (FieldMesh.Tunnel)
+//                                cards: x = across the axis (plus 32 on the second card, the plane y = 0), y = along it
+//   UVScale.xy, HighlightStrength the tint of the rim (red, green, blue)
+//   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-13, 0..2.6), its seed
+//                                (14-19), the bolt's direction (20-25) and life (26-31, 0 = none); see MouthView.cs Pack
+//                                tunnel: how far along the trip (bits 0-17) and where the end it shows is (18-31)
+//   per-object size             a mouth's last 9 bits: whether a ship's ripple runs over it, and where it started. While one
+//                                does, bits 20-31 of the colour are its age instead of a bolt; see Rules/Wake.cs
+//                                a tunnel's last 12 bits: what its box stands on (0-1), how many stretches may hold
+//                                something (2-7) and which route (8-11), and whether the viewer is inside a ship (12); see Rules/TunnelRoute.cs and Rules/Flight.cs
+//
+// Mouths and tunnels are built with one normal (the axis, towards the one who looks in) and one tangent for the whole mesh,
+// so those two give the axes of the wormhole.
+
+// Template_features.hlsli must be the first included file in hlsl.
+#include <Geometry/Template_Features.hlsli>
+
+#include <Geometry/Materials/SafeZoneInputs.hlsli>
+
+#include <Common/Packing.hlsli>
+#include <Common/Frame.hlsli>
+#include <Geometry/Template.hlsli>
+#include <Geometry/Template_Pixel.hlsli>
+#include <Geometry/Materials/RefractiveSurfaceEffectCommon.hlsli>
+
+float CloudNoise(float3 p)
+{
+    return GetTexture3D(Cloud_.NoiseTextureAId).SampleLevel(WrapNoAnisoSampler, p, 0.0f).r;
+}
+
+// The game's own skybox in any direction, not only what is on screen: how the tunnel wraps all of it round its wall. The
+// tunnel's axes, seen from the camera, are set before it is asked.
+static float3 AxisAcross = float3(1.0f, 0.0f, 0.0f), AxisUpward = float3(0.0f, 1.0f, 0.0f), AxisAhead = float3(0.0f, 0.0f, 1.0f);
+static float SkyGain = 1.0f;
+static float StormNow = 0.0f;
+// The tunnel was made under a sky this much dimmer, its brightest parts held back. At its full strength the game's grey sky
+// drowns the tunnel's own blue; so the two are weighed against each other as they were made, and TunnelGain lifts them together.
+float3 AsInTheDemo(float3 sky)
+{
+    sky *= 0.16f;
+    return sky / (1.0f + 0.9f * max(sky.r, max(sky.g, sky.b)));
+}
+float3 SkyAlong(float3 dir, float lod)
+{
+    float3 world = ViewToWorld(AxisAcross * dir.x + AxisUpward * dir.y + AxisAhead * dir.z);
+    float3 sky = GetTextureCube(Environment_.SkyBoxIndex).SampleLevel(LinearSampler, ApplySkyboxOrientation(-normalize(world)), lod).rgb * Environment_.SkyboxBrightness;
+    // In the dark passage the whole sky burns red: its light and shade, none of its colours.
+    if (StormNow > 0.5f)
+        return dot(AsInTheDemo(sky), float3(0.30f, 0.50f, 0.40f)) * float3(1.90f, 0.070f, 0.030f) * SkyGain;
+    return AsInTheDemo(sky * Environment_.BackGroundColor.Values.rgb) * SkyGain;
+}
+
+// ---- What reaches the screen ----
+// The wormhole was made under the preview's tone curve. The game has its own, after its eye has opened as wide as it likes: so
+// ours is sent on as the light that comes out of the game's as it was made. Post_.Contrast, which the game itself doesn't
+// read, says how wide the eye is open (Game/Effects/ScreenTone.cs).
+static float Eye = 0.0f;                     // 0: nobody has said
+static float Strength = 1.0f;                // what the colour is multiplied by at the end
+#define WHITEST 0.94f
+float3 Hable(float3 x) { return (x * (0.15f * x + 0.05f) + 0.004f) / (x * (0.15f * x + 0.50f) + 0.06f) - 0.02f / 0.30f; }
+float3 HableBack(float3 y)
+{
+    float3 k = y + 0.02f / 0.30f, a = 0.15f * (1.0f - k), b = 0.50f * (0.10f - k), c = 0.20f * (0.02f - 0.30f * k);
+    return max(0.0f, (-b + sqrt(max(0.0f, b * b - 4.0f * a * c))) / (2.0f * a));
+}
+float3 AsMade(float3 light)
+{
+    if (Eye <= 0.0f) return light;
+    float3 x = max(light * Strength, 0.0f);
+    float3 seen = min(saturate(x * (2.51f * x + 0.03f) / (x * (2.43f * x + 0.59f) + 0.14f)), WHITEST);
+    float3 white = Hable(Post_.WhitePoint.xxx), y = HableBack(min(seen * white, 0.92f));
+    if (Post_.EnableSmoothHable)
+        for (int i = 0; i < 3; i++)
+            y = HableBack(min(seen * Hable(y + Post_.WhitePoint), 0.92f));
+    y = max(0.0f, y - dot(y, float3(0.2126f, 0.7152f, 0.0722f)) * Post_.BrightDesaturation / (1.0f + Post_.BrightDesaturation));
+    return y / (Eye * Strength);
+}
+
+#define STORM StormNow
+static float EmberNow = 0.0f, BehindNow = 0.0f;
+#define EMBER EmberNow
+#define FROM_BEHIND BehindNow
+static float TunnelGain = 1.0f;
+#define TUNNEL_GAIN TunnelGain
+// ---- Wormhole/WormholeField.hlsli, pasted in by tools/inline_shader.js ----
+// What a wormhole looks like. Pure maths on one noise function, so the same file runs in the game (WormholePixel.hlsl) and in
+// the preview page (tools\preview), which defines float3 as vec3 and so on.
+//
+// Space: the opening is a circle of radius 1 in the plane z = 0, and z grows down the tunnel, the way ships travel.
+// The host provides  float CloudNoise(float3 p)  : the planets' cloud noise, wrapping every 1, about 0.70 on average, and
+//                    float3 SkyAlong(float3 dir, float lod)  : the sky that way (in the tunnel's own axes), blurred by lod.
+
+#define TAU 6.2831853
+#define TUNNEL_FLOW 6.0   // how fast the tunnel's walls go past on the ride, in radii a second
+
+struct WormholeLook
+{
+    float3 rimTint;      // the torn edge and the veils behind it
+    float3 deepTint;     // the clouds far down
+    float3 lightTint;    // the light at the far end
+    float time;
+    float burst;         // extra flare from outside, 0 normally
+    float stage;         // its life: 0..1 opening, 1 open, 1..2 closing, then the ripple it leaves (Rules/MouthCycle.cs)
+    float seed;          // 0..63, each mouth's own: how it tears open (Rules/MouthCycle.cs KnotRadius)
+    float arcDir;        // the bolt now: which of 64 ways round it leaves (Rules/ArcStorm.cs)
+    float arcLife;       // and how far through its life it is, 0..1; 0 = no bolt
+    float ride;          // 0 = seen through the opening, 1 = travelling inside
+    float way;           // 1 an entrance (clouds sucked in), -1 an exit (clouds pouring out), 0 a station gate
+    float2 wakeAt;       // where a ship last broke the surface, in radii from the middle
+    float wakeAge;       // and how many seconds ago; below 0 = none (Rules/Wake.cs, 7 s)
+    float eyeOut;        // how far outside the opening's plane the eye is, in radii: close to, the opening shows the tunnel itself
+    float tunnelZ;       // where the opening is along the tunnel the ride will show, so the one runs into the other
+    float path;          // how far along the trip the ship is, in radii, for what the tunnel has in store; below 0 = nothing
+    float cells;         // how many stretches of it may hold something (Rules/TunnelRoute.cs)
+    float routeSeed;     // which route
+    float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
+    float dither;        // 0..1, different for neighbouring pixels
+};
+
+float2 Turn(float2 v, float a)
+{
+    float s = sin(a); float c = cos(a);
+    return float2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+float Hash(float2 p)
+{
+    float3 q = frac(float3(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+
+// 0..1 from a mouth's seed, a point and a slot: integer maths, bit for bit as MouthCycle.KnotHash.
+float KnotHash(int seed, int knot, int slot)
+{
+    uint h = uint(seed * 97 + knot * 7 + slot) * 747796405u + 2891336453u;
+    uint word = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    return float((word >> 22u) ^ word) / 4294967296.0;
+}
+
+// 0..1, spread evenly: the texture itself bunches up around 0.7.
+float Cloud(float3 p) { return saturate(0.5 + (CloudNoise(p) - 0.70) * 3.2); }
+
+// Thin bright threads where the noise crosses its middle.
+float Threads(float3 p, float sharpness) { return pow(saturate(1.0 - abs(Cloud(p) * 2.0 - 1.0)), sharpness); }
+
+// The tunnel isn't straight: it bends away into the distance, and the bend travels past you while you ride.
+float2 Axis(float z, WormholeLook look)
+{
+    float k = 0.15;
+    float t = look.time * k * TUNNEL_FLOW * look.ride;   // the bends come past with the walls
+    // Seen through the opening it winds a little on the way and comes back to the middle at the far end, so looking
+    // straight in, its end is straight ahead.
+    float2 still = float2(0.050, -0.030) * z * z / (1.0 + 0.18 * z) * (1.0 - smoothstep(4.0, 15.0, abs(z)));
+    float2 moving = 0.80 * look.bend * (float2(sin(z * k + t), cos(z * k * 0.8 + t * 0.7)) - float2(sin(t), cos(t * 0.7))) * smoothstep(0.0, 11.0, abs(z));
+    return lerp(still, moving, look.ride);
+}
+
+// The far side's stars, as seen down the tunnel: swirling slowly with it, and wobbling as space there is bent.
+float3 TunnelStars(float3 ray, WormholeLook look)
+{
+    // Directions, turned slowly with the tunnel and wobbled where space is bent; stars sit on a sphere of directions, so
+    // they stay round points from any angle (never streaks).
+    float3 d = normalize(ray);
+    d.xy = Turn(d.xy, look.time * 0.035);
+    d += float3(CloudNoise(float3(d.xy * 1.5, look.time * 0.12)) - 0.70, CloudNoise(float3(d.yx * 1.5 + 7.1, look.time * 0.12)) - 0.70, 0.0) * 0.12;
+    d = normalize(d);
+    float3 stars = float3(0.0, 0.0, 0.0);
+    for (int k = 0; k < 2; k++)
+    {
+        float scale = k == 0 ? 22.0 : 48.0;
+        float3 g = d * scale;
+        float3 cell = floor(g);
+        float h = Hash(cell.xy + cell.z * 7.13 + float(k) * 17.0);
+        if (h > 0.90)
+        {
+            float3 at = float3(Hash(cell.xy + 1.7 + cell.z), Hash(cell.yz + 9.2), Hash(cell.zx + 4.4)) * 0.6 + 0.2;
+            float3 off = frac(g) - at;
+            off -= d * dot(off, d);                                              // across the view only: a round point
+            float twinkle = 0.7 + 0.3 * sin(look.time * (2.0 + 5.0 * h) + h * 40.0);
+            float bright = pow((h - 0.90) / 0.10, 2.5) * (k == 0 ? 3.2 : 1.8) * twinkle;
+            stars += lerp(float3(0.78, 0.86, 1.0), float3(0.95, 0.95, 1.0), Hash(cell.xy + 3.3)) * exp(-dot(off, off) * (k == 0 ? 160.0 : 220.0)) * bright;
+        }
+    }
+    return stars;
+}
+
+// The dark passage: 1 in its tunnel, where the clouds close in, the sky is all but gone and lightning never rests; 0 elsewhere.
+#ifndef STORM
+#define STORM 0.0
+#endif
+// 1 for the way out of the dark passage: ember red and orange from every side.
+#ifndef EMBER
+#define EMBER 0.0
+#endif
+// 1 where the eye looks into the back of a mouth, and the dark passage behind it.
+#ifndef FROM_BEHIND
+#define FROM_BEHIND 0.0
+#endif
+// How bright the host wants the tunnel, seen through an opening as from inside it.
+#ifndef TUNNEL_GAIN
+#define TUNNEL_GAIN 1.0
+#endif
+// The colours of the dark passage: black, with dull red where there is any light.
+void StormTints(inout WormholeLook look)
+{
+    look.rimTint = float3(0.30, 0.022, 0.012);
+    look.deepTint = float3(0.014, 0.0015, 0.0025);
+    look.lightTint = float3(0.15, 0.022, 0.016);
+}
+
+// Now and then, deep in the clouds, lightning flickers: unseen, only lighting the gas from within for a moment, at random.
+// Faint, and never the same place twice. Done after the march, cheaply, by where the eye's ray passes nearest the flash.
+float3 Undercurrent(float3 origin, float3 ray, WormholeLook look)
+{
+    float3 light = float3(0.0, 0.0, 0.0);
+    for (int k = 0; k < 2; k++)
+    {
+        float span = (1.9 + 0.8 * float(k)) * (1.0 - 0.55 * STORM);
+        float t = look.time / span + float(k) * 0.37 + look.seed * 0.013;
+        float n = floor(t);
+        if (Hash(float2(n, 3.3 + float(k))) > 0.42 + 0.55 * STORM) continue;     // most moments, nothing
+        float age = (frac(t) - Hash(float2(n, 1.1 + float(k))) * 0.6) * span;    // seconds since it struck
+        if (age < 0.0 || age > 0.45) continue;
+        float strobe = exp(-age * 9.0) + 0.7 * exp(-abs(age - 0.16) * 40.0) + 0.4 * exp(-abs(age - 0.29) * 50.0);
+        float angle = Hash(float2(n, 4.4 + float(k))) * TAU;
+        float depth = 3.0 + 9.0 * Hash(float2(n, 2.2 + float(k)));
+        float3 at = float3(origin.xy * 0.0, origin.z) + float3(float2(cos(angle), sin(angle)) * 0.85, depth * (ray.z >= 0.0 ? 1.0 : -1.0));
+        at.xy += Axis(at.z, look);
+        // Nearest the ray comes to it, and how far along.
+        float along = max(dot(at - origin, ray), 0.0);
+        float3 off = origin + ray * along - at;
+        float gap = dot(off, off);
+        float gas = Cloud(float3(at.xy * 0.4, at.z * 0.05 + look.time * 0.02));
+        light += (1.0 + 2.6 * STORM) * lerp(look.rimTint, float3(0.70, 0.62, 1.0), 0.5 + 0.4 * STORM) * strobe * (exp(-gap / 0.5) * 0.35 + exp(-gap / 0.03) * 0.6) * (0.4 + gas) / (1.0 + along * 0.15);
+    }
+    return light;
+}
+
+// Looks into the tunnel through the opening. Returns light; everything is opaque in the end.
+float3 Interior(float3 origin, float3 ray, WormholeLook look, int steps)
+{
+    float3 light = float3(0.0, 0.0, 0.0);
+    float clear = 1.0;
+    float reach = 22.0;
+    // The clouds are sucked in; at an exit they pour out towards you instead, turning the other way.
+    float outward = look.way < -0.5 ? -1.0 : 1.0;
+    float flow = look.time * 0.17 * outward;
+    float last = 0.0;
+
+    for (int i = 0; i < steps; i++)
+    {
+        // Short steps near the eye, long ones far off.
+        float k = (float(i) + look.dither) / float(steps);
+        float s = reach * (k * k * 0.82 + k * 0.18);
+        float stride = s - last; last = s;
+        float3 p = origin + ray * s;
+        float deep = abs(p.z);
+        float2 q = p.xy - Axis(p.z, look);
+        // A rounded funnel: wide at the mouth, narrowing smoothly as it goes in, like a throat. Everything below is
+        // measured in the funnel's own width.
+        float funnel = 0.36 + 0.64 * exp(-deep * 0.42);
+        q /= funnel;
+        float r = length(q);
+        if (r > 1.75 && deep > 0.02) { break; }
+
+        // Clouds: long along the tunnel, wound round it (tighter the deeper and narrower it gets), thick at the wall and
+        // thin in the middle.
+        float2 w = Turn(q, p.z * 0.42 + (1.0 - funnel) * 1.6 + look.time * 0.13 * outward);
+        float3 at = float3(w * 0.21, p.z * 0.052 - flow * 0.30);
+        float body = Cloud(at);
+        float fine = Cloud(at * float3(3.1, 3.1, 2.3) + float3(0.37, 0.11, flow * -0.22));
+        float wall = smoothstep(0.30, 1.05, r);
+        float mass = saturate(body * 1.45 + fine * 0.70 - 1.18 + wall * 0.22) * (0.08 + 0.92 * wall);
+
+        // Veils curling in from the edge, brightest just behind it.
+        float near1 = exp(-deep * 1.9);
+        float veil = Threads(float3(w * 0.40, p.z * 0.10 - flow * 0.42), 6.0) * body * smoothstep(0.50, 1.0, r);
+
+        // The light at the far end, and the haze it lights up on the way.
+        float beam = exp(-r * r * 34.0) * smoothstep(10.0, 19.0, deep);
+        float haze = exp(-r * r * 4.0) * smoothstep(5.0, 16.0, deep) * saturate(fine * 2.2 - 0.75);
+
+        // A lit stream of gas that runs from the far light out to the wall, sweeping aside as it comes.
+        float2 lane = q - Turn(float2(0.62, -0.46), -0.10 * p.z) * exp(-deep * 0.16) * 1.15;
+        float stream = exp(-dot(lane, lane) * 13.0) * smoothstep(3.0, 10.0, deep) * exp(-deep * 0.05) * saturate(body * 0.9 + fine * 1.5 - 0.85);
+
+        float3 blue = lerp(look.rimTint, float3(0.75, 0.90, 1.0), fine * fine * 0.5);
+        float3 cloudTint = lerp(look.deepTint, blue, saturate(near1 * 1.1 + fine * 0.20));
+        float lit = 0.020 + 0.26 * near1 * fine * fine + 0.26 * fine * fine * fine;
+
+        float3 glow = cloudTint * mass * lit * 1.15
+                    + blue * veil * (1.5 * near1 + 0.05) * (1.0 + 2.0 * look.burst)
+                    + look.lightTint * (beam * 0.50 + haze * 0.26)
+                    + lerp(look.lightTint, float3(0.72, 0.50, 1.0), saturate(1.1 - deep * 0.14)) * stream * 0.85
+                    + lerp(look.deepTint, look.lightTint, 0.35) * haze * body * 0.35;
+        light += clear * glow * stride;
+        clear *= exp(-(mass * 1.35 + wall * 0.25) * stride);
+        if (clear < 0.02) break;
+    }
+
+    light += clear * look.deepTint * 0.015;
+    // Stars of wherever it leads, far down the tunnel: seen through the thin middle, faintly through the gas too.
+    light += TunnelStars(ray, look) * (clear + 0.22);
+    light += Undercurrent(origin, ray, look);
+    return light;
+}
+
+// ---- The opening's life. Same maths as Rules/MouthCycle.cs (KnotRadius, Flare); keep them in step. ----
+#define WARP_UNTIL 0.38
+#define AFTER_UNTIL 2.4   // 2 + 4 s of settling after a 10 s closing (MouthCycle.AfterglowSeconds)
+#define SHOCK_SPAN 0.32   // the shock wave's life, in stage (3.2 s after a 10 s closing)
+
+// Space is drawn thin across the opening, like the surface of still water, and slow ripples run over it. One endless swell
+// spreads from the middle; a ship breaking the surface sends a second from where it went through. The surface is the bottom
+// of a bowl: at the ring it turns up over the torus, and the same waves climb it and fade as they go round.
+// xy: the spot; further: how much longer the way to it is over the surface than straight out (0 on the flat).
+// Returns which way and how steeply the surface leans; height: crests and troughs, about -1..1.
+float2 Ripple(float2 xy, float further, WormholeLook look, out float height)
+{
+    float s = look.stage, t = abs(look.time);
+    float stir = s <= 1.0 ? smoothstep(WARP_UNTIL, 0.62, s) : 1.0 - 0.5 * smoothstep(1.4, 2.0, s);
+    float r = length(xy);
+    float2 dir = xy / max(r, 1e-4);
+    // The swell: one wave every 3.4 s, half a radius long, its crests a little narrower than its troughs, as water's are.
+    float a = (r + further) * 12.5 - t * 1.85;
+    float strong = smoothstep(0.0, 0.20, r) * lerp(1.0, 0.72, saturate(r));
+    height = (0.84 * sin(a) - 0.16 * cos(2.0 * a)) * strong;
+    float2 lean = dir * (0.84 * cos(a) + 0.32 * sin(2.0 * a)) * strong;
+    if (look.wakeAge >= 0.0)
+    {
+        // A ship's: a front running out, rings following it in, until it has all died away.
+        float2 from = xy - look.wakeAt;
+        float d = length(from);
+        float x = d + further - 0.46 * look.wakeAge;
+        float ring = smoothstep(0.10, -0.06, x) * exp(min(x, 0.0) / 0.62) * smoothstep(0.0, 0.16, d)
+                   * smoothstep(0.0, 0.35, look.wakeAge) * exp(-look.wakeAge * 0.33) * smoothstep(7.0, 5.0, look.wakeAge) * 2.1;
+        height += sin(x * 19.0) * ring;
+        lean += from / max(d, 1e-4) * cos(x * 19.0) * ring;
+    }
+    height *= stir;
+    return lean * stir;
+}
+
+// ---- The ride: the tunnel from inside ----
+// Soft clouds round the outside of a tube, and through them the real sky, all of it, bent by the tunnel: wrapped round its
+// wall, swirled and rippled the way space is round the mouths, and streaming past as if the ship were racing through it.
+#define TUNNEL_REACH 46.0
+#define TUNNEL_WALL 1.39         // the outside of the tube
+#define CLOUDS_FROM 1.06         // the clouds fill it from here outwards; inside that it is clear
+#define SKY_RATE 0.46            // how fast the sky goes by: radians a second, straight out to the side
+#define SKY_PERIOD 5.0
+
+// The tunnel narrows to its mouths, so its walls meet the rim and leave no gap round it; a little way in it is drawn tight
+// once more, the wormhole's throat, before it opens out.
+float Neck(float toEnd)
+{
+    float in1 = max(toEnd, 0.0), tight = (in1 - 7.0) / 3.0;
+    return lerp(0.68, 1.0, smoothstep(0.0, 3.5, in1)) * (1.0 - 0.06 * exp(-tight * tight));
+}
+
+// The opening's ripples run on down the throat: rings of light round its walls, close together by the mouth and wider apart
+// the deeper, standing to the mouth, so you rush past them going in and out. toEnd: how far in from the mouth.
+float ThroatRing(float toEnd, WormholeLook look, out float lean)
+{
+    float in1 = max(toEnd, 0.0);
+    float a = log(1.0 + in1 * 0.45) * 14.0 - abs(look.time) * 1.85;
+    float fade = smoothstep(0.15, 1.3, in1) * exp(-in1 / 15.0);
+    lean = cos(a) * fade;
+    float crest = 0.5 + 0.5 * sin(a);
+    return crest * crest * crest * crest * crest * fade;
+}
+
+// What lies along the way, the same for everyone aboard (Rules/TunnelRoute.cs): the trip is cut into stretches, and in the
+// middle of one there may be a bridge of bent space from wall to wall, two of them crossing, or a fork, where a second
+// tunnel peels away. The ship can't steer, so the tunnel does it: it drifts to take you over, under, or into a branch.
+#define STRETCH 30.0
+#define NOTHING 0
+#define BRIDGE 1
+#define CROSSED 2
+#define FORK 3
+
+int WhatLies(int i, int seed)
+{
+    if (i <= 0) return NOTHING;
+    if (i == 1) return BRIDGE;
+    if (i == 3) return CROSSED;
+    float h = KnotHash(seed, i, 200);
+    if (i % 6 == 2) return FORK;
+    return h < 0.45 ? BRIDGE : h < 0.80 ? CROSSED : NOTHING;
+}
+
+#define LOOK_AHEAD 9.0   // how far ahead the "pilot" looks, in radii: a second and a half
+
+struct Route
+{
+    float forkZ;         // how far ahead the fork is (far off when there is none)
+    float2 forkWay;      // the way our branch turns, the other going against it
+    float2 drift;        // where the ship is in the tunnel, off its middle
+    float2 driftSoon;    // and where it will be a moment (LOOK_AHEAD) further on
+};
+
+// The bridge in stretch i: the way it runs across the tunnel (xy) and the side of it the ship passes on (z, 0 = no bridge).
+// crossed: a second one crosses it a little further on.
+float3 BridgeIn(int i, WormholeLook look, out bool crossed)
+{
+    crossed = false;
+    if (look.path < 0.0 || float(i) >= look.cells) return float3(1.0, 0.0, 0.0);
+    int seed = int(look.routeSeed + 0.5), what = WhatLies(i, seed);
+    if (what != BRIDGE && what != CROSSED) return float3(1.0, 0.0, 0.0);
+    crossed = what == CROSSED;
+    float tilt = (KnotHash(seed, i, 203) - 0.5) * 0.7;
+    return float3(cos(tilt), sin(tilt), KnotHash(seed, i, 201) < 0.5 ? -1.0 : 1.0);
+}
+
+Route PlanRoute(WormholeLook look)
+{
+    Route route;
+    route.forkZ = 1e5; route.forkWay = float2(0.0, 1.0); route.drift = float2(0.0, 0.0); route.driftSoon = float2(0.0, 0.0);
+    if (look.path < 0.0) return route;
+    // Forks stand six stretches apart: the nearest one is all there is to see.
+    int seed = int(look.routeSeed + 0.5), fork = 2 + 6 * int(floor((look.path / STRETCH - 2.5) / 6.0 + 0.5));
+    if (fork > 0 && float(fork) < look.cells)
+    {
+        float side = KnotHash(seed, fork, 201) < 0.5 ? -1.0 : 1.0;
+        float angle = 3.14159 + side * (0.25 + 0.75 * KnotHash(seed, fork, 202));   // ours dips away to one side, the other lifts off over you
+        route.forkZ = (float(fork) + 0.5) * STRETCH - look.path;
+        route.forkWay = float2(sin(angle), cos(angle));
+    }
+    int here = int(floor(look.path / STRETCH));
+    for (int k = -1; k <= 1; k++)
+    {
+        bool crossed;
+        float3 bar = BridgeIn(here + k, look, crossed);
+        float z = (float(here + k) + 0.5) * STRETCH - look.path;
+        float2 aside = float2(-bar.y, bar.x) * bar.z * 0.44;
+        route.drift += aside * exp(-z * z / 72.0);
+        route.driftSoon += aside * exp(-(z - LOOK_AHEAD) * (z - LOOK_AHEAD) / 72.0);
+    }
+    return route;
+}
+
+// How far the two branches have parted, 0..1, at x past the fork.
+float Parted(float x) { return smoothstep(-16.0, 12.0, x); }
+
+// Where the middle of the tunnel the ship is in runs; and of the one that leaves it.
+float2 OurWay(float z, Route route, WormholeLook look)
+{
+    float2 at = Axis(z, look);
+    if (route.forkZ < 9e4) at += route.forkWay * 1.5 * (Parted(z - route.forkZ) - Parted(-route.forkZ));
+    return at;
+}
+float2 OtherWay(float z, Route route, WormholeLook look)
+{
+    float x = z - route.forkZ;
+    return Axis(z, look) - route.forkWay * (2.3 * Parted(x) + 0.10 * max(x, 0.0) + 1.5 * Parted(-route.forkZ));
+}
+
+// Flies the ship, as it looks from aboard. The ship itself never turns: the tunnel is turned round it instead. It looks to
+// where the way leads a moment ahead (the bend, the branch, over or under a bridge), brings its nose round to it, leans into
+// the turn and levels out of it, with the small corrections of a hand on the stick. Near a mouth it flies dead straight.
+void Steer(inout float3 origin, inout float3 ray, Route route, WormholeLook look)
+{
+    float2 way = OurWay(LOOK_AHEAD, route, look) * 0.95 + (route.driftSoon - route.drift) * 2.4;
+    float t = look.time;
+    float2 nose = way / LOOK_AHEAD + look.bend * 0.010 * float2(sin(t * 0.83) + 0.6 * sin(t * 1.37 + 1.0), sin(t * 0.71 + 2.0) + 0.5 * sin(t * 1.53));
+    float lean = look.bend * 0.022 * (sin(t * 0.59 + 0.7) + 0.5 * sin(t * 1.13)) + nose.x * 2.3 + (route.driftSoon.x - route.drift.x) * 0.25;
+    lean = 0.42 * lean / sqrt(0.42 * 0.42 + lean * lean);                       // never past some 24 degrees
+    // Lean, then nose round: what is straight ahead on screen is where the ship is headed.
+    ray.xy = Turn(ray.xy, -lean);
+    origin.xy = Turn(origin.xy, -lean);
+    float yaw = nose.x, pitch = nose.y;
+    ray.xz = float2(ray.x * cos(yaw) + ray.z * sin(yaw), ray.z * cos(yaw) - ray.x * sin(yaw));
+    ray.yz = float2(ray.y * cos(pitch) + ray.z * sin(pitch), ray.z * cos(pitch) - ray.y * sin(pitch));
+    // (An eye behind the ship swings out only a little as it turns, so it stays inside the tunnel.)
+    origin.xy += route.drift + nose * origin.z * 0.35;
+}
+
+// How far out a point is, in the tunnel's own width there: from the middle of whichever branch is nearer. q: which way out;
+// seam: 1 on the ridge where the two branches meet.
+float TubeR(float3 p, WormholeLook look, Route route, float backZ, float frontZ, out float2 q, out float seam)
+{
+    q = p.xy - OurWay(p.z, route, look);
+    seam = 0.0;
+    float r = length(q);
+    if (p.z - route.forkZ > -15.0)
+    {
+        float2 other = p.xy - OtherWay(p.z, route, look);
+        float rOther = length(other), apart = r - rOther;
+        seam = exp(-apart * apart / 0.40) * smoothstep(-6.0, 3.0, p.z - route.forkZ);
+        q = lerp(q, other, smoothstep(-1.1, 1.1, apart));       // from one to the other without a crease
+        // The two melt together where they meet, so what is left between them is a rounded web, never a blade. (The more the
+        // further apart they are: while they are still one tunnel it keeps its width.)
+        float soft = 1.7 * smoothstep(0.4, 3.0, 3.8 * Parted(p.z - route.forkZ));
+        float meet = max(soft - abs(apart), 0.0) / max(soft, 1e-3);
+        r = min(r, rOther) - meet * meet * soft * 0.25;
+    }
+    float neck = Neck(min(p.z - backZ, frontZ - p.z));
+    q /= neck;
+    return r / neck;
+}
+
+// How far a point is from the bridge in its stretch (never more than it really is). Struts drawn out of the walls: broad and
+// webbed where they leave them, thin in the middle, leaning a little along the tunnel.
+float Bridges(float3 p, WormholeLook look, Route route)
+{
+    float along1 = p.z + look.path;
+    int i = int(floor(along1 / STRETCH));
+    bool crossed;
+    float3 bar = BridgeIn(i, look, crossed);
+    if (bar.z == 0.0) return 4.0;
+    float dz = along1 - (float(i) + 0.5) * STRETCH;
+    bool second = crossed && dz > 2.1;
+    if (second) dz -= 4.2;
+    if (abs(dz) > 3.4) return abs(dz) - 2.2;
+    float2 q = p.xy - OurWay(p.z, route, look);
+    float2 across = second ? Turn(bar.xy, 0.52) : bar.xy;
+    float along = dot(q, across), up = dot(q, float2(-across.y, across.x));
+    float out1 = min(abs(along) / TUNNEL_WALL, 1.15);
+    up += bar.z * (0.32 - 0.20 * out1 * out1);                              // it bows away from the ship
+    dz += (second ? -0.40 : 0.45) * along;
+    float thick = 0.115 + 0.46 * out1 * out1 * out1 * out1;
+    return (length(float2(up, dz * 0.62)) - thick) * 0.80;
+}
+
+// The sky seen through the wall at a spot: u which way round, z how far along (both measured as if the tunnel were straight,
+// so the sky bends with it), flow the same z carried along with the clouds.
+// A sky has no distance, so it can't go past of itself. Instead it is drawn outwards from the way ahead, over the sides and
+// in behind, evenly, the way things pass when you move; as one picture has been pulled far enough a fresh one has faded in
+// under it, so it never ends. Squeezing it evenly in every direction keeps stars stars, not smears.
+float3 WarpedSky(float2 u, float z, float flow, float t, float lean, WormholeLook look)
+{
+    // Space itself is uneven here: long smooth swells wind down the tunnel with rings of it between them, and the sky sways,
+    // stretches and bunches as they pass. Smooth, so a star is carried about whole and never torn.
+    float around = atan2(u.y, u.x);
+    float s1 = sin(flow * 0.31 + around + look.time * 0.11), c2 = cos(flow * 0.47 - 2.0 * around + 1.3);
+    float s3 = sin(flow * 0.73 + 3.0 * around + 0.6 - look.time * 0.17), ring = sin(flow * 1.15 + 1.2 * s1 + 0.8 * c2);
+    float ahead = log(max(length(float2(1.0, z / TUNNEL_WALL)) - z / TUNNEL_WALL, 1e-4));  // ln tan(half the angle off the way ahead)
+    ahead += 0.17 * s1 + 0.12 * c2 + 0.055 * s3 + 0.060 * ring + 0.10 * lean;
+    float round1 = around + 0.20 * c2 + 0.14 * s1 - 0.060 * s3;
+
+    float3 sky = float3(0.0, 0.0, 0.0);
+    for (int k = 0; k < 2; k++)
+    {
+        float phase = look.time / SKY_PERIOD + 0.5 * float(k);
+        float turn = floor(phase), part = phase - turn;
+        float pulled = (part - 0.5) * SKY_PERIOD * SKY_RATE;
+        float a = ahead - pulled;
+        float spin = round1 + 0.34 * a + turn * 2.4 + float(k) * 1.1;             // wound into a slow spiral
+        float seen = sin(2.0 * atan(exp(clamp(ahead, -9.0, 9.0))));
+        // A little drawn out along the way it moves, as the eye would see it.
+        float3 sum = float3(0.0, 0.0, 0.0);
+        for (int i = 0; i < 5; i++)
+        {
+            float off = 2.0 * atan(exp(clamp(a + (float(i) - 2.0) * 0.0019, -9.0, 9.0)));
+            float s = sin(off);
+            float lod = clamp(1.75 + log2(max(s, 1e-3) / max(seen, 1e-3)), 0.0, 8.0);
+            sum += SkyAlong(float3(cos(spin) * s, sin(spin) * s, cos(off)), lod) * (i == 2 ? 0.36 : 0.16);
+        }
+        sky += sum * (1.0 - abs(part * 2.0 - 1.0));
+    }
+    // Racing through it: what is ahead is brighter and bluer, what falls behind redder and dimmer.
+    float to = clamp(-ahead * 0.5, -1.0, 1.0);
+    return sky * lerp(float3(1.0, 1.0, 1.0), to > 0.0 ? float3(0.95, 1.12, 1.40) : float3(1.10, 0.86, 0.74), abs(to)) * (1.0 + 0.35 * to);
+}
+
+// A few stars caught in the outermost layer, drawn out by the speed: thin and faint, along lanes that wind with the clouds.
+float3 WallStars(float2 u, float flow, float t)
+{
+    const float lanes = 110.0;
+    float a = (atan2(u.y, u.x) / TAU + 0.5) * lanes;
+    float lane = floor(a);
+    float along = flow * 0.12 + Hash(float2(lane, 1.3)) * 31.0;
+    float2 cell = float2(lane, floor(along));
+    float pick = Hash(cell);
+    if (pick < 0.80) return float3(0.0, 0.0, 0.0);
+    float f = frac(along) - 0.06;
+    float size = (pick - 0.80) / 0.20;
+    float len = lerp(0.06, 0.40, size * Hash(cell + 5.1));
+    float tail = smoothstep(0.0, 0.012, f) * pow(saturate(1.0 - f / len), 2.2);
+    // Across: never thinner than a pixel; what would be is dimmed instead, so far streaks don't shimmer.
+    float off = (frac(a) - 0.5 - (Hash(cell + 2.9) - 0.5) * 0.6) * TAU * TUNNEL_WALL / lanes;
+    float wide = 0.0020 + 0.0016 * size, seen = max(wide, t * 0.0011);
+    return lerp(float3(0.55, 0.75, 1.0), float3(0.95, 0.97, 1.0), Hash(cell + 8.3)) * tail * exp(-off * off / (seen * seen)) * wide / seen * (0.25 + 1.5 * size * size);
+}
+
+// The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
+// none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
+float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, out float clear)
+{
+    float endZ = ray.z < 0.0 ? backZ : frontZ;
+    float tEnd = abs(endZ) < 900.0 && abs(ray.z) > 1e-4 ? (endZ - origin.z) / ray.z : 1e6;
+    if (tEnd <= 0.0) tEnd = 1e6;
+
+    // Walk out along the ray, cheaply (no noise), as far each time as there is clear room, to where it meets the wall or a
+    // bridge; noting where it enters the clouds.
+    float tIn = -1.0, tOut = -1.0, t0 = 0.0, seam = 0.0, tWas = 0.0, rWas = 0.0;
+    bool bridge = false;
+    float2 q0;
+    for (int i = 0; i < 84; i++)
+    {
+        float3 p = origin + ray * t0;
+        float R = TubeR(p, look, route, backZ, frontZ, q0, seam);
+        float toWall = TUNNEL_WALL - R, toBar = Bridges(p, look, route);
+        if (tIn < 0.0 && R >= CLOUDS_FROM) tIn = i == 0 ? 0.0 : lerp(tWas, t0, saturate((CLOUDS_FROM - rWas) / max(R - rWas, 1e-4)));
+        tWas = t0; rWas = R;
+        float room = min(toWall * 0.80, toBar);
+        if (room < 0.0012 + 0.0007 * t0) { tOut = t0; bridge = toBar < toWall; break; }
+        t0 += room;
+        if (t0 > TUNNEL_REACH || t0 > tEnd) { tOut = min(t0, TUNNEL_REACH); break; }
+    }
+    if (tOut < 0.0) tOut = t0;                                     // all but there: near enough
+    if (tOut >= TUNNEL_REACH) seam = 0.0;
+    if (tIn < 0.0) tIn = tOut;
+
+    float3 light = float3(0.0, 0.0, 0.0);
+    clear = 1.0;
+    float3 white = lerp(float3(0.80, 0.92, 1.0), float3(0.42, 0.050, 0.020), STORM);   // embers, in the dark
+    // Far down, everything melts into the light from round the next bend, so no bend ever shows an edge.
+    float3 haze = look.rimTint * 0.085 + look.lightTint * 0.022 + lerp(float3(0.006, 0.012, 0.020), float3(0.006, 0.0005, 0.0005), STORM);
+    float last = min(tOut, tEnd);
+    const int STEPS = 16;
+    float stride = (last - tIn) / float(STEPS);
+    float unused;
+    // How far into the branch not taken this line of sight ends: in there everything stands in its light, clouds too.
+    float shine = 0.0;
+    {
+        float3 p = origin + ray * tOut;
+        float ours = length(p.xy - OurWay(p.z, route, look)), theirs = length(p.xy - OtherWay(p.z, route, look));
+        shine = smoothstep(-8.0, 12.0, p.z - route.forkZ) * smoothstep(-1.5, 1.3, ours - theirs);
+        haze = lerp(haze, lerp(look.rimTint, white, 0.55) * 0.85, shine);
+    }
+    for (int m = 0; m < STEPS && stride > 0.0; m++)
+    {
+        float t = tIn + (float(m) + look.dither) * stride;
+        float3 p = origin + ray * t;
+        float toEnd = min(p.z - backZ, frontZ - p.z);
+        float2 q;
+        float ridge;
+        float r = TubeR(p, look, route, backZ, frontZ, q, ridge);
+        float flow = p.z + look.time * TUNNEL_FLOW;
+        // Soft clouds: big billows, only a little longer along the tunnel than across, with wisps that drift over them.
+        float2 w = Turn(q, flow * 0.075 + look.time * 0.04);
+        float3 at = float3(w * 0.21, flow * 0.050);
+        float body = Cloud(at);
+        float fine = Cloud(at * float3(3.1, 3.1, 2.6) + float3(0.37, 0.11, look.time * 0.021));
+        float depth = smoothstep(CLOUDS_FROM, CLOUDS_FROM + 0.22, r);
+        float mass = saturate(body * 1.45 + fine * 0.95 - 1.38 + 0.12 * depth + 0.50 * STORM) * depth;
+        if (mass > 0.002)
+        {
+            // Lit from within the tunnel: thin edges glow, thick hearts stay dusky, the hollows violet.
+            float thin = exp(-mass * 2.2);
+            float lit = thin * fine;
+            float3 tint = lerp(look.deepTint * 0.16 + look.rimTint * 0.07, look.rimTint * 0.62 + look.deepTint * 0.18, saturate(0.10 + 1.05 * lit))
+                        + lerp(look.rimTint, white, 0.55) * lit * lit * 0.75;
+            float3 glow = lerp(tint * (0.62 + 0.5 * shine), haze, max(1.0 - exp(-t * t * 0.0042), 0.75 * shine * smoothstep(4.0, 18.0, t))) + look.rimTint * (exp(-max(toEnd, 0.0) * 1.2) * 0.8 + ThroatRing(toEnd, look, unused) * 0.20);
+            // Seen along the tunnel the same cloud is far deeper than seen across it: evened out, so the way ahead stays open.
+            float hides = 1.0 - exp(-mass * 6.5 * stride / (1.0 + 0.30 * t));
+            light += clear * glow * hides;
+            clear *= 1.0 - hides;
+        }
+    }
+
+    // The wall, where the ray meets it: the sky beyond, warped, under the faintest skin of drawn-out gas.
+    if (tEnd > tOut)
+    {
+        float3 p = origin + ray * tOut;
+        float toEnd = min(p.z - backZ, frontZ - p.z);
+        // Which way out: from the middle of our own tunnel, on over the web and into the other, and only well inside that from
+        // its own middle, so nothing on the web between them comes to a point.
+        float2 u = p.xy - OurWay(p.z, route, look);
+        if (p.z - route.forkZ > 8.0)
+        {
+            float2 other = p.xy - OtherWay(p.z, route, look);
+            u = lerp(u, other, smoothstep(8.0, 22.0, p.z - route.forkZ) * smoothstep(-0.5, 0.5, length(u) - length(other)));
+        }
+        u /= max(length(u), 1e-4);
+        float flow = p.z + look.time * TUNNEL_FLOW * 0.8;
+        float2 w = Turn(u, flow * 0.085);
+        float hair = Threads(float3(w * 1.15, flow * 0.030), 4.0);
+        float veil = Cloud(float3(w * 0.40, flow * 0.028 + 0.3));
+        float far1 = 0.72 * (1.0 - exp(-tOut * tOut * 0.0042));   // never all of it: the sky still turns at the very end
+        float lean;
+        float ring = ThroatRing(toEnd, look, lean) * (0.10 + 1.3 * Cloud(float3(w * 0.45 + 0.2, toEnd * 0.06)));
+        float3 wall = WarpedSky(u, p.z, flow, tOut, lean, look) * 2.9
+                    + lerp(look.rimTint, white, 0.22) * ring * 0.34
+                    + look.rimTint * (0.004 + 0.030 * veil * veil + 0.050 * hair * veil)
+                    + WallStars(w, flow, tOut) * exp(-tOut * 0.06) * 0.55
+                    + look.rimTint * exp(-max(toEnd, 0.0) * 1.1) * 0.35;
+        // The branch not taken shines from further in, and the web between the two catches its light.
+        wall = wall * (1.0 + 0.5 * shine) + lerp(look.rimTint, white, 0.35) * shine * (0.10 + 0.22 * veil);
+        far1 = max(far1, 0.55 * shine * smoothstep(4.0, 26.0, p.z - route.forkZ));
+        wall += lerp(look.rimTint, white, 0.35) * seam * (0.10 + 0.34 * veil);
+        if (bridge)
+        {
+            // A bridge is the same bent space as the wall it grows from: the sky runs on over it, turned by its curve, dusky
+            // in the middle, its edges burning where you see along them, threads of gas streaming round it.
+            float2 e = float2(0.012, -0.012);
+            float3 n = normalize(e.xyy * Bridges(p + e.xyy, look, route) + e.yyx * Bridges(p + e.yyx, look, route)
+                               + e.yxy * Bridges(p + e.yxy, look, route) + e.xxx * Bridges(p + e.xxx, look, route));
+            float edge = pow(1.0 - saturate(dot(n, -ray)), 2.6);
+            float join = smoothstep(0.75, 1.30, length(q0));                // it becomes the wall
+            float2 bentU = normalize(u + n.xy * 0.55 * (1.0 - join));
+            float3 sky = WarpedSky(bentU, p.z + n.z * 1.1 * (1.0 - join), flow, tOut, 0.0, look) * 2.9;
+            float threads = Threads(float3(p.xy * 0.55 + n.xy * 0.12, flow * 0.045), 4.0);
+            float uneven = 0.35 + 1.1 * Cloud(float3(p.xy * 0.40, flow * 0.06));
+            float3 strut = sky * 0.55 + look.deepTint * 0.035
+                         + lerp(look.rimTint, white, 0.42) * edge * uneven * 0.85
+                         + look.rimTint * threads * 0.16;
+            wall = lerp(strut, wall, join);
+        }
+        light += clear * lerp(wall * (1.0 - 0.86 * STORM), haze, far1);
+        clear = 0.0;
+    }
+    light += Undercurrent(origin, ray, look);
+    return light;
+}
+
+float3 Ride(float3 origin, float3 ray, WormholeLook look)
+{
+    float clear;
+    Route route = PlanRoute(look);
+    Steer(origin, ray, route, look);
+    return Tunnel(origin, ray, route, look, -1e4, 1e4, clear);
+}
+
+// The tunnel on the way through, with its mouths as ends: the entrance behind (backZ < 0) from the moment the eye crosses it
+// until it has dwindled away, the exit ahead (frontZ > 0) as it nears. Positions as the ride's, along the axis (z the way of
+// travel). Through a mouth is open space: there it is transparent (alpha < 1), and the sky of wherever that mouth opens
+// shows; round the hole, the rim as seen from inside, white-hot, with its glow. Near a mouth the tunnel runs straight, so
+// the hole is in view; it winds as they fall away.
+// lean: how the ripples on the opening's surface bend the way out; the sky is to be looked up along ray + lean.
+float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float frontZ, out float2 lean)
+{
+    lean = float2(0.0, 0.0);
+    look.bend = smoothstep(16.0, 90.0, min(-backZ, frontZ));
+    float clear;
+    Route route = PlanRoute(look);
+    Steer(origin, ray, route, look);
+    float3 light = Tunnel(origin, ray, route, look, backZ, frontZ, clear);
+    float hole = 0.0;
+    float endZ = ray.z < 0.0 ? backZ : frontZ;
+    if (abs(endZ) < 900.0 && abs(ray.z) > 1e-4)
+    {
+        float t = (endZ - origin.z) / ray.z;
+        if (t > 0.0)
+        {
+            float2 xy = origin.xy + ray.xy * t - OurWay(endZ, route, look);
+            float r = length(xy);
+            float around = atan2(xy.y, xy.x);
+            // The torn edge, never quite round, and its electric line flickering.
+            float R = 0.9 + 0.05 * (Cloud(float3(cos(around) * 0.6, sin(around) * 0.6, look.time * 0.15)) - 0.5);
+            float soft = 0.006 + 0.0018 * t;
+            hole = smoothstep(R + soft, R - soft, r);
+            float flick = 0.55 + 0.9 * Cloud(float3(cos(around) * 2.2, sin(around) * 2.2, look.time * 1.7));
+            float line1 = exp(-(r - R) * (r - R) / (soft * soft * 2.0));
+            float3 white = float3(0.85, 0.93, 1.0);
+            light += clear * (white * line1 * flick * 3.2
+                            + look.rimTint * exp(-abs(r - R) * 5.0 / (1.0 + 0.04 * t)) * (0.55 + 0.3 * flick) * (1.0 - 0.55 * hole) * smoothstep(0.0, 0.9, t)
+                            + lerp(look.rimTint, white, 0.4) * smoothstep(0.60, 1.0, r / R) * 0.16 * hole * smoothstep(0.0, 0.9, t));   // (nothing of it at the eye: no veil to drop)
+            // The surface seen from inside: the same slow swell, and the ring a ship's nose sends over it. (Right at the
+            // eye it must let go, or the whole view would rock.)
+            float height, off = smoothstep(0.0, 0.9, t);
+            lean = Ripple(xy / 0.9, 0.0, look, height) * hole * off * 0.10;
+            float crest = saturate(height);
+            light += clear * hole * off * lerp(look.rimTint, white, 0.30) * crest * crest * 0.075;
+        }
+    }
+    return float4(light, 1.0 - clear * hole);
+}
+
+// How far out the shock wave's front is, in radii: bursting out fast, slowing as it spreads.
+float ShockFront(float k) { return 0.25 + 6.3 * (1.0 - pow(1.0 - k, 2.2)); }
+
+// The shock wave travels in a plane of its own, tilted at random for each wormhole (its seed), so it reads as a vast sheet
+// seen in perspective from far off. Given where the eye's ray crosses the mouth's plane, and the ray: how far out on the
+// wave's plane that ray lands, and which way round (dir). Edge-on rays land nowhere (a large radius).
+float ShockR(float2 xy, float3 ray, WormholeLook look, out float2 dir)
+{
+    float a = look.seed * 2.39996 + 0.7;
+    float tilt = 0.18 + 0.22 * frac(look.seed * 0.618034);          // 10 to 22 degrees off the mouth's plane
+    float3 n = normalize(float3(cos(a) * tilt, sin(a) * tilt, 1.0));
+    float3 p0 = float3(xy, 0.0);
+    float facing = dot(ray, n);
+    dir = float2(1.0, 0.0);
+    if (abs(facing) < 0.04) return 1e3;
+    float3 q = p0 - ray * (dot(p0, n) / facing);
+    float3 e1 = normalize(cross(n, float3(0.0, 1.0, 0.0)));
+    float3 e2 = cross(n, e1);
+    float2 onPlane = float2(dot(q, e1), dot(q, e2));
+    float rs = length(onPlane);
+    dir = onPlane / max(rs, 1e-4);
+    return rs;
+}
+
+// The wave's plane: its normal and two directions in it, from the wormhole's seed (the same tilt as ShockR).
+void ShockPlane(WormholeLook look, out float3 n, out float3 e1, out float3 e2)
+{
+    float a = look.seed * 2.39996 + 0.7;
+    float tilt = 0.18 + 0.22 * frac(look.seed * 0.618034);
+    n = normalize(float3(cos(a) * tilt, sin(a) * tilt, 1.0));
+    e1 = normalize(cross(n, float3(0.0, 1.0, 0.0)));
+    e2 = cross(n, e1);
+}
+
+// The shock wave as a volume, not a picture: a shell of cloudy gas around a surface that really moves out of its plane.
+// Ripples run through it as height, points across it swing back and forth as it spreads, and its gas (the same 3D cloud
+// noise as everything else) billows and thickens as it grows. Marched through a slab round the wave's plane, so it has
+// depth and parallax, and seen edge on it is a rippling cloud bank. k: 0..1 through its life.
+float3 ShockVolume3(float3 p0, float3 ray, float k, WormholeLook look, float side)
+{
+    float3 n; float3 e1; float3 e2;
+    ShockPlane(look, n, e1, e2);
+    float facing = dot(ray, n);
+    float front = ShockFront(k);
+    float fade = pow(1.0 - k, 1.5);
+    float amp = 0.06 + 0.42 * k;                         // how far the surface swings out of its plane
+    float shell = 0.05 + 0.20 * k;                       // how thick the gas around it is
+    float half1 = amp + 2.5 * shell;
+    // Where along the ray the slab starts and ends (grazing rays: a long stretch, capped).
+    float tMid = abs(facing) > 1e-3 ? -dot(p0, n) / facing : 0.0;
+    float span = min(half1 / max(abs(facing), 0.05), 6.0);
+    // Cooling as it travels: white-hot at first, then the wormhole's blue, then a deep violet as it dies away.
+    float3 hot = lerp(float3(1.0, 0.97, 0.92), look.rimTint * 1.4, smoothstep(0.0, 0.45, k));
+    hot = lerp(hot, float3(0.42, 0.28, 0.85), smoothstep(0.45, 1.0, k));
+    float3 light = float3(0.0, 0.0, 0.0);
+    float trans = 1.0;
+    const int STEPS = 14;
+    float stride = 2.0 * span / float(STEPS);
+    for (int i = 0; i < STEPS; i++)
+    {
+        float t = tMid - span + (float(i) + look.dither) * stride;
+        float3 p = p0 + ray * t;
+        float2 u = float2(dot(p, e1), dot(p, e2));
+        float rs = length(u);
+        float2 dir = u / max(rs, 1e-4);
+        float behind = front - rs;
+        if (behind < -4.0 * shell - 0.3) continue;
+        // The surface: a swell that rolls round it, ripples travelling outwards behind the front, and slow sways.
+        float sway = (Cloud(float3(dir * 0.14 + 0.2, k * 0.5 + look.time * 0.03)) - 0.5) * 2.0;
+        float ripple = behind > 0.0 ? sin(behind * 11.0 / (1.0 + 1.3 * k) - look.time * 2.2) * exp(-behind / (0.6 + 1.4 * k)) : 0.0;
+        float roll = sin(atan2(dir.y, dir.x) * 3.0 + look.time * 0.9 + rs * 1.2) * 0.35;
+        float height = amp * (0.55 * sway + 0.6 * ripple + roll * smoothstep(0.0, 0.6, k));
+        float off = dot(p, n) - height;
+        float onSheet = exp(-off * off / (shell * shell));
+        // Brightest at the front, a glowing wake of crests behind, nothing ahead of it.
+        float frontBand = exp(-behind * behind / ((0.06 + 0.2 * k) * (0.06 + 0.2 * k)));
+        float wake = behind > 0.0 ? exp(-behind / (0.7 + 1.6 * k)) * (0.35 + 0.65 * (0.5 + 0.5 * ripple)) : 0.0;
+        // Cloudy gas: big soft billows with finer wisps, drifting outwards with the wave.
+        float3 q = float3(u * 0.12, dot(p, n) * 0.25 - k * 0.6);
+        float gas = Cloud(q + float3(dir * k * 0.15, look.time * 0.02));
+        float wisp = Cloud(q * 3.1 + float3(0.4, 0.7, look.time * 0.05));
+        float cloudy = saturate(gas * 1.35 - 0.3) * (0.55 + 0.75 * wisp);
+        float density = onSheet * (frontBand * 2.2 + wake * 0.55) * cloudy * fade;
+        float3 tint = lerp(lerp(look.rimTint * 0.8, hot * 0.6, k), hot, saturate(frontBand * 1.3));
+        light += trans * tint * density * stride * 4.0;
+        // Debris swept up in the front: sparse grains catching the flash, flickering, burning out as they fall behind.
+        float2 g = u * 9.0;
+        float2 cell = floor(g);
+        float h = Hash(cell + look.seed * 3.7);
+        if (h > 0.93 && behind > -0.05 && behind < 1.2 + 1.5 * k)
+        {
+            float2 spot = cell + float2(Hash(cell + 1.3), Hash(cell + 7.9)) * 0.8 + 0.1 - g;
+            float grain = exp(-dot(spot, spot) * 60.0) * exp(-off * off / (shell * shell * 2.0));
+            float flicker = 0.6 + 0.4 * sin(look.time * (9.0 + 13.0 * h) + h * 50.0);
+            light += trans * lerp(float3(1.0, 0.85, 0.65), hot, k) * grain * flicker * exp(-max(behind, 0.0) * 1.6) * fade * 3.0 * stride;
+        }
+        trans *= exp(-density * stride * 2.2);
+    }
+    return light;
+}
+#define KNOTS 32
+
+float SmoothK(float t) { return t * t * (3.0 - 2.0 * t); }
+
+// Advances in jerks: stalls, then lurches on.
+float Lurch(float u, float steps)
+{
+    float x = u * steps;
+    float whole = floor(x);
+    return whole >= steps ? 1.0 : (whole + SmoothK(saturate((x - whole - 0.35) / 0.65))) / steps;
+}
+
+// The radius one of the points holding the edge has reached by itself; moving = 1 while it is tearing or giving way.
+float KnotAlone(int knot, float s, int seed, out float moving)
+{
+    moving = 0.0;
+    if (s <= WARP_UNTIL || s >= 2.0) return 0.0;
+    float steps = 4.0 + floor(KnotHash(seed, knot, 3) * 4.0);
+    if (s < 1.0)
+    {
+        float k = (s - WARP_UNTIL) / (1.0 - WARP_UNTIL);
+        float start = knot == seed % KNOTS ? 0.0 : 0.03 + 0.5 * KnotHash(seed, knot, 1);
+        float len = min(0.22 + 0.3 * KnotHash(seed, knot, 2), 0.97 - start);
+        float u = saturate((k - start) / len);
+        moving = step(0.001, u) * step(u, 0.999);
+        float p = Lurch(u, steps);
+        float over = 0.10 * KnotHash(seed, knot, 4) * sin(p * 3.14159265);
+        return max(0.07 * SmoothK(min(1.0, k / 0.12)), p * (1.0 + over));
+    }
+    float c = s - 1.0;
+    float from = 0.15 + 0.45 * KnotHash(seed, knot, 5);
+    float span = min(0.30 + 0.3 * KnotHash(seed, knot, 6), 0.97 - from);
+    float v = saturate((c - from) / span);
+    moving = step(0.001, v) * step(v, 0.999);
+    return (1.0 - Lurch(v, steps)) * (1.0 - SmoothK(saturate((c - 0.90) / 0.07)));
+}
+
+// Its own radius, or more where its neighbours drag it open (MouthCycle.KnotRadius).
+float KnotRadius(int knot, float s, int seed, out float moving)
+{
+    float m;
+    float most = KnotAlone(knot, s, seed, m);
+    float own = most;
+    float nearMoving = 0.0;
+    for (int step = 1; step <= 3; step++)
+    {
+        float pull = step == 1 ? 0.9 : step == 2 ? 0.78 : 0.66;
+        float ma; float mb;
+        float a = KnotAlone((knot + step) % KNOTS, s, seed, ma);
+        float b = KnotAlone((knot + KNOTS - step) % KNOTS, s, seed, mb);
+        most = max(most, pull * max(a, b));
+        nearMoving = max(nearMoving, max(ma, mb) * pull);
+    }
+    moving = most > own ? max(m, 0.7 * nearMoving) : m;
+    return most;
+}
+
+// -1..1, a point's own electric flicker: random values blended at about 17 a second, plus a faster shiver on top.
+// 1 while it tears; easing down over the last stretch of opening, so it smooths out as it settles into the ring. Closing
+// is left fully restless.
+float Settling(float s) { return s < 1.0 ? 1.0 - 0.9 * smoothstep(0.62, 0.98, s) : 1.0; }
+
+float Flutter(int knot, int seed, float time)
+{
+    float t = time * 17.0 + KnotHash(seed, knot, 7) * 50.0;
+    float i = floor(t);
+    float slow = lerp(Hash(float2(i, float(knot + seed * 40))), Hash(float2(i + 1.0, float(knot + seed * 40))), SmoothK(t - i));
+    float u = time * 41.0 + float(knot) * 3.7;
+    float j = floor(u);
+    float quick = lerp(Hash(float2(j, float(knot) + 0.5)), Hash(float2(j + 1.0, float(knot) + 0.5)), u - j);
+    return (slow * 2.0 - 1.0) * 0.75 + (quick * 2.0 - 1.0) * 0.25;
+}
+
+// The edge's radius this way round, blended smoothly between the points either side; moving likewise.
+float EdgeRadius(float2 dir, WormholeLook look, out float moving)
+{
+    int seed = int(look.seed + 0.5);
+    float turns = atan2(dir.y, dir.x) / TAU + KnotHash(seed, 99, 0);
+    float f = frac(turns) * float(KNOTS);
+    int i0 = int(floor(f));
+    int i1 = (i0 + 1) % KNOTS;
+    float w = SmoothK(f - floor(f));
+    float m0; float m1;
+    float r0 = KnotRadius(i0, look.stage, seed, m0);
+    float r1 = KnotRadius(i1, look.stage, seed, m1);
+    // While a point moves it flutters, flickering back and forth like the arcs, instead of stepping. Opening: either way
+    // (no ship goes in yet). Closing: outwards only, so the rim never cuts inside what the server lets through.
+    float f0 = Flutter(i0, seed, look.time);
+    float f1 = Flutter(i1, seed, look.time);
+    if (look.stage > 1.0) { f0 = abs(f0); f1 = abs(f1); }
+    float calm = Settling(look.stage);
+    r0 = max(0.0, r0 + m0 * 0.085 * f0 * calm);
+    r1 = max(0.0, r1 + m1 * 0.085 * f1 * calm);
+    moving = lerp(m0, m1, w);
+    return lerp(r0, r1, w);
+}
+
+float Bump(float x, float at, float width, float height) { return height * max(0.0, 1.0 - abs(x - at) / width); }
+
+// How hard it flares: building in the warp, a burst as space rips, a pulse as the ring completes, a blaze as it pinches.
+float Flare(float s)
+{
+    float f = s < WARP_UNTIL ? 0.3 * s / WARP_UNTIL : 0.0;
+    f += Bump(s, WARP_UNTIL + 0.01, 0.05, 1.0) + Bump(s, 1.0, 0.06, 0.35) + Bump(s, 1.975, 0.03, 1.2);
+    return min(1.2, f);
+}
+
+// -1..1, straight between random points: kinked, like lightning, not smooth.
+float Kinked(float x, float id)
+{
+    float i = floor(x);
+    return lerp(Hash(float2(i, id)), Hash(float2(i + 1.0, id)), x - i) * 2.0 - 1.0;
+}
+
+// Where the tear really is at this angle: never quite round, and it flickers.
+float Edge(float2 dir, WormholeLook look)
+{
+    float slow = CloudNoise(float3(dir * 0.16 + 0.5, look.time * 0.018)) - 0.70;
+    float quick = CloudNoise(float3(dir * 0.62 + 0.5, look.time * 0.085)) - 0.70;
+    return 1.0 + slow * 0.30 + quick * 0.075 * (1.0 + 3.0 * look.burst);
+}
+
+// Restless whenever it isn't simply holding open (the stage arrives packed, so 1 is only nearly 1); more where tearing.
+float Unsettled(float moving, WormholeLook look) { return max(moving, abs(look.stage - 1.0) < 0.002 ? 0.0 : 0.35) * Settling(look.stage); }
+
+// How far out the drawn edge stands from the points' radius here: never inwards, so the glowing rim is never inside the
+// opening the server lets ships through (MouthCycle.Inscribed). Ragged and creased while it tears, trembling fast.
+float Wobble(float2 dir, float unsettled, WormholeLook look)
+{
+    float ragged = (CloudNoise(float3(dir * 2.4 + 0.3, look.time * 0.7)) - 0.70) * 0.16
+                 + (CloudNoise(float3(dir * 6.0 + 0.7, look.time * 1.9)) - 0.70) * 0.10
+                 + (CloudNoise(float3(dir * 15.0 + 0.1, look.time * 3.1)) - 0.70) * 0.045;
+    float tremor = (CloudNoise(float3(dir * 3.5 + 0.2, look.time * 4.5)) - 0.70) * 0.09
+                 + sin(look.time * 47.0 + atan2(dir.y, dir.x) * 9.0) * 0.008;
+    return 1.0 + abs(Edge(dir, look) - 1.0) + abs(ragged + tremor) * unsettled;
+}
+
+// It begins as dark energy: 1 from the first tremor until it has torn, gone as it heats to orange. Same curve as
+// MouthCycle.Dark.
+float Dark(float s) { return s < 1.0 ? 1.0 - smoothstep(0.43, 0.72, s) : 0.0; }
+
+// White heat, where there is any: while it is dark the hottest there is is a deep red.
+float3 Heat(float3 white, WormholeLook look) { return lerp(white, look.rimTint * 1.1 + float3(0.02, 0.0, 0.0), 0.97 * Dark(look.stage)); }
+
+// One lightning bolt leaving the edge (Rules/ArcStorm.cs decides when and which way): a leader that races out, strikes,
+// dims, strikes again and dies; one fork. Thin, white-hot, with a faint glow.
+float3 Bolt(float2 xy, WormholeLook look)
+{
+    if (look.arcLife <= 0.0) return float3(0.0, 0.0, 0.0);
+    float L = look.arcLife;
+    float id = look.arcDir + look.seed * 64.0;
+    float angle = (look.arcDir + 0.5) / 64.0 * TAU;
+    float2 out1 = float2(cos(angle), sin(angle));
+    float rootMoving;
+    float root = max(EdgeRadius(out1, look, rootMoving) * Wobble(out1, Unsettled(rootMoving, look), look), 0.035);
+    float t = dot(xy, out1) - root * 0.97;
+    float side = dot(xy, float2(-out1.y, out1.x));
+    float reach = 0.30 + 0.55 * Hash(float2(id, 7.1));
+    float led = reach * saturate(L / 0.07);
+    float strobe = 1.5 * exp(-L * 7.0) + Bump(L, 0.38, 0.07, 1.0) + Bump(L, 0.63, 0.05, 0.6) + 0.12 * (1.0 - L);
+    float3 hot = Heat(float3(0.86, 0.93, 1.0), look);
+    float3 light = look.rimTint * exp(-dot(xy - out1 * root, xy - out1 * root) / 0.0025) * 1.5 * strobe;
+    if (t < -0.01 || t > led) return light;
+    float k = saturate(t / reach);
+    float lateral = Kinked(t * 34.0, id) * 0.016 + Kinked(t * 10.0, id + 3.0) * 0.055 * k + Kinked(t * 3.2, id + 5.0) * 0.11 * k;
+    float off = abs(side - lateral);
+    float width = 0.0028 * (1.0 - 0.6 * k);
+    float fade = pow(1.0 - k, 0.7);
+    light += (hot * 7.0 * exp(-off * off / (width * width)) + look.rimTint * exp(-off / 0.03) * 0.35) * fade * strobe;
+    // The fork.
+    float at = reach * (0.22 + 0.35 * Hash(float2(id, 2.3)));
+    if (t > at)
+    {
+        float ka = at / reach;
+        float baseLat = Kinked(at * 34.0, id) * 0.016 + Kinked(at * 10.0, id + 3.0) * 0.055 * ka + Kinked(at * 3.2, id + 5.0) * 0.11 * ka;
+        float sway = (Hash(float2(id, 4.7)) > 0.5 ? 1.0 : -1.0) * (0.45 + 0.6 * Hash(float2(id, 5.9)));
+        float u = t - at;
+        float lat2 = baseLat + u * sway + Kinked(u * 30.0, id + 9.0) * 0.014 + Kinked(u * 9.0, id + 11.0) * 0.03;
+        float off2 = abs(side - lat2);
+        float k2 = saturate(u / (reach * 0.45));
+        light += (hot * 4.0 * exp(-off2 * off2 / (width * width * 0.5)) + look.rimTint * exp(-off2 / 0.025) * 0.2) * (1.0 - k2) * (1.0 - k2) * strobe;
+    }
+    return light;
+}
+
+// The bang as it pinches shut, in space itself: after the blast a train of huge slow waves rolls out, far past it, the first
+// the tallest, each bending the sky it runs under, until space lies still. rs: how far out on the wave's plane. 0 otherwise.
+float BangWave(float rs, WormholeLook look)
+{
+    if (look.stage <= 2.0) return 0.0;
+    float q = saturate((look.stage - 2.0) / (AFTER_UNTIL - 2.0));
+    float x = rs - 13.0 * (1.0 - pow(1.0 - q, 1.8));
+    float train = smoothstep(0.5, -0.7, x) * exp(min(x, 0.0) / 8.0);
+    return -sin(x * 2.5) * train * smoothstep(0.0, 0.05, q) * pow(1.0 - q, 0.9);
+}
+
+// The light its crests catch.
+float3 BangGlow(float2 xy, float3 ray, WormholeLook look)
+{
+    if (look.stage <= 2.0) return float3(0.0, 0.0, 0.0);
+    float2 dir;
+    float rs = ShockR(xy, ray, look, dir);
+    float wave = BangWave(rs, look), crest = saturate(wave);
+    // Not a band of light: a sheen on the steep side of each wave, broken up like light on a swell at sea.
+    float slope = saturate((BangWave(rs + 0.12, look) - wave) * -2.2);
+    float broken = Cloud(float3(dir * (0.9 + 0.12 * rs), rs * 0.10 - look.time * 0.03));
+    broken *= 0.35 + 1.1 * Cloud(float3(dir * 0.30 + 0.4, look.time * 0.03));
+    return lerp(look.rimTint, float3(0.70, 0.84, 1.0), 0.22) * (slope * slope * 0.95 + crest * crest * crest * 0.18) * broken;
+}
+
+// How far space looks pushed outwards here, in radii: a pull and rolling ripples while it forms, a slow breathing while
+// open, and a shock ring racing out after it has shut. The host bends what is behind by it.
+float Warp(float r, float rs, WormholeLook look)
+{
+    float s = look.stage;
+    float build = s < WARP_UNTIL ? s / WARP_UNTIL : s <= 1.0 ? lerp(1.0, 0.55, saturate((s - WARP_UNTIL) / (1.0 - WARP_UNTIL))) : s < 2.0 ? 0.55 + 0.4 * (s - 1.0) : 0.0;
+    float ripples = sin(r * 22.0 - look.time * 7.0) * exp(-r * 2.0) * 0.030 + exp(-r * r * 5.0) * 0.07;
+    // While it stands open, a bubble of bent space round it: a lens just outside the rim that breathes and slowly ripples.
+    float standing = smoothstep(0.55, 1.0, s) * (s < 2.0 ? 1.0 - smoothstep(1.7, 2.0, s) : 0.0);
+    ripples += standing * (0.045 * exp(-(r - 1.25) * (r - 1.25) / 0.16) * (0.85 + 0.15 * sin(look.time * 0.9))
+                         + 0.012 * sin(r * 9.0 - look.time * 1.6) * exp(-abs(r - 1.3) * 2.2)) / max(build, 0.3);
+    float shock = 0.0;
+    if (s >= 2.0)
+    {
+        // Where it was, space keeps wobbling and slowly settles; the shock races away in half a second.
+        float settle = saturate((s - 2.0) / (AFTER_UNTIL - 2.0));
+        build = 0.9 * (1.0 - settle) * (1.0 - settle);
+        // The shock wave: a thick band of bent space racing out to seven radii, bending everything it passes.
+        float k = saturate((s - 2.0) / SHOCK_SPAN);
+        float front = ShockFront(k);
+        float width = 0.18 + 0.55 * k;
+        float behind = front - rs;
+        shock = 0.26 * pow(1.0 - k, 1.4) * (exp(-behind * behind / (width * width)) * sign(behind + 0.05)
+              + 0.4 * exp(-(behind - width * 1.6) * (behind - width * 1.6) / (width * width)));
+    }
+    return ripples * build + shock + 0.17 * BangWave(rs, look);
+}
+
+// The glowing tear itself. d = distance outside the edge, in radii.
+float3 Rim(float d, float2 dir, WormholeLook look)
+{
+    // Plasma, not a neon tube: hot spots crawl along it.
+    float c = Cloud(float3(dir * 0.9 + 0.5, look.time * 0.13));
+    float flicker = 0.35 + 1.5 * c * c;
+    float a = abs(d);
+    float core = exp(-a * a / (0.0042 * 0.0042)) * 9.0;
+    float body = exp(-a / 0.010) * 2.2;
+    float glow = exp(-a / (d > 0.0 ? 0.060 : 0.045)) * 0.34;
+    float3 white = Heat(lerp(look.rimTint, float3(1.0, 1.0, 1.0), 0.86), look);
+    return (white * core + lerp(look.rimTint, white, 0.45) * body + look.rimTint * glow) * flicker * (1.0 + 1.6 * look.burst) * (1.0 - 0.87 * Dark(look.stage));
+}
+
+// Filaments thrown off the tear, swept round as they leave. d >= 0.
+float3 Corona(float d, float2 dir, float sweep, WormholeLook look)
+{
+    float2 around = Turn(dir, d * sweep + look.time * 0.012);
+    float hair = 0.6 * Threads(float3(around * 1.6 + 0.5, d * 0.80 - look.time * 0.035), 3.0)
+               + 0.4 * Threads(float3(around * 3.3 + 0.2, d * 1.30 - look.time * 0.050), 4.0);
+    float lock = Cloud(float3(around * 0.42 + 0.5, d * 0.10 - look.time * 0.022));
+    float reach = 0.024 + 0.062 * lock * lock + 0.22 * look.burst;
+    float fade = exp(-d / reach);
+    float mist = lock * exp(-d / 0.11) * 0.10;
+    return look.rimTint * (hair * (0.25 + 0.75 * lock) * fade * 1.9 + mist) + Heat(float3(0.6, 0.85, 1.0), look) * hair * hair * hair * fade * fade * 1.4;
+}
+
+// The whole mouth as seen at one point of its plane. xy: the point; ray: where the eye looks, in tunnel space.
+// front: 1 when looking in, 0 when looking from behind, where the opening is only a lens.
+// Returns light and, in w, how much of what is behind is covered.
+// A slow storm of cloud spinning round the rim: a fat torus of the game's cloud noise, thicker outside, with feather
+// streaks swept round it, glowing blue where the rim lights it. Marched along the eye's ray through a slab round the
+// mouth's plane, starting where the ray crosses that plane, so it is a real volume seen from any side (all but nearly
+// edge on, where the slab is out of the opening surface's reach). Returns light, and in w how much it hides behind it.
+
+float4 CloudRing3(float3 o, float3 ray, WormholeLook look, float strength, float side)
+{
+    float2 xy = o.xy;
+    if (strength <= 0.01) return float4(0.0, 0.0, 0.0, 0.0);
+    const float H = 1.1, REACH = 2.1;           // the slab holds every layer, tilt and wobble included
+    // A ray that never comes within reach of the ring (seen across the plane) costs nothing.
+    float across = length(ray.xy);
+    if (across > 1e-4 && abs(xy.x * ray.y - xy.y * ray.x) / across > REACH + 1.0) return float4(0.0, 0.0, 0.0, 0.0);
+    // Across the slab |z| < H, wherever along the ray it starts (so any surface that starts it gives the same result).
+    float tA = -9.0, tB = 9.0;
+    if (abs(ray.z) > 1e-3)
+    {
+        float a = (-H - o.z) / ray.z, b = (H - o.z) / ray.z;
+        tA = max(min(a, b), -30.0); tB = min(max(a, b), 30.0);
+    }
+    else if (abs(o.z) > H) return float4(0.0, 0.0, 0.0, 0.0);
+    else { tA = -30.0; tB = 30.0; }
+    // And only inside the cylinder the cloud fills: short steps, so its thin skins are never stepped over.
+    if (across > 1e-4)
+    {
+        float mid = -dot(xy, ray.xy) / (across * across);
+        float2 near1 = xy + ray.xy * mid;
+        float half1 = sqrt(max((REACH + 0.9) * (REACH + 0.9) - dot(near1, near1), 0.0)) / across;
+        tA = max(tA, mid - half1); tB = min(tB, mid + half1);
+        if (tB <= tA) return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const int STEPS = 22;
+    float stride = (tB - tA) / float(STEPS);
+    float dirSpin = look.way < -0.5 ? -1.0 : 1.0;
+    float3 light = float3(0.0, 0.0, 0.0);
+    float trans = 1.0;
+    for (int i = 0; i < STEPS; i++)
+    {
+        float t = tA + (float(i) + look.dither) * stride;
+        float3 p = o + ray * t;
+        float rhoW = length(p.xy);
+        if (rhoW < 0.25 || rhoW > REACH + 0.9) continue;
+        // One body, the same front and back: a torus of gas round the rim, centred on the mouth's plane, with twin flanges
+        // curving from its top and bottom out to the plane. It is measured from the ring's own edge at this angle, so
+        // while the ring tears open (or gives way) the torus follows its ragged points, and only rounds out as it steadies.
+        float ringR = 1.0;
+        if (abs(look.stage - 1.0) > 0.002)
+        {
+            float mv;
+            ringR = EdgeRadius(p.xy / max(rhoW, 1e-3), look, mv);
+            if (ringR < 0.06) continue;
+        }
+        float rho = rhoW / ringR;
+        float zN = p.z / max(ringR, 0.35);
+        if (rho < 0.80) continue;
+        // Everything thins to nothing well before the march's outer reach: no edge line, however bright.
+        float outer = 1.0 - smoothstep(REACH - 0.35, REACH + 0.75, rho);
+        float density = 0.0;
+        float3 col = float3(0.0, 0.0, 0.0);
+        const float TUBE = 0.27;
+        float zf = zN;
+        float glowR = exp(-(rho - 1.0) * 2.4) * (1.0 + 2.0 * look.burst);
+        // The opening's ripples, come up over the rim: round the tube and out along the flanges, fading as they go.
+        float turned = abs(atan2(zN, (1.0 + TUBE) - rho));                       // 0 at the rim, a quarter turn at the tube's top
+        float way1 = turned < 1.5708 ? 1.0 + turned * TUBE : rho + 1.5708 * TUBE - TUBE;
+        float wave;
+        Ripple(p.xy, (way1 - rho) * ringR, look, wave);
+        wave *= exp(-max(way1 - 1.0, 0.0) / 0.50);
+        float glint = max(1.0 + 0.75 * wave, 0.2);
+        // The torus: gas flowing round the tube (over the rim and into the throat at an entrance, out over it at an exit)
+        // and swirling round the ring as it goes.
+        {
+            float2 tq = float2(rho - (1.0 + TUBE), zN);
+            float shellOff = length(tq) - TUBE * (1.0 + 0.16 * wave);
+            float lip = exp(-shellOff * shellOff / (0.05 * 0.05));
+            if (lip > 0.01)
+            {
+                float around = atan2(tq.y, tq.x);
+                float2 sw = Turn(p.xy / max(rhoW, 1e-3), look.time * 0.18 * dirSpin);
+                float flowL = Threads(float3(sw * 0.38, around * 0.32 - look.time * 0.28 * dirSpin), 5.0);
+                float bodyL = Cloud(float3(sw * 0.2 + 0.7, around * 0.25 - look.time * 0.12 * dirSpin));
+                float d = lip * (0.3 + 0.7 * flowL) * saturate(bodyL * 1.6 - 0.4) * 1.1;
+                density += d;
+                float hotL = exp(-max(rho - 1.0, 0.0) * 3.0);
+                col += lerp(look.deepTint, look.rimTint * 1.3, saturate(hotL)) * (0.35 + 1.8 * hotL) * d * 1.4 * glint
+                     + lerp(look.rimTint, float3(0.8, 0.9, 1.0), 0.45) * flowL * lip * hotL * 0.45;
+            }
+        }
+        if (rho < 0.98) { density *= strength * outer; light += trans * col * strength * outer * stride; trans *= exp(-density * stride * 2.4); continue; }
+        // The funnel's skin: a thin sheet of gas with streaks spiralling down it into the hole (out of it at an exit).
+        {
+            // Twin flanges: from the torus's top and bottom, curving out and down to meet in the plane.
+            float flangeH = TUBE * exp(-max(rho - (1.0 + TUBE), 0.0) / 0.42);
+            float offF = abs(zN) - flangeH * (1.0 + 0.16 * wave);
+            float sheet = exp(-offF * offF / (0.05 * 0.05)) * exp(-(rho - 1.0) * 1.0) * smoothstep(1.0 + TUBE * 0.6, 1.0 + TUBE * 1.2, rho);
+            if (sheet > 0.01)
+            {
+                float lr = log(rho);
+                float2 sw = Turn(p.xy / rho, lr * 2.6 + look.time * 0.22 * dirSpin);
+                float streak = Threads(float3(sw * 0.33, lr * 0.32 - look.time * 0.06 * dirSpin), 6.0);
+                float body = Cloud(float3(sw * 0.18 + 0.4, lr * 0.2 - look.time * 0.03 * dirSpin));
+                float d = sheet * (0.25 + 0.75 * streak) * saturate(body * 1.6 - 0.35) * 0.9;
+                density += d;
+                col += lerp(look.deepTint, look.rimTint * 1.2, saturate(glowR)) * (0.3 + 1.6 * glowR) * d * 1.4 * glint
+                     + lerp(look.rimTint, float3(0.78, 0.9, 1.0), 0.4) * streak * sheet * glowR * 0.5;
+            }
+        }
+        // Three bands of cloud, each its own torus: inner fast, outer slow, each tilted a little and slowly wobbling,
+        // so the layers slide past one another as they spin.
+        for (int L = 0; L < 3; L++)
+        {
+            float fl = float(L);
+            float rc = 1.18 + 0.30 * fl;
+            float thick = 0.13 + 0.05 * fl;
+            float tiltA = look.time * (0.07 + 0.03 * fl) + fl * 2.1 + look.seed;
+            float z = zf + dot(p.xy, float2(cos(tiltA), sin(tiltA))) * (0.04 + 0.03 * fl);
+            float2 tor = float2(rho - rc, z * 1.3);
+            float body = exp(-dot(tor, tor) / (thick * thick));
+            if (body < 0.008) continue;
+            float spin = look.time * (0.55 - 0.16 * fl) * dirSpin;
+            float2 w = Turn(p.xy, -spin + z * 0.8 + fl * 1.7);
+            float gas = Cloud(float3(w * (0.21 - 0.03 * fl) + fl * 0.37, z * 0.4 + look.time * 0.012));
+            float feather = Threads(float3(Turn(w, rho * 1.6) * 0.42 + fl * 0.2, z * 0.3 + look.time * 0.01), 5.0);
+            float d = body * saturate(gas * 1.7 - 0.6) * (1.0 - 0.18 * fl);
+            float glow = exp(-(rho - 1.0) * 2.4) * (1.0 + 2.0 * look.burst);
+            density += d;
+            col += lerp(1.0, glint, 0.7) * (lerp(look.deepTint * 0.9, look.rimTint * 1.25, saturate(glow)) * (0.25 + 1.4 * glow) * d * 1.6
+                  + lerp(look.rimTint, float3(0.75, 0.88, 1.0), 0.4) * feather * body * glow * (0.55 - 0.12 * fl));
+        }
+        density *= strength * outer;
+        light += trans * col * strength * outer * stride;
+        trans *= exp(-density * stride * 2.4);
+    }
+    return float4(light, 1.0 - trans);
+}
+
+// The filaments of the edge as seen at another point of view (another depth): for the layers that give the flare depth.
+float3 CoronaLayer(float2 xy, float sweep, float gain, float shift, WormholeLook look)
+{
+    float r = max(length(xy), 1e-4);
+    float2 dir = xy / r;
+    float moving;
+    float R = EdgeRadius(dir, look, moving);
+    if (R < 0.3) return float3(0.0, 0.0, 0.0);
+    float d = r - R * Wobble(dir, Unsettled(moving, look), look);
+    if (d < 0.0 || d > 1.0) return float3(0.0, 0.0, 0.0);
+    look.time += shift * 40.0;
+    return Corona(d, Turn(dir, shift), sweep, look) * smoothstep(1.0, 0.3, d) * smoothstep(0.35, 1.0, R) * gain;
+}
+
+float4 CloudRing(float2 xy, float3 ray, WormholeLook look, float strength, float side) { return CloudRing3(float3(xy, 0.0), ray, look, strength, side); }
+float3 ShockVolume(float2 xy, float3 ray, float k, WormholeLook look, float side) { return ShockVolume3(float3(xy, 0.0), ray, k, look, side); }
+
+// The cloud body and the shock wave are drawn exactly once along every line of sight: from the mouth's flat surface
+// when the line crosses it steeply, and from two upright cards through the axis (FieldMesh.Cards) when it runs near
+// edge on, where the flat surface can't reach both halves. The march gives the same result whichever surface starts
+// it, so the hand-over is invisible.
+#define CARD_SPLIT 0.25
+// How much of it the flat surface draws for this line of sight; the cards draw the rest, so neither ends in a line.
+float FromSurface(float rayZ) { return smoothstep(CARD_SPLIT - 0.06, CARD_SPLIT + 0.06, abs(rayZ)); }
+
+// How much of the cloud body there is: a faint wisp when space first tears, thickening as the ring steadies, thinning as
+// it gives way.
+float Stood(WormholeLook look) { return look.stage <= 1.0 ? 0.06 + 0.94 * pow(smoothstep(WARP_UNTIL, 1.0, look.stage), 2.2) * step(WARP_UNTIL, look.stage) : 1.0 - smoothstep(1.2, 1.85, look.stage); }
+
+// How unsteady it is at a stage, 0..1: burning orange while it is torn open, settling to blue as the ring steadies; going
+// back through violet to orange as it fails. The bang itself is blue-white. Same curve as MouthCycle.Unsteady.
+float Unsteady(float s) { return s < 1.0 ? 1.0 - smoothstep(0.58, 0.98, s) : s <= 2.0 ? smoothstep(1.08, 1.70, s) : 0.0; }
+
+// Which parts of it turn first, 0 (first) .. 1: broad tongues swept round with the cloud, not spokes.
+float Patch(float2 xy, WormholeLook look)
+{
+    float a = atan2(xy.y, xy.x) + 1.5 * length(xy) * (look.way < -0.5 ? -1.0 : 1.0) - look.time * 0.22 + look.seed;
+    return saturate(0.5 + 0.30 * sin(a + 0.8 * sin(look.time * 0.31)) + 0.20 * sin(2.0 * a + 1.9 - look.time * 0.13)
+                  + 0.35 * (Cloud(float3(xy * 0.22 + 0.4, look.time * 0.03)) - 0.5));
+}
+
+// Its colours. From the front, blue when steady and orange when not, the change licking round it in patches (dir: which way
+// round); from behind always ember orange. Blended through the edge-on view; a station gate is the same both ways.
+void SideTint(inout WormholeLook look, float trueRayZ, float patch1)
+{
+    float hot = Unsteady(look.stage);
+    hot = smoothstep(0.0, 1.0, hot * 1.9 - patch1 * 0.9);
+    float3 violet = float3(0.58, 0.32, 0.86), orange = float3(1.0, 0.40, 0.10);
+    look.rimTint = hot < 0.5 ? lerp(look.rimTint, violet, hot * 2.0) : lerp(violet, orange, hot * 2.0 - 1.0);
+    look.deepTint = lerp(look.deepTint, float3(0.20, 0.050, 0.025), hot);
+    float toFront = abs(look.way) < 0.5 ? 1.0 : smoothstep(-0.12, 0.12, trueRayZ) * (1.0 - EMBER);
+    look.rimTint = lerp(lerp(float3(1.0, 0.42, 0.12), float3(0.95, 0.15, 0.035), EMBER), look.rimTint, toFront);
+    look.deepTint = lerp(float3(0.10, 0.025, 0.01), look.deepTint, toFront);
+    // Before any of that, from every side: blood red, all but black.
+    float blood = smoothstep(0.0, 1.0, Dark(look.stage) * 1.7 - patch1 * 0.7);
+    look.rimTint = lerp(look.rimTint, float3(0.34, 0.004, 0.010), blood);
+    look.deepTint = lerp(look.deepTint, float3(0.050, 0.002, 0.005), blood);
+}
+
+// The volumes seen from a point p of one of the cards (onYZ: the card in the plane x = 0, else y = 0), ray in the
+// mouth's own frame (not mirrored). Only near edge on, and only on the card the ray crosses squarely.
+float4 CardVolume(float3 p, float3 ray, WormholeLook look)
+{
+    float mine = 1.0 - FromSurface(ray.z);
+    if (mine <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+    float side = abs(look.way) < 0.5 ? 1.0 : (ray.z >= 0.0 ? 1.0 : -1.0);
+    SideTint(look, ray.z, 0.5);
+    float3 o = p; float3 r = ray;
+    if (abs(look.way) < 0.5 && ray.z < 0.0) { o.z = -o.z; r.z = -r.z; }   // a gate is the same from either side
+    float4 v = CloudRing3(o, r, look, Stood(look) * mine, side);
+    if (look.stage > 2.0) v.rgb += ShockVolume3(o, r, saturate((look.stage - 2.0) / SHOCK_SPAN), look, side) * mine;
+    return v;
+}
+
+float4 MouthCore(float2 xyPlane, float3 ray, float front, WormholeLook look, int steps)
+{
+    float side = front > 0.5 ? 1.0 : -1.0;
+    // One body seen from either side: from behind it is the dark side, ember orange on black (cloud, glow, filaments; the
+    // electric edge stays white-hot), blending smoothly through the edge-on view. A station gate is the same both ways.
+    SideTint(look, ray.z * side, Patch(xyPlane, look));
+    // Near edge on the cards draw the cloud body and the shock wave instead (CardVolume).
+    float volumes = FromSurface(ray.z);
+    float2 xy = xyPlane;
+    // The cloud and the waves are one body in space, not a mirrored pair: they are looked through the way the eye really looks.
+    float3 through = float3(ray.xy, ray.z * side);
+    float r = max(length(xy), 1e-4);
+    // The surface reaches far out for the shock wave and for side views of the cloud ring; until the shock comes, only
+    // the ring is drawn out there.
+    // The cloud storm grows with the ring: a faint wisp when space first tears, thickening as the ring steadies; it
+    // thins away as the ring gives way.
+    float stood = Stood(look) * volumes;
+    if (r > 2.05)
+    {
+        // Out here there is only the cloud ring and, once it has shut, the shock wave.
+        float4 far1 = CloudRing(xyPlane, through, look, stood, side);
+        if (look.stage > 2.0)
+            far1.rgb += ShockVolume(xyPlane, through, saturate((look.stage - 2.0) / SHOCK_SPAN), look, side) * volumes + BangGlow(xyPlane, through, look);
+        return far1;
+    }
+    float2 dir = xy / r;
+    float flare = Flare(look.stage) + look.burst;
+    look.burst = flare;
+
+    // The edge, held by points that each tear at their own time: ragged where it is still tearing, d = outside it in radii.
+    float moving;
+    float R = EdgeRadius(dir, look, moving);
+    // Restless whenever it isn't simply holding open (the stage arrives packed, so 1 is only nearly 1).
+    float unsettled = Unsettled(moving, look);
+    float open = step(0.002, R);
+    float d = open > 0.0 ? r - R * Wobble(dir, unsettled, look) : r;
+    float inside = open * smoothstep(0.006, -0.006, d);
+
+    // Before it has torn, only a faint glow where space is gathering. Hottest where it is tearing.
+    // Burning unevenly: stretches of the edge flare white while others smoulder, and the stretches crawl.
+    float burn = Cloud(float3(dir * 2.2 + 0.4, look.time * 0.35 + r * 0.5));
+    float uneven = lerp(1.0, 0.15 + 1.9 * burn * burn, unsettled > 0.0 ? 0.85 : 0.45);
+    float3 light = open > 0.0 ? Rim(d, dir, look) * (0.55 + 1.6 * moving) * uneven : look.rimTint * exp(-r * r * 40.0) * 2.5 * flare * (1.0 - 0.80 * Dark(look.stage));
+    light += Bolt(xy, look);
+    light += look.rimTint * exp(-r * r * 9.0) * 0.10 * saturate(1.2 - look.stage) * smoothstep(0.0, WARP_UNTIL, look.stage);
+    // Space being gathered: a faint, broken shimmer drawn inwards, strongest just before it tears.
+    float s0 = look.stage;
+    float gather = s0 < WARP_UNTIL ? s0 / WARP_UNTIL : s0 < 0.55 ? 1.0 - (s0 - WARP_UNTIL) / (0.55 - WARP_UNTIL) : 0.0;
+    if (s0 > 2.0) gather = 0.6 * pow(1.0 - saturate((s0 - 2.0) / (AFTER_UNTIL - 2.0)), 2.0);   // the settling after it shuts
+    if (gather > 0.0)
+    {
+        float bands = pow(0.5 + 0.5 * sin(r * 14.0 + look.time * 5.0 + CloudNoise(float3(dir * 0.8, look.time * 0.1)) * 7.0), 6.0);
+        float broken = Cloud(float3(dir * 1.3 + 0.2, r * 1.5 - look.time * 0.25));
+        light += look.rimTint * bands * broken * broken * exp(-r * 1.6) * smoothstep(1.5, 0.2, r) * gather * (0.30 + 0.45 * Dark(s0));
+    }
+    // The shock ring it leaves when it pinches shut.
+    if (look.stage > 2.0)
+    {
+        // The shock wave as it pinches shut: a blinding flash, then a vast rippling sheet of cloudy gas tearing outwards
+        // on its own tilted plane (ShockVolume).
+        float k = saturate((look.stage - 2.0) / SHOCK_SPAN);
+        float flash = exp(-r * r * (2.0 + 30.0 * k)) * pow(1.0 - saturate(k * 3.0), 3.0) * 6.0;
+        light += lerp(look.rimTint, float3(0.85, 0.93, 1.0), 0.65) * flash + ShockVolume(xyPlane, through, k, look, side) * volumes + BangGlow(xyPlane, through, look);
+    }
+    float cover = saturate(dot(light, float3(0.2, 0.35, 0.45)));
+    // Dark energy: it doesn't shine, it swallows. A ragged darkness gathers where it will tear and bleeds out round it,
+    // putting out the stars behind, in slow tongues that reach and draw back.
+    float dark = Dark(s0) * smoothstep(0.06, 0.34, s0);
+    if (dark > 0.0)
+    {
+        float tongues = Cloud(float3(Turn(dir, r * 1.1 - look.time * 0.10) * 0.55 + 0.1, r * 0.35 - look.time * 0.09));
+        float reach = 0.26 + 0.85 * tongues * tongues;
+        cover = max(cover, dark * 0.94 * exp(-pow(max(d, 0.0) / reach, 1.4)) * (1.0 - smoothstep(1.5, 2.0, r)));
+    }
+
+    if (d < 0.012)
+    {
+        // From behind it looks the same, a funnel going in, but dark grey-red inside: the wrong side of a one-way door.
+        WormholeLook inner = look;
+        if (front < 0.5 || EMBER > 0.5)
+        {
+            inner.deepTint = float3(0.09, 0.015, 0.015);
+            inner.rimTint = float3(0.30, 0.05, 0.04);
+            inner.lightTint = float3(0.42, 0.08, 0.06);
+        }
+        // Seen through the surface across it: the ripples bend the way in, gather its light on their crests like water over
+        // sand, and catch a breath of the ring's own light. By the ring it starts to turn up into the torus.
+        float height;
+        float2 lean = Ripple(xy, 0.0, look, height);
+        float edge = min(d, 0.0);
+        float2 tilt = lean + dir * 0.55 * exp(edge / 0.10);
+        // (Right at the eye the surface lets go, or the whole view would rock as it is crossed.)
+        float settled = smoothstep(0.0, 0.9, look.eyeOut);
+        tilt *= settled; height *= settled;
+        float3 bent = normalize(ray + float3(tilt * 0.060, 0.0));
+        // From afar, a funnel of gas. As the eye comes up to it, the tunnel itself: the very one the ride shows, at the same
+        // place, so going through the plane changes nothing.
+        float near1 = front > 0.5 || FROM_BEHIND > 0.5 ? 1.0 - smoothstep(0.9, 3.1, look.eyeOut) : 0.0;
+        float3 within = float3(0.0, 0.0, 0.0);
+        if (near1 < 1.0) within = Interior(float3(xy + tilt * 0.022, 0.0), bent, inner, steps);
+        if (near1 > 0.0)
+        {
+            WormholeLook ride = look;
+            ride.ride = 1.0; ride.bend = 0.0; ride.burst = 0.0;
+            if (STORM > 0.5) StormTints(ride);
+            float gone;
+            float2 from = xy + tilt * 0.012;
+            bent = normalize(ray + float3(tilt * 0.016, 0.0));   // far down a straight tunnel a little bending goes a long way
+            // An entrance is the tunnel's back end; an exit its front end, and the tunnel lies the other way round.
+            // Into its back one goes as into an entrance, seen the other way round.
+            bool behind = FROM_BEHIND > 0.5 && front < 0.5, leaving = look.way < -0.5 && !behind;
+            float3 at1 = float3(leaving || behind ? -from.x : from.x, from.y, look.tunnelZ);
+            float3 to1 = leaving ? float3(-bent.x, bent.y, -bent.z) : float3(behind ? -bent.x : bent.x, bent.yz);
+            float3 ahead1 = Tunnel(at1, to1, PlanRoute(ride), ride, leaving ? -1e4 : look.tunnelZ - 1e-3, leaving ? look.tunnelZ + 1e-3 : 1e4, gone);
+            within = lerp(within, ahead1 * TUNNEL_GAIN, near1);
+        }
+        within = lerp(within, look.rimTint * dot(within, float3(0.5, 0.7, 0.6)) * 1.8, 0.96 * dark);   // nothing but red in there at first
+        light += within * max(1.0 + 0.34 * height, 0.2) * inside * (front < 0.5 ? lerp(0.6, 1.0, near1) : 1.0) * (1.0 - 0.55 * dark);   // and darker from behind, and at first
+        float crest = saturate(height);
+        light += lerp(look.rimTint, Heat(float3(0.80, 0.92, 1.0), look), 0.30) * crest * crest * (0.016 + 0.055 * exp(edge / 0.40)) * inside;
+        // Gloss: the inside of the edge is a curved, glassy surface. A sheen just inside it, and a highlight that catches
+        // the light from one side and slowly slides round. (No second bright line: it read as a double ring.)
+        if (d < 0.0)
+        {
+            float angle = atan2(dir.y, dir.x);
+            float sheen = exp(d / 0.06) * inside;
+            float catchLight = pow(saturate(dot(dir, float2(-0.55, 0.83)) * 0.5 + 0.5), 7.0)
+                             + 0.6 * pow(0.5 + 0.5 * cos(angle - look.time * 0.23 - 2.0), 14.0);
+            float3 gloss = lerp(look.rimTint, Heat(float3(0.92, 0.96, 1.0), look), 0.55);
+            light += gloss * sheen * (0.08 + 0.75 * catchLight) * smoothstep(0.35, 1.0, R);
+        }
+        cover = max(cover, inside);
+    }
+    if (d > -0.004 && open > 0.0)
+    {
+        // The filaments grow where it has opened, and thrash as it closes.
+        float thrash = look.stage > 1.0 ? 1.0 + 1.5 * (look.stage - 1.0) : 1.0;
+        // Everything drawn only near the ring fades to nothing before the far zone begins (r 2.05): no seam, at any angle.
+        float nearFade = 1.0 - smoothstep(1.55, 2.0, r);
+        float3 corona = Corona(max(d, 0.0), dir, 0.9 * thrash, look) * smoothstep(1.0, 0.35, d) * smoothstep(0.35, 1.0, R) * 0.7 * nearFade;
+        // Depth: two more veils of filaments a little behind the plane and a little in front, each seen along the eye's
+        // ray, so they slide against each other as you move round it, dimmer and deeper-coloured the further back.
+        if (abs(ray.z) > 0.15)
+        {
+            corona += CoronaLayer(xy + ray.xy / ray.z * 0.20, 1.6 * thrash, 0.20, 0.37, look) * lerp(float3(1.0, 1.0, 1.0), look.deepTint * 3.0, 0.35) * nearFade;
+            corona += CoronaLayer(xy - ray.xy / ray.z * 0.10, -0.7 * thrash, 0.13, 0.71, look) * nearFade;
+        }
+        light += corona;
+        cover = max(cover, saturate(dot(corona, float3(0.25, 0.35, 0.40))) * 0.6);
+    }
+    // The cloud storm round the rim, over everything behind it (only while the ring stands; it thins as it gives way).
+    float4 storm = CloudRing(xyPlane, through, look, stood, side);
+    light = light * (1.0 - storm.w) + storm.rgb;
+    cover = 1.0 - (1.0 - cover) * (1.0 - storm.w);
+    return float4(light, cover);
+}
+
+// How far the opening's surface reaches (FieldMesh.Outer): what it draws fades out softly before that edge, so a wave or
+// cloud seen at a grazing angle never ends in a hard line.
+#define SURFACE_OUTER 14.0
+
+// The whole mouth as seen at one point of its plane (MouthCore), faded out towards the edge of its surface.
+float4 Mouth(float2 xy, float3 ray, float front, WormholeLook look, int steps)
+{
+    float edge = 1.0 - smoothstep(SURFACE_OUTER * 0.7, SURFACE_OUTER * 0.98, length(xy));
+    return MouthCore(xy, ray, front, look, steps) * edge;
+}
+// ---- end of Wormhole/WormholeField.hlsli ----
+
+// ---- Solid things ----
+// A mouth is a hole in space: what has gone through it is in there, seen through the opening and nowhere else, though the
+// game still has it standing behind the opening. So the mouth, its shroud and the tunnel look themselves how far off the
+// solid thing in a pixel is, and on which side of the opening.
+#define NOTHING_THERE 1e6f
+#define SHROUD_WIDTH 1.5f        // FieldMesh.Shroud
+#define SHROUD_LENGTH 8.0f
+#define SHIP_WIDTH 1.2f          // what passes through is never further from the axis than this
+
+// How far off along the line of sight, in radii.
+float SolidAt(float2 pixel, float3 screenRay, float radius)
+{
+#ifdef USES_DEPTH_BUFFER
+    float hw = DepthBuffer[uint2(pixel)].r;
+    if (hw > 0.0f)
+        return ComputeZDepth(hw) * length(screenRay) / radius;
+#endif
+    return NOTHING_THERE;
+}
+
+// How little the game's upscaler may trust what it remembers of a pixel, 0..1. It goes by how solid things move, and our own
+// surfaces have no such motion: where the tunnel's wall was and open space is now, it would keep rags of the wall.
+static float Forget = 0.0f;
+// In a pixel where nothing of ours is drawn the game drops what we say: this much of the scene itself is drawn over it then.
+#define BARELY 0.004f
+
+// Ships further off than this in the tunnel are lost in the mist, in radii (Course.Mist).
+float Veil(float away, float radius)
+{
+    float mist = max(350.0f / radius, 5.0f);
+    return smoothstep(0.6f * mist, mist, away);
+}
+
+// ---- The light on a ship in the tunnel ----
+// Bright gas streams back along the hull. No light of the game's reaches far enough for that, so it is laid over what is
+// already drawn: from the depth of a pixel and of those beside it come the place of every bit of a ship and the way it faces.
+float3 PlaceAt(int2 pixel)
+{
+#ifdef USES_DEPTH_BUFFER
+    float hw = DepthBuffer[uint2(max(pixel, int2(0, 0)))].r;
+    return (hw > 0.0f ? ComputeZDepth(hw) : 1e6f) * ComputeScreenRay(ScreenToUV(float2(pixel)));
+#else
+    return float3(0.0f, 0.0f, -1e6f);
+#endif
+}
+
+// p: the place in the tunnel, its way of travel as z, in radii; away: how far off, in metres; scene: the pixel as the game has lit it.
+float3 HullLight(float2 pixel, float3 p, float away, bool indoors, float3 scene, WormholeLook look)
+{
+    // Not in the cabin round the player's eyes, nor on their own hands.
+    float there = indoors ? smoothstep(18.0f, 30.0f, away) : smoothstep(2.0f, 6.0f, away);
+    if (there <= 0.0f) return float3(0.0f, 0.0f, 0.0f);
+    int2 at = int2(pixel);
+    float3 here = PlaceAt(at), left = PlaceAt(at - int2(1, 0)), right = PlaceAt(at + int2(1, 0)), up = PlaceAt(at - int2(0, 1)), down = PlaceAt(at + int2(0, 1));
+    // Of each pair the one on the same face, or every edge would shine wrongly.
+    float3 dx = abs(left.z - here.z) < abs(right.z - here.z) ? here - left : right - here;
+    float3 dy = abs(up.z - here.z) < abs(down.z - here.z) ? here - up : down - here;
+    float3 n = cross(dx, dy);
+    n = length(n) > 1e-9f ? normalize(n) : -normalize(here);
+    n = dot(n, here) > 0.0f ? -n : n;
+    float facing = saturate(dot(n, -normalize(here)));
+    float sideways = 1.0f - abs(dot(n, AxisAhead));                 // the bow and the stern stay dusky
+    float stream = smoothstep(0.55f, 0.85f, CloudNoise(float3(p.xy * 0.55f, p.z * 0.32f + look.time * 1.9f)));
+    float flash = pow(max(0.0f, sin(look.time * 1.7f) * sin(look.time * 2.9f + 1.0f)), 14.0f) * 3.0f;
+    float edge = pow(1.0f - facing, 3.0f);
+    // The hull's own paint, as far as the light on it tells.
+    float bright = max(scene.r, max(scene.g, scene.b));
+    float3 paint = lerp(float3(0.42f, 0.42f, 0.42f), scene / max(bright, 1e-4f) * 0.60f, 0.45f * saturate(bright * 200.0f));
+    return there * (paint * (look.rimTint * (0.05f + 0.24f * sideways * stream + 0.5f * flash * sideways) + look.deepTint * 0.10f)
+                    + look.rimTint * edge * (0.14f + 0.40f * stream));
+}
+// How much of the pixel itself goes into what is laid over it: next to nothing, but the game drops what covers nothing.
+#define OVER 0.05f
+
+// Where the mist inside hides a ship from those who look in, in radii (Doorway.Deep).
+float Deep(float radius) { return min(1.5f, 160.0f / radius); }
+
+// Whether a solid thing (a point of it, with the opening at z = 0 and the tunnel along +z) belongs to a ship that has gone in.
+bool GoneIn(float3 p, float side) { p.z *= side; return p.z > 0.0f && p.z < SHROUD_LENGTH && dot(p.xy, p.xy) < SHIP_WIDTH * SHIP_WIDTH; }
+
+void __MaterialPixel(
+    const in StageTransfer input,
+    const in SafeZoneFieldMaterial materialInstance,
+    const in ColorScaleCustomData entityInstanceCustomData,
+    const in EmptyCustomData instanceCustomData,
+    const in EmptyCustomData globalCustomData,
+    inout MaterialOutputInterface output)
+{
+    float2 screenUV = ScreenToUV(input.PositionScreenSpace.xy);
+    float3 screenRay = ComputeScreenRay(screenUV);
+    float3 eyeRay = normalize(screenRay);
+    float3 normal = normalize(input.Custom.NormalView);
+    float2 at = input.Custom.TexCoordFar;
+    int steps = (int)materialInstance.CollisionHighlightDistance;
+
+    uint packed = entityInstanceCustomData.PackedColor;
+    WormholeLook look;
+    look.rimTint = float3(materialInstance.UVScale.x, materialInstance.UVScale.y, materialInstance.HighlightStrength);
+    look.deepTint = float3(0.20f, 0.13f, 0.42f);
+    look.lightTint = float3(1.0f, 0.74f, 0.66f);
+    float way = materialInstance.HighlightFalloffPower;
+    if (way < -1.5f)
+    {
+        EmberNow = 1.0f;   // the way out of the dark passage
+        way = -1.0f;
+    }
+    look.time = fmod(Engine_.AnimationFrameTime, 3600.0f);
+    look.burst = 0.0f;
+    look.stage = float(packed & 0x3FFFu) / 16383.0f * 2.6f;
+    look.seed = float((packed >> 14) & 63u);
+    look.arcDir = float((packed >> 20) & 63u);
+    look.arcLife = float((packed >> 26) & 63u) / 63.0f;
+    look.wakeAt = float2(0.0f, 0.0f);
+    look.wakeAge = -1.0f;
+    uint sizeBits = asuint(entityInstanceCustomData.Scale);
+    bool isTunnel = materialInstance.RefractiveIndex > 1.5f && materialInstance.RefractiveIndex < 2.5f;
+    bool passing = !isTunnel && (sizeBits & 0x200u) != 0u, aboard = !isTunnel && (sizeBits & 0x400u) != 0u;
+    float side1 = !isTunnel && (sizeBits & 0x800u) != 0u ? -1.0f : 1.0f;   // which side of the opening they are on once in
+    if (isTunnel && way > 2.0f)
+    {
+        StormNow = 1.0f;
+        StormTints(look);
+    }
+    if (!isTunnel && (sizeBits & 1u) != 0u)
+    {
+        look.wakeAt = (float2(float((sizeBits >> 1) & 15u), float((sizeBits >> 5) & 15u)) - 7.0f) / 7.0f;
+        look.wakeAge = float(packed >> 20) / 4095.0f * 7.0f;
+        look.arcDir = 0.0f;
+        look.arcLife = 0.0f;
+    }
+    // Shown as it was made the tunnel needs no lifting: 3 and 0.7 are guesses at what the game's eye would do to it.
+    Strength = max(materialInstance.EmissivityStrength, 0.001f);
+    Eye = Post_.Contrast > 500.0f ? exp2(Post_.Contrast - 1000.0f) : 0.0f;
+    float lift = Eye > 0.0f ? 1.0f / 3.0f : 1.0f, stormLift = Eye > 0.0f ? 1.0f : 0.7f;
+    TunnelGain = materialInstance.AnimationSpeed.x * lift * (isTunnel && StormNow > 0.5f ? stormLift : 1.0f);
+    look.ride = 0.0f;
+    look.way = way;
+    look.bend = 1.0f;
+    look.eyeOut = 99.0f;
+    look.tunnelZ = 0.0f;
+    look.path = -1.0f;
+    look.cells = 0.0f;
+    look.routeSeed = 0.0f;
+    // A new pattern every frame: the game's own anti-aliasing then blends it away.
+    look.dither = frac(52.9829189f * frac(dot(input.PositionScreenSpace.xy, float2(0.06711056f, 0.00583715f))) + float(Engine_.FrameId & 255u) * 0.618034f);
+
+    float4 result;
+    float3 across = normalize(input.Custom.TangentView.xyz);
+    float3 upward = cross(normal, across);
+    // The axis points at the viewer, and the tunnel runs the other way.
+    float3 ray = float3(dot(eyeRay, across), dot(eyeRay, upward), -dot(eyeRay, normal));
+    float surfaceAt = input.PositionScreenSpace.w * length(screenRay) / entityInstanceCustomData.Scale;
+    float solidAt = SolidAt(input.PositionScreenSpace.xy, screenRay, entityInstanceCustomData.Scale);
+    output.NormalView = normal;
+    output.Color = (ColorLinearPremultiplied)float4(0.0f, 0.0f, 0.0f, 0.0f);
+    output.ColorOpacity = 0.0f;
+    if (materialInstance.RefractiveIndex > 3.5f)
+    {
+        // A bolt: a jagged line that jumps to a new path twice as it flickers out, with finer ones branching off.
+        float life = float(packed & 0xFFu) / 255.0f, seed1 = float((packed >> 8) & 0xFFu) + floor(life * 2.99f) * 17.0f;
+        bool second = at.x > 1.5f;
+        float s1 = second ? at.x - 2.0f : at.x;
+        float ends = smoothstep(0.0f, 0.06f, s1) * smoothstep(1.0f, 0.90f, s1);
+        float jag = 0.0f, size1 = 0.46f, often = 5.0f;
+        for (int o1 = 0; o1 < 4; o1++)
+        {
+            float cell = s1 * often, k1 = floor(cell);
+            float2 key = float2(k1 + 31.0f * float(o1), seed1 + (second ? 9.0f : 0.0f));
+            jag += (lerp(Hash(key), Hash(key + float2(1.0f, 0.0f)), frac(cell)) - 0.5f) * size1;
+            size1 *= 0.5f; often *= 2.3f;
+        }
+        float off1 = abs(at.y - jag * ends), glow1 = 0.0f;
+        float fork = s1 * 3.0f, stem = floor(fork);
+        float twig = abs(at.y - (jag * ends + (frac(fork) * (Hash(float2(stem, seed1 + 3.0f)) - 0.5f) * 1.5f + 0.08f * (Hash(float2(floor(s1 * 40.0f), seed1)) - 0.5f))));
+        float bright = exp(-life * 2.6f) * (0.55f + 0.45f * Hash(float2(floor(life * 11.0f), seed1)));
+        glow1 = exp(-off1 * off1 / 0.00045f) * 5.0f + exp(-off1 / 0.045f) * 0.55f + exp(-twig * twig / 0.00018f) * 1.3f * step(0.45f, Hash(float2(stem, seed1 + 8.0f)));
+        glow1 *= bright * smoothstep(1.0f, 0.7f, abs(at.y));
+        Forget = saturate(glow1);
+        result = float4(AsMade(float3(0.72f, 0.70f, 1.0f) * glow1), saturate(glow1 * 0.5f));
+    }
+    else if (materialInstance.RefractiveIndex > 2.5f)
+    {
+        // The shroud: where a ship that has gone in would be seen from outside, the sky that is behind it.
+        float3 sky = SampleSkyboxColor(screenUV) / max(materialInstance.EmissivityStrength, 0.001f);
+        float wall = floor((at.x + 8.0f) / 16.0f), u = at.x - wall * 16.0f;
+        float3 p = wall < 0.5f ? float3(SHROUD_WIDTH, u, at.y) : wall < 1.5f ? float3(-SHROUD_WIDTH, u, at.y)
+                 : wall < 2.5f ? float3(u, SHROUD_WIDTH, at.y) : wall < 3.5f ? float3(u, -SHROUD_WIDTH, at.y)
+                 : float3(u, at.y, wall < 4.5f ? SHROUD_LENGTH : -SHROUD_LENGTH);
+        // Each line of sight is drawn once, from the wall it leaves the box by.
+        float leaves = wall < 0.5f ? ray.x : wall < 1.5f ? -ray.x : wall < 2.5f ? ray.y : wall < 3.5f ? -ray.y : wall < 4.5f ? ray.z : -ray.z;
+        float3 eye = p - ray * surfaceAt;
+        // Only the ship that goes through, as deep and as wide as it is (Wake.PackRoom): whoever else is about there is seen.
+        float3 solid = eye + ray * solidAt;
+        float roomDeep = float((packed >> 20) & 63u) / 7.875f, roomWide = float(packed >> 26) / 50.0f;
+        // Masked only from a viewer looking IN through the opening (eye on the near side), never from the ship's own crew (aboard)
+        // or from anyone on the same side as it — so flying in through the back, you see your own ship the whole way.
+        bool hide = passing && !aboard && eye.z * side1 < 0.0f && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
+        if (hide && eye.z * ray.z < 0.0f)
+        {
+            // Through the opening it is seen, and the opening draws it. From behind, a gate's other face is in the way.
+            float2 through = eye.xy - ray.xy * (eye.z / ray.z);
+            float stir1;
+            float2 way1 = through / max(length(through), 1e-4f);
+            hide = length(through) > EdgeRadius(way1, look, stir1) || (eye.z * side1 > 0.0f && abs(way) > 0.5f);
+        }
+        Forget = hide ? 1.0f : 0.0f;
+        result = hide ? float4(min(sky, 4.0f), 1.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    else if (materialInstance.RefractiveIndex > 0.5f && materialInstance.RefractiveIndex < 1.5f)
+    {
+        // A card: each line of sight is drawn from the one it crosses more squarely, so exactly once.
+        bool second = at.x > 16.0f;
+        float3 p = second ? float3(at.x - 32.0f, 0.0f, at.y) : float3(0.0f, at.x, at.y);
+        bool mine = second ? abs(ray.y) > abs(ray.x) : abs(ray.x) >= abs(ray.y);
+        bool gate = abs(way) < 0.5f;
+        look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
+        result = mine ? CardVolume(p, ray, look) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+        result.rgb = AsMade(result.rgb);
+    }
+    else
+    {
+        if (materialInstance.RefractiveIndex > 1.5f)
+        {
+            // The eye is inside: where it is, worked out from the place on the box it looks at.
+            float far1 = surfaceAt;
+            float wall = floor((at.x + 8.0f) / 16.0f), u = at.x - wall * 16.0f;
+            float3 p = wall < 0.5f ? float3(1.5f, u, at.y) : wall < 1.5f ? float3(-1.5f, u, at.y)
+                     : wall < 2.5f ? float3(u, 1.5f, at.y) : wall < 3.5f ? float3(u, -1.5f, at.y)
+                     : float3(u, at.y, wall < 4.5f ? 32.0f : -32.0f);
+            float3 eye = p - ray * far1;
+            // The box stands on an end of the tunnel while that is near, else on the ship. held: where the end is in the gas.
+            uint stands = sizeBits & 3u;
+            float held = float(packed >> 18) / 160.0f * (stands < 2u ? -1.0f : 1.0f);
+            if ((stands & 1u) == 0u) eye.z += held;
+            bool far2 = (packed >> 18) >= 16383u;
+            float backZ = stands < 2u && !far2 ? held : -1e4f, frontZ = stands >= 2u && !far2 ? held : 1e4f;
+            float veil = 1.0f, hull = 0.0f;
+            float3 p1 = eye + ray * solidAt;
+            if (solidAt < far1)
+            {
+                // Something solid stands before the wall. In the tunnel it is simply there. Outside an end it shows through that
+                // end only; past its edge the wall is in the way.
+                float endZ = p1.z < backZ ? backZ : p1.z > frontZ ? frontZ : 0.0f;
+                bool outside = p1.z < backZ || p1.z > frontZ;
+                if (!outside) veil = Veil(solidAt, entityInstanceCustomData.Scale);
+                hull = outside ? 0.0f : (1.0f - veil) * smoothstep(0.0f, 0.2f, min(p1.z - backZ, frontZ - p1.z));
+                if ((outside && length(eye.xy + ray.xy * ((endZ - eye.z) / (abs(ray.z) > 1e-5f ? ray.z : 1e-5f))) < 0.9f))
+                    return;
+            }
+            look.ride = 1.0f;
+            look.cells = float((sizeBits >> 2) & 63u);
+            look.routeSeed = float((sizeBits >> 8) & 15u);
+            look.path = float(packed & 0x3FFFFu) / 128.0f;
+            if (look.cells < 0.5f)
+            {
+                // At a mouth's plane nothing lies ahead, and the field says how long ago a ship broke the surface.
+                look.wakeAge = (packed & 0x3FFFFu) == 0u ? -1.0f : (float(packed & 0x3FFFFu) - 1.0f) / 1024.0f;
+                look.path = -1.0f;
+            }
+            AxisAcross = across; AxisUpward = upward; AxisAhead = -normal;
+            SkyGain = 1.0f / max(materialInstance.EmissivityStrength, 0.001f);   // the sky's own brightness, whatever the effect's
+            float2 lean = float2(0.0f, 0.0f);
+            result = float4(0.0f, 0.0f, 0.0f, 0.0f);
+            if (veil > 0.0f)
+            {
+            result = Passage(eye, ray, look, backZ, frontZ, lean);
+            result.rgb = AsMade(result.rgb * TunnelGain);
+            // Wide open space: nothing of the wall that may have been here a moment ago.
+            float open1 = 1.0f - result.w;
+            Forget = max(0.2f, smoothstep(0.02f, 0.30f, open1));
+            // Through an end is what really stands there: the stars, the ship's bow. The ripples on its surface bend it.
+#ifdef USES_LBUFFER
+            float away = (1.0f - result.w) * smoothstep(0.0f, 0.004f, length(lean));
+            float3 bent = eyeRay + across * lean.x + upward * lean.y;
+            if (away > 0.002f && bent.z < -0.01f)
+            {
+                float2 bentUV = ComputeUV(bent / -bent.z);
+                float sound = ComputeRefractionFalloff(bentUV, input.PositionScreenSpace.w, 0.1f);
+                result.rgb += ApplyRefractionFalloff(screenUV, LBuffer.SampleLevel(LinearSampler, bentUV, 0).rgb, sound) * away / max(materialInstance.EmissivityStrength, 0.001f);
+                result.w += away;
+            }
+            if (result.w < BARELY)
+            {
+                result.rgb += LBuffer.SampleLevel(LinearSampler, screenUV, 0).rgb * (BARELY - result.w) / max(materialInstance.EmissivityStrength, 0.001f);
+                result.w = BARELY;
+            }
+#endif
+            result *= veil;
+            }
+#ifdef USES_LBUFFER
+            if (hull > 0.0f && materialInstance.AnimationSpeed.y > 0.0f)
+            {
+                float3 scene = LBuffer.SampleLevel(LinearSampler, screenUV, 0).rgb;
+                float3 lit = AsMade(HullLight(input.PositionScreenSpace.xy, p1, solidAt * entityInstanceCustomData.Scale, (sizeBits & 0x1000u) != 0u, scene, look) * TunnelGain * materialInstance.AnimationSpeed.y);
+                result.rgb += (lit + scene * OVER / max(materialInstance.EmissivityStrength, 0.001f)) * hull;
+                result.w += OVER * hull;
+                Forget = max(Forget * veil, 0.35f * hull);   // it runs, and the hull under it stands
+            }
+#endif
+            if (result.w <= 0.0f) return;
+        }
+        else
+        {
+            // A gate opens into its tunnel from either side; on the far side it streams out towards the eye.
+            bool gate = abs(way) < 0.5f;
+            float3 thing = float3(at, 0.0f) + ray * (solidAt - surfaceAt);
+            bool inside = passing && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1);
+            if (solidAt < surfaceAt && !inside)
+                return;
+            float front = gate ? 1.0f : step(0.0f, ray.z);
+            look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
+            float3 seen = float3(ray.xy, abs(ray.z));
+            // Close to, the opening shows the tunnel itself, with the sky in it.
+            look.eyeOut = surfaceAt * abs(ray.z);
+            // The tunnel's own axes: out of an exit, and into the back of any mouth but a gate's, it runs the other way round.
+            bool back1 = !gate && front < 0.5f, turned1 = back1 || (!gate && way < -0.5f);
+            BehindNow = back1 ? 1.0f : 0.0f;
+            StormNow = back1 || EmberNow > 0.5f ? 1.0f : 0.0f;
+            TunnelGain = materialInstance.AnimationSpeed.x * lift * (StormNow > 0.5f ? stormLift : 1.0f);
+            AxisAcross = turned1 ? -across : across; AxisUpward = upward; AxisAhead = turned1 ? normal : -normal;
+            SkyGain = 1.0f / max(materialInstance.EmissivityStrength, 0.001f);
+            result = Mouth(at, seen, front, look, steps);
+            result.rgb = AsMade(result.rgb);
+
+            // The shield's refraction, as a lens: strongest at the tear, across the whole opening from behind, outside it only close by.
+            // Space bends round it: the warp as it forms, closes and leaves its shock ring, and from behind a lens.
+            float r = length(at);
+            float moving;
+            float R = EdgeRadius(at / max(r, 1e-4f), look, moving);
+            if (inside && solidAt > surfaceAt && (front > 0.5f) == (side1 > 0.0f))
+            {
+                // A ship in there: clear to those aboard, fading into the mist for those who look in.
+                float seen1 = aboard ? 1.0f : 1.0f - smoothstep(0.30f * Deep(entityInstanceCustomData.Scale), Deep(entityInstanceCustomData.Scale), abs(thing.z));
+                float clear1 = seen1 * smoothstep(R, R - 0.06f, r);
+                result *= 1.0f - clear1;
+#ifdef USES_LBUFFER
+                if (clear1 > 0.0f && materialInstance.AnimationSpeed.y > 0.0f)
+                {
+                    WormholeLook within1 = look;
+                    if (StormNow > 0.5f) StormTints(within1);
+                    float3 scene = LBuffer.SampleLevel(LinearSampler, screenUV, 0).rgb;
+                    float3 lit = HullLight(input.PositionScreenSpace.xy, turned1 ? float3(-thing.x, thing.y, -thing.z) : thing, solidAt * entityInstanceCustomData.Scale, false, scene, within1) * TunnelGain * materialInstance.AnimationSpeed.y;
+                    lit = AsMade(lit * (aboard ? 1.0f : 1.7f));   // (seen from out in the sunlight it would look all but black)
+                    clear1 *= smoothstep(0.0f, 0.2f, abs(thing.z));
+                    result.rgb += (lit + scene * OVER / max(materialInstance.EmissivityStrength, 0.001f)) * clear1;
+                    result.w += OVER * clear1;
+                }
+#endif
+            }
+            float lens = r < R ? (1.0f - front) * smoothstep(0.15f, 0.95f, r) * 0.6f : (1.0f - smoothstep(1.0f, 1.28f, r)) * step(0.8f, R) * 0.5f;
+            float2 shockDir;
+            float warp = Warp(r, ShockR(at, gate ? seen : ray, look, shockDir), look);
+#ifdef USES_LBUFFER
+            // What is behind is looked up where space was pushed from, by the same measure as in the preview. (The shield's own
+            // refraction goes by the slope alone: far off, where a wave should hardly stir the stars, it stood there like glass.)
+            float pull = warp * 3.0f + lens * 0.10f;
+            float bends = smoothstep(0.0015f, 0.020f, abs(pull)) * (1.0f - result.w);
+            float3 outward = (across * at.x + upward * at.y) / max(r, 0.001f);
+            float3 from = normalize(eyeRay * surfaceAt - outward * pull);
+            if (bends > 0.004f && from.z < -0.01f)
+            {
+                float2 fromUV = ComputeUV(from / -from.z);
+                float sound = ComputeRefractionFalloff(fromUV, input.PositionScreenSpace.w, 0.1f);
+                float3 scene = ApplyRefractionFalloff(screenUV, LBuffer.SampleLevel(LinearSampler, fromUV, 0).rgb, sound);
+                if (passing)
+                {
+                    // Not the ship that has gone in: it isn't there for those outside.
+                    float there = SolidAt(UVToScreen(saturate(fromUV)), ComputeScreenRay(fromUV), entityInstanceCustomData.Scale);
+                    float3 fromRay = float3(dot(from, across), dot(from, upward), -dot(from, normal));
+                    if (there < NOTHING_THERE * 0.5f && GoneIn(float3(at, 0.0f) - ray * surfaceAt + fromRay * there, side1))
+                        scene = min(SampleSkyboxColor(fromUV), 4.0f);
+                }
+                result.rgb += scene * bends / max(materialInstance.EmissivityStrength, 0.001f);
+                result.w = saturate(result.w + bends);
+            }
+#endif
+            // The rim is where the opening's picture ends and space begins: the same there.
+            float band = smoothstep(0.85f, 0.97f, r / max(R, 0.05f)) * (1.0f - smoothstep(1.25f, 1.5f, r / max(R, 0.05f)));
+            Forget = max(0.35f * result.w, 0.7f * band);   // (it has no motion of its own to go by, and the view flies past it)
+#ifdef USES_LBUFFER
+            if (band > 0.05f && result.w < BARELY)
+            {
+                result.rgb += LBuffer.SampleLevel(LinearSampler, screenUV, 0).rgb * (BARELY - result.w) / max(materialInstance.EmissivityStrength, 0.001f);
+                result.w = BARELY;
+            }
+#endif
+        }
+    }
+
+    // The light is already what reaches the eye, so it isn't multiplied by the cover.
+    output.NormalView = normal;
+    output.Color = (ColorLinearPremultiplied)float4(result.rgb * materialInstance.EmissivityStrength * INVERSE_COLOR_BOOST, result.w);
+    output.ColorOpacity = result.w;
+}
+
+// The game doesn't sort what is see-through: it averages it, and counts what is further off for less, a hundredth past some
+// 150 m. Seen through a cockpit's glass a tunnel would all but vanish behind the glass's own faint sheen, and the soft glow of
+// a distant mouth would be lost. Ours counts for what it covers, however far it is.
+#ifdef PASS_TRANSPARENT
+#include <Common/TBuffer.hlsli>
+void WormholeTBufferWrite(out TBufferOutput output, float3 color, float3 addColor, float alpha, float linearZ, float weightFactor
+#ifdef WRITE_MOTION_VECTOR
+    , float3 motion
+#endif
+    )
+{
+#ifdef WRITE_MOTION_VECTOR
+    TBufferWrite(output, color, addColor, alpha, 0.0f, weightFactor, motion);
+#else
+    TBufferWrite(output, color, addColor, alpha, 0.0f, weightFactor);
+#endif
+#ifdef FSR_MASKS
+    output.Reactive = Forget;
+    output.TransComp = Forget;
+#endif
+}
+#undef TBufferWrite
+#define TBufferWrite WormholeTBufferWrite
+#endif
+
+#include <Geometry/Passes/Pass_Pixel.hlsli>

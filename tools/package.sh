@@ -3,6 +3,8 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 GAME="C:/Program Files (x86)/Steam/steamapps/common/SpaceEngineers2/Game2"
+# The self-contained shader is kept in the repo (the catalog builds from source without node): made fresh here.
+node tools/inline_shader.js Shaders/Wormhole/WormholePixel.hlsl WormholeContent/Shaders/Wormhole/WormholePixel.hlsl
 dotnet build -c Release --nologo -v q
 dotnet test tests/RulesTests -c Release --nologo -v q
 [ "$1" = "--content" ] || [ ! -f WormholeContent/Content/definitionsets.vrb ] && bash tools/content/build_content.sh

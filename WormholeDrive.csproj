@@ -12,7 +12,7 @@
     <!-- 13, not latest: the game's code generators fail on newer language versions. -->
     <LangVersion>13</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.7.15</Version>
+    <Version>0.7.16</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <NoWarn>$(NoWarn);CS1685</NoWarn>
@@ -26,6 +26,15 @@
   </PropertyGroup>
 
   <Import Project="Game2Dir.local.props" Condition="'$(Game2Dir)' == '' and Exists('Game2Dir.local.props')" />
+  <!-- The plugin catalog's build service (se2pl.dev) names the game folder SE2Bin. -->
+  <PropertyGroup Condition="'$(Game2Dir)' == '' and '$(SE2Bin)' != ''">
+    <Game2Dir>$(SE2Bin)</Game2Dir>
+  </PropertyGroup>
+  <!-- What ships beside the DLL, so a plain build (the catalog's) lays out a working plugin: the block, its sounds, and the
+       one self-contained shader (WormholeContent\Shaders is generated from Shaders\ by tools/inline_shader.js). -->
+  <ItemGroup>
+    <None Update="WormholeContent\WormholeDrive.vrgproj;WormholeContent\Content\**\*;WormholeContent\Shaders\**\*;Sounds\*.ogg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="CheckGame2Dir" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Game2Dir)\Game2.Simulation.dll')">
     <Error Text="Space Engineers 2 not found at '$(Game2Dir)'. Copy Game2Dir.local.props.example to Game2Dir.local.props and put your Game2 folder in it." />
   </Target>

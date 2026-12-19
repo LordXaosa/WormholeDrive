@@ -72,9 +72,25 @@ SE2 Online's dedicated runner loads exactly one plugin (its own), so WormholeDri
      ```
      env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start
      ```
-   - **Windows** — steps are being confirmed against SE2 Online's Windows runner.
+   - **Windows** — see below: the Windows runner replaces this variable with its own hook.
 3. Start it. The log should show `[WormholeDrive] ... loaded`, the blocks added, and `Wormholes running in this world.`
    A wrong path stops the server at once with "Startup hook assembly ... failed to load".
+
+#### Windows dedicated servers
+SE2 Online's Windows runner starts the game with `DOTNET_STARTUP_HOOKS` set to **its own** hook
+(`Y51_SE2Online.StartupHook.dll`), replacing anything you set, so the variable above is lost on Windows (Linux keeps it).
+.NET also reads startup hooks from the game's `runtimeconfig.json` and runs them after the variable's, which works:
+
+- **Server running from its own SE2 game files** (`"GameDirectory"` in `runner.json` points at a Steam install):
+  in that install's `Game2\SpaceEngineers2.runtimeconfig.json`, add inside `"configProperties"` (create it if missing):
+  ```json
+  "STARTUP_HOOKS": "C:\\SE2Server\\WormholeDrive\\WormholeDrive.dll"
+  ```
+  Use your real path, with doubled backslashes and no spaces. A game update or a Steam "verify files" puts the file back,
+  so check it after updates.
+- **The standalone package (bundled `runtime\` folder)**: the runner checks every bundled runtime file's size before it
+  starts, so editing that `runtimeconfig.json` makes it refuse to start. Not supported until SE2 Online's runner passes
+  existing startup hooks along instead of replacing them.
 
 The server's console (and each player's game) says when a newer release is out; set `"CheckForUpdates": false` to turn
 that off.

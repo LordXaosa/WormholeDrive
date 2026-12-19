@@ -144,6 +144,10 @@ public class ConvoyTests
         Assert.False(Footing.Thrown(here, here + new Vector3D(0, 0, 30 * tick), tick, 5));     // later on: a jetpack
         Assert.True(Footing.Thrown(here, here + new Vector3D(0, 0, 6 * tick), tick, 0.1));     // just moved: nobody runs yet
         Assert.False(Footing.Thrown(here, here, 0, 0));
+        // a ship leaving at 50 m/s, read a tick apart from the person on it: one tick of its flight is not a throw
+        Assert.True(Footing.Thrown(here, here + new Vector3D(0, 0, 50 * tick), tick, 0.1));
+        Assert.False(Footing.Thrown(here, here + new Vector3D(0, 0, 50 * tick), tick, 0.1, shipSpeed: 50));
+        Assert.True(Footing.Thrown(here, here + new Vector3D(0, 0, 3), tick, 0.1, shipSpeed: 50)); // metres out still is
         Assert.True(Footing.Flung(new Vector3(0, 0, 100), 5));
         Assert.False(Footing.Flung(new Vector3(0, 6, 0), 5));
     }
