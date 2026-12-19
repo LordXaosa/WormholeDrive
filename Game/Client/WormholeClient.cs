@@ -118,10 +118,14 @@ internal sealed class WormholeClient : IDisposable
             // Sat down, got up, or looks at something else: not a jump to put right.
             (_followed, _lockTold) = (ship, true);
             _lock.Forget();
+            _shipTurns.Clear();
         }
         if (ship == null)
             return;
         WorldTransform at = ship.Data.GetWorldTransform(), eye = camera.Entity.Data.GetWorldTransform();
+        _shipTurns.Enqueue(at.Orientation);
+        while (_shipTurns.Count > 5)
+            _shipTurns.Dequeue();
         double now = _session.Get<IGameTime>().FrameTime.TotalSeconds, before = _lock.MovedAt;
         Pose own = new(eye.Position, eye.Orientation), shown = _lock.Step(now, new Pose(at.Position, at.Orientation), own, watched: _ride != null);
         if (_lock.MovedAt != before)
@@ -171,7 +175,13 @@ internal sealed class WormholeClient : IDisposable
             // With their ship through a wormhole, the player sees the same before and after: the renderer carries on as if nothing
             // had happened (RenderCarryOn). Any other jump is a cut, which it hides by holding the last picture for a few frames.
             if (Hooks.Seamless?.On == true && ours is { _movedWithShip: true })
+            {
                 ours._carried++;
+                // A big turn came with the move (out of a station gate, which faces the other way): the game's chase camera
+                // would swing round after the ship, seen as a barrel roll. Told this one is a cut, it is behind the ship at once.
+                if (ours.ShipTurnedLately() > BigTurnDegrees)
+                    camera.SetNextTransitionNonSmooth();
+            }
             else
                 camera.SetNextTransitionNonSmooth();
         }
@@ -180,6 +190,17 @@ internal sealed class WormholeClient : IDisposable
     }
 
     private bool _movedWithShip;
+    private const double BigTurnDegrees = 30;
+    private readonly Queue<Quaternion> _shipTurns = new(); // the followed ship's last few orientations
+
+    /// <summary>How far, in degrees, the followed ship has turned over the last few frames.</summary>
+    private double ShipTurnedLately()
+    {
+        if (_shipTurns.Count < 2)
+            return 0;
+        Quaternion first = _shipTurns.Peek(), last = _shipTurns.Last();
+        return 2 * Math.Acos(Math.Min(1, Math.Abs(Quaternion.Dot(Quaternion.Normalize(first), Quaternion.Normalize(last))))) * 180 / Math.PI;
+    }
     private int _carried;
     private long _frameAt;
     private readonly Queue<double> _frames = new();
