@@ -34,7 +34,7 @@ Built for game version **4.1.1.97**.
 
 - **Space Engineers 2** (4.1.1.97).
 - **[SE2 Plugin Loader](https://se2pl.dev/)** — the recommended way to load plugins, by the author of SE2 Online.
-- **[SE2 Online](https://se2pl.dev/)** — only for multiplayer (hosting or a dedicated server). Not needed for single player.
+- **[SE2 Online](https://se2pl.dev/plugins/se2online)** — only for multiplayer (hosting or a dedicated server). Not needed for single player.
 
 Everyone on a world with wormhole drives needs this plugin **at the same version** — the host, every player who joins,
 and the dedicated server.
