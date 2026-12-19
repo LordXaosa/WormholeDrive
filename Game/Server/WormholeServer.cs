@@ -49,12 +49,14 @@ internal sealed class WormholeServer
     private List<WormholeDriveComponent> _drives = [];
     private double _now, _drivesAt = double.NegativeInfinity, _panelsAt;
     private long _nextId = 1;
+    private readonly NegativeExits _negative;
 
     private WormholeServer(Session session)
     {
         _session = session;
         _news = new ServerNews(session);
         _planets = new Planets(session);
+        _negative = new NegativeExits(session, Seeds);
         _watch = new MouthWatch(session);
         var journal = new TripJournal(Path.Combine(PluginPaths.Data, "trips.json"), eager: !WormholeDrive.Game.Hooks.SaveTrips.On);
         if (WormholeDrive.Game.Hooks.SaveTrips.On)
@@ -483,9 +485,7 @@ internal sealed class WormholeServer
         var exit = MouthCycle.Standard(plot.Radius, double.PositiveInfinity, Seeds.Next(64));
         Broadcast(hole.Add(_nextId++, path.Entrance, path.Direction, entrance, MouthKind.Entrance, _now));
         Broadcast(hole.Add(_nextId++, path.Exit, path.Direction, exit, MouthKind.Exit, _now));
-        if (Rules.DarkPassage)
-            foreach (Mouth mouth in hole.Mouths)
-                mouth.AddBack();
+        AddBacks(hole);
         _holes.Add(hole);
         if (Rules.NeedsCooling(station: false))
             plot.Drive.Heat = new HeatState(new CoreHeat(Rules.For(plot.Drive.Size)).ToOpen(path.Distance / 1000));
@@ -525,6 +525,7 @@ internal sealed class WormholeServer
         var hole = new Wormhole(_nextId++, null, null, km) { Standing = true };
         Broadcast(hole.Add(_nextId++, aCentre, aAxis, MouthCycle.Standard(radius, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Gate, _now));
         Broadcast(hole.Add(_nextId++, bCentre, bAxis, MouthCycle.Standard(radius, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Gate, _now));
+        AddBacks(hole);
         _holes.Add(hole);
         return hole.Id;
     }
@@ -535,6 +536,7 @@ internal sealed class WormholeServer
         var hole = new Wormhole(_nextId++, a, b, km) { HoldKw = new PowerPrice(Rules).ToHoldGate(km, Math.Max(a.GateMetres, b.GateMetres)) };
         Broadcast(hole.Add(_nextId++, atA.Centre, atA.Axis, MouthCycle.Standard(a.GateMetres / 2, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Gate, _now));
         Broadcast(hole.Add(_nextId++, atB.Centre, atB.Axis, MouthCycle.Standard(b.GateMetres / 2, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Gate, _now));
+        AddBacks(hole);
         _holes.Add(hole);
         (a.GateOpen, a.PartnerId, b.GateOpen, b.PartnerId) = (true, b.GateId, true, a.GateId);
         Log.Write($"Gate {hole.Id} between {a.Name} and {b.Name}: {km:0} km, drawing {hole.HoldKw / 1000:0.0} MW at each end.");
@@ -603,16 +605,20 @@ internal sealed class WormholeServer
     {
         foreach (Wormhole hole in _holes.ToList())
         {
+            // A dark way is its own party's alone: its exit shuts once they are out, though the back they went in by stays (a
+            // station gate's never closes), so it goes by its exit alone.
+            bool dark = hole.DarkSeconds != null && hole.Mouths.Count == 2;
             if (!hole.IsGate && hole.Mouths.Count == 2 && hole.Riding == 0)
             {
                 Mouth entrance = hole.Mouths[0], exit = hole.Mouths[1];
-                if (entrance.Cycle.PhaseAt(entrance.Age(now)) == MouthPhase.Closed && double.IsPositiveInfinity(exit.Cycle.ClosesAt))
+                if ((dark || entrance.Cycle.PhaseAt(entrance.Age(now)) == MouthPhase.Closed) && double.IsPositiveInfinity(exit.Cycle.ClosesAt))
                 {
                     exit.Cycle.CloseAt(exit.Age(now) + ShipExitLinger);
                     _news.ToAll(new News { Closing = new MouthClosing(exit.Id, exit.Cycle.ClosesAt) });
                 }
             }
-            if (hole.Closed(now) && hole.Riding == 0)
+            bool gone = dark ? hole.Mouths[1].Cycle.PhaseAt(hole.Mouths[1].Age(now)) == MouthPhase.Closed : hole.Closed(now);
+            if (gone && hole.Riding == 0)
                 _holes.Remove(hole);
         }
     }
@@ -657,25 +663,30 @@ internal sealed class WormholeServer
             TurnAway(rest, why);
     }
 
-    /// <summary>Where the back of a mouth leads: dug for the first who goes in, and the same for all who follow.</summary>
+    /// <summary>Every mouth of a wormhole gets a back that leads into the dark, if the rules allow the dark passage.</summary>
+    private void AddBacks(Wormhole hole)
+    {
+        if (Rules.DarkPassage)
+            foreach (Mouth mouth in hole.Mouths)
+                mouth.AddBack();
+    }
+
+    /// <summary>
+    /// Where the back of a mouth leads, rolled afresh for every party that goes in (NegativeExits says where): nobody can follow
+    /// anyone through a back, only ride along on the same grid. It always ends at a mouth of its own, which shuts behind them.
+    /// </summary>
     private Wormhole? Beyond(Mouth back)
     {
-        if (back.Beyond is { } there && _holes.Contains(there))
-            return there;
-        double radius = back.Cycle.Radius;
-        if (Ordeal.Somewhere(back.Door.Centre, Rules.DarkMaxKm, Rules.PlanetMarginKm * 1000 + 4 * radius, _planets.All(_now).ToList(), Seeds) is not { } spot)
+        if (_negative.For(back, _holes, Rules, _planets.All(_now).ToList(), Standing()) is not { } way)
         {
-            Log.Write("The dark passage found no clear spot to lead to.");
+            Log.Write($"The back of wormhole {back.Hole.Id} found nowhere clear to lead to.");
             return null;
         }
-        for (int tries = 0; !Apart.Clear(spot, radius, Standing()) && tries < 20; tries++)
-            spot = Ordeal.Somewhere(back.Door.Centre, Rules.DarkMaxKm, Rules.PlanetMarginKm * 1000 + 4 * radius, _planets.All(_now).ToList(), Seeds) ?? spot;
-        double km = (spot - back.Door.Centre).Length() / 1000, usual = Math.Max(Rules.MinTripSeconds, back.Hole.Kilometres / 1000 * Rules.SecondsPer1000Km);
+        double km = (way.Spot - back.Door.Centre).Length() / 1000, usual = Math.Max(Rules.MinTripSeconds, back.Hole.Kilometres / 1000 * Rules.SecondsPer1000Km);
         Wormhole hole = Wormhole.Beneath(_nextId++, back.Hole, back, km, usual * Rules.DarkTimeFactor);
-        Broadcast(hole.Add(_nextId++, spot, back.Door.Axis, MouthCycle.Standard(radius, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Exit, _now));
+        Broadcast(hole.Add(_nextId++, way.Spot, way.Axis, MouthCycle.Standard(back.Cycle.Radius, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Exit, _now));
         _holes.Add(hole);
-        back.Beyond = hole;
-        Log.Write($"The dark passage behind wormhole {back.Hole.Id} leads {km:N0} km away, {usual * Rules.DarkTimeFactor:0} s.");
+        WormholeDrive.WormholePlugin.Say($"Into the back of wormhole {back.Hole.Id}: out {way.Where}, {km:N0} km, {usual * Rules.DarkTimeFactor:0} s.");
         return hole;
     }
 

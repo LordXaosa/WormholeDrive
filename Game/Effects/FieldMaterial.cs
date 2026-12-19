@@ -42,7 +42,9 @@ internal sealed class FieldMaterial : IDisposable
 
     private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
 
-    private static float Way(MouthKind kind, bool dark) => kind switch { MouthKind.Exit => dark ? -2f : -1f, MouthKind.Gate => 0f, _ => 1f };
+    // A station gate draws as a way in from its station's side, so from behind (its far face) it shows what every back does:
+    // the ember-orange rim and the burning dark beyond, where going in leads.
+    private static float Way(MouthKind kind, bool dark) => kind switch { MouthKind.Exit => dark ? -2f : -1f, _ => 1f };
 
     private enum Surface { Mouth, Cards, Tunnel, Shroud, Bolt }
 

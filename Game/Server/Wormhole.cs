@@ -20,9 +20,7 @@ internal sealed class Mouth(long id, Doorway door, MouthCycle cycle, MouthKind k
     public bool Dark { get; init; }
     /// <summary>Tells a mouth from its back.</summary>
     public long Key => Dark ? ~Id : Id;
-    /// <summary>Where its back leads, once someone has gone in there.</summary>
-    public Wormhole? Beyond { get; set; }
-    /// <summary>Its back, for a mouth of a ship's wormhole.</summary>
+    /// <summary>Its back (a ship's wormhole, or a station gate's far face), which leads into the dark.</summary>
     public Mouth? Back { get; private set; }
 
     public Mouth AddBack() => Back ??= new Mouth(Id, new Doorway(Door.Centre, Kind == MouthKind.Exit ? Door.Axis : -Door.Axis), Cycle, MouthKind.Entrance, OpenedAt, Hole) { Dark = true };

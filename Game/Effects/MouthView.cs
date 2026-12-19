@@ -114,7 +114,9 @@ internal sealed class MouthView : IDisposable
         _shroudModel = render.CreateRuntimeModel(_shroudMesh, RenderRuntimeDataType.Unknown);
         _shroud = render.CreateModelEntity("WormholeShroud", _shroudModel, RelativeTransform.Identity, _root, RenderFlags.SkipCulling | RenderFlags.SkipFarPlaneCulling);
         Singleton<DefinitionManager>.Instance.TryGetDefinition(BlueFlare, out FlareDefinition flare);
-        _flare = dark ? null : flare; // (it is a blue one)
+        // (A blue one, brightening close to. On a station gate, which people stand about near, it showed as a blue dot in the
+        // middle of the opening: gates keep the light, not the flare.)
+        _flare = dark || kind == MouthKind.Gate ? null : flare;
         _light = render.CreatePointLightEntity("WormholeLight", default, RelativeTransform.Identity, _root, RelativeTransform.Identity, _flare, castShadows: false);
         _behind = Math.Min(1.5f * (float)_cycle.Radius, 45f);
         for (int side = kind == MouthKind.Gate ? 0 : 1; side < 2; side++)

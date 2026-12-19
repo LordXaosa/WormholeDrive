@@ -5,7 +5,7 @@
 //   RefractiveIndex              what this surface is: 0 a mouth, 1 its two upright cards (seen near edge on), 2 the tunnel round a ship,
 //                                4 a bolt of lightning (FieldMesh.Bolt: x along it, plus 2 on the second card, y across; colour: life, seed)
 //                                3 the shroud: the space behind a mouth, which hides a ship passing through from outside
-//   HighlightFalloffPower        which way it flows: 1 in (an entrance), -1 out (an exit; -2: out of the dark passage), 0 a station gate, open from both sides, 3 the tunnel of the dark passage
+//   HighlightFalloffPower        which way it flows: 1 in (an entrance, and a station gate), -1 out (an exit; -2: out of the dark passage); 0 (unused now) a gate open from both sides, 3 the tunnel of the dark passage
 //   CollisionHighlightDistance   steps of the march through the clouds: quality against cost
 //   EmissivityStrength           brightness
 //   AnimationSpeed               how bright the tunnel is, and the light that runs along ships in it
