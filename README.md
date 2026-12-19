@@ -55,16 +55,29 @@ and the dedicated server.
 2. Keep **SE2 Online** enabled in the loader as well — WormholeDrive runs alongside it.
 3. **Every player** on the world needs the same WormholeDrive version, loaded the same way.
 
-### Dedicated server (SE2 Online)
-The server loads the plugin through a .NET startup hook, in front of its start command:
-1. Stop the server. Copy the whole `WormholeDrive` folder into the server's folder (as a subfolder, so a server update
-   leaves it alone). On Linux, case matters — don't rename anything inside.
-2. In the panel's startup command, put this immediately before the part that starts the server, on the same line:
-   ```
-   env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start
-   ```
-   Use the full path.
-3. Start it. The log should show `[WormholeDrive] ... loaded`, the blocks added, and `Wormholes (server): ON`.
+### Dedicated server (SE2 Online's runner)
+SE2 Online's dedicated runner loads exactly one plugin (its own), so WormholeDrive goes in through a .NET startup hook.
+1. Stop the server. Copy the whole `WormholeDrive` folder into the server's folder. On Linux, case matters — don't
+   rename anything inside.
+2. Start the runner with `DOTNET_STARTUP_HOOKS` set to the **full path** of `WormholeDrive.dll` (no spaces):
+   - **Linux, by hand** (official package in `/opt/y51-se2online`):
+     ```
+     DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll ./start.sh
+     ```
+   - **Linux, systemd** — add under `[Service]` in `y51-se2online.service`, then `systemctl daemon-reload`:
+     ```
+     Environment=DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll
+     ```
+   - **Game panels** (Pterodactyl and similar) — in front of the startup command:
+     ```
+     env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start
+     ```
+   - **Windows** — steps are being confirmed against SE2 Online's Windows runner.
+3. Start it. The log should show `[WormholeDrive] ... loaded`, the blocks added, and `Wormholes running in this world.`
+   A wrong path stops the server at once with "Startup hook assembly ... failed to load".
+
+The server's console (and each player's game) says when a newer release is out; set `"CheckForUpdates": false` to turn
+that off.
 
 The server's rules live in `profile/WormholeDrive/config.json` and can be edited live.
 

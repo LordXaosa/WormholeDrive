@@ -248,7 +248,7 @@
       <div></div>
       <div>
         <h2>Pre-flight</h2>
-        <div class="needs">Loads through the <a href="https://se2pl.dev/" target="_blank" rel="noopener">SE2 Plugin Loader</a> — install that first. For multiplayer, run <a href="https://se2pl.dev/plugins/se2online" target="_blank" rel="noopener">SE2 Online</a> alongside it. Everyone on the world needs the same WormholeDrive version.</div>
+        <div class="needs">Loads through the <a href="https://se2pl.dev/" target="_blank" rel="noopener">SE2 Plugin Loader</a> — install that first. For multiplayer, run <a href="https://se2pl.dev/plugins/se2online" target="_blank" rel="noopener">SE2 Online</a> alongside it. Everyone on the world needs the same WormholeDrive version. Built for game <strong>4.1.1.97</strong> with SE2 Online <strong>0.18.x</strong>. The server's console and players' games say when an update is out.</div>
         <div class="checks">
           <div><h3>Single player</h3><ol>
             <li>Close the game.</li>
@@ -262,9 +262,9 @@
             <li>Every player joins with the <strong>same version</strong>.</li>
           </ol></div>
           <div><h3>Dedicated server</h3><ol>
-            <li>Upload the folder to <code>/home/container/WormholeDrive/</code>.</li>
-            <li>Put the hook in front of the start command:<pre>env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start</pre></li>
-            <li>Restart; the log says <code>Wormholes running in this world.</code></li>
+            <li>Put the <code>WormholeDrive</code> folder in the server folder. SE2 Online's runner loads one plugin, so WormholeDrive goes in through a startup hook: the full path to <code>WormholeDrive.dll</code>, no spaces.</li>
+            <li><strong>Linux:</strong><pre>DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll ./start.sh</pre><strong>systemd</strong>, under <code>[Service]</code>:<pre>Environment=DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll</pre><strong>Game panels</strong> (Pterodactyl etc.), in front of the start command:<pre>env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start</pre><strong>Windows:</strong> steps are being confirmed against SE2 Online's Windows runner.</li>
+            <li>Start it; the log says <code>Wormholes running in this world.</code> Rules live in <code>profile/WormholeDrive/config.json</code>.</li>
           </ol></div>
         </div>
       </div>
