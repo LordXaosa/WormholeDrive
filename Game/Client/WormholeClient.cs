@@ -88,7 +88,9 @@ internal sealed class WormholeClient : IDisposable
         WormholeClient client = Running.GetValue(session, s => new WormholeClient(s));
         try
         {
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
             client.Tick(camera);
+            client._benchmark?.Worked(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds);
         }
         catch (Exception ex)
         {
@@ -282,6 +284,7 @@ internal sealed class WormholeClient : IDisposable
 
     private long _updateTold;
     private bool _updateShown, _shaderTold;
+    private Benchmark? _benchmark;
 
     private void Tick(CameraComponent camera)
     {
@@ -324,10 +327,15 @@ internal sealed class WormholeClient : IDisposable
                 Log.Write("The server hasn't answered: it has no WormholeDrive, or another version. Wormholes won't be seen here.");
         }
         if (changed)
+        {
             Rebuild();
+            _benchmark?.Dispose(); // (what it measured was the old settings)
+            _benchmark = null;
+        }
         while (ClientInbox.TryTake(out var item))
             if (ReferenceEquals(item.Session, _session))
                 Receive(item.News);
+        Measure(camera);
         Ride(now, camera.Entity.Data.GetWorldTransform().Position);
         Strikes(camera, now);
         _alarms.Tick(now, _effects.Current.Volume);
@@ -390,6 +398,19 @@ internal sealed class WormholeClient : IDisposable
         if (now != _soundsAt)
             _still = 0;
         _soundsAt = now;
+    }
+
+    /// <summary>The benchmark, if it is on: says from where wormholes are seen now, and whether this frame goes without them.</summary>
+    private void Measure(CameraComponent camera)
+    {
+        if (!_effects.Current.Benchmark)
+            return;
+        _benchmark ??= new Benchmark(_effects.Current, text => _session.Get<InGameUI>()?.DisplayNotification(new NotificationViewModel("WormholeDrive benchmark", text, TimeSpan.FromSeconds(10))));
+        WorldTransform eye = camera.Entity.Data.GetWorldTransform();
+        BenchmarkPlace place = TransitLanes.LaneAt(eye.Position) >= 0 ? BenchmarkPlace.Tunnel
+            : _ride != null || _mouths.Count == 0 ? BenchmarkPlace.None // (on the way in and out it changes too fast to compare)
+            : BenchmarkRun.PlaceFor(_mouths.Values.Max(m => BenchmarkRun.Tall(m.View.Centre - eye.Position, eye.Orientation, m.View.Radius, camera.FieldOfView, camera.AspectRatio)));
+        _benchmark.Tick(place);
     }
 
     private void Receive(string json)
@@ -544,7 +565,7 @@ internal sealed class WormholeClient : IDisposable
         double wanted = riding && _ride is { } ride ? 1 - (ride.Lit ?? 1) : 0;
         try
         {
-            (_streamers ??= new Streamers(settings)).Tick(now, ship, _ride?.Way ?? new Vector3D(0, 0, -1), eye, wanted);
+            (_streamers ??= new Streamers(settings)).Tick(now, ship, _ride?.Way ?? new Vector3D(0, 0, -1), eye, wanted, _benchmark?.Hiding == true);
         }
         catch (Exception ex)
         {
@@ -615,6 +636,7 @@ internal sealed class WormholeClient : IDisposable
         if (_ride != null)
         {
             CameraMode.Hold();
+            _ride.Paused = _benchmark?.Hiding == true;
             _ride.Indoors = _session.GetEntitiesOfType<CubeGridComponent>().Any(g => !g.Gone() && (g.Data.GetWorldTransform().Position - eye).LengthSquared() < 1e6 && Within(g, eye, 0));
             _ride.Emerging = _ride.ExitMouth is { } way && _passing.TryGetValue(way, out var until1) && now < until1.Until;
             if (_ride.ExitMouth is { } mine)
@@ -654,7 +676,7 @@ internal sealed class WormholeClient : IDisposable
         }
         foreach ((long id, ShownMouth mouth) in _mouths)
         {
-            mouth.View.Shown = frame.Hidden != id;
+            mouth.View.Shown = frame.Hidden != id && _benchmark?.Hiding != true;
             // (The ship may still be coming out when the ride is over for the eyes.)
             mouth.View.Aboard = _ride?.Uses(id) == true || id == _ownExit && _passing.TryGetValue(id, out var still) && now < still.Until;
             mouth.View.Passing = mouth.View.Aboard || _passing.TryGetValue(id, out var until) && now < until.Until;
@@ -719,6 +741,7 @@ internal sealed class WormholeClient : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        _benchmark?.Dispose();
         _ride?.Dispose();
         try
         {

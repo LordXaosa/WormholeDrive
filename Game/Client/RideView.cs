@@ -107,6 +107,9 @@ internal sealed class RideView : IDisposable
     /// <summary>Set each frame: whether the player's eyes are inside a ship.</summary>
     public bool Indoors { get; set; }
 
+    /// <summary>The tunnel is left out of the picture for now (the benchmark).</summary>
+    public bool Paused { get; set; }
+
     /// <summary>The player's eyes are in the tunnel: 0 outside, 1 at full speed.</summary>
     public double Rush { get; private set; }
 
@@ -128,6 +131,7 @@ internal sealed class RideView : IDisposable
     public bool Tick(double now, Vector3D eye, Func<long, MouthView?> mouths, out RideFrame frame, Pose? ship = null)
     {
         _ship = ship;
+        _tunnel.Paused = Paused;
         double seconds = double.IsNaN(_lastTime) ? 0 : Math.Clamp(now - _lastTime, 0, 0.5);
         _lastTime = now;
         Asking = null;

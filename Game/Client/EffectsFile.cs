@@ -34,7 +34,7 @@ internal sealed class EffectsFile
             string text = File.ReadAllText(_path);
             EffectSettings read = JsonSerializer.Deserialize<EffectSettings>(text, Format) ?? new EffectSettings();
             _seen = stamp; // only once read: a file caught half-saved is read again next time
-            if (!text.Contains(nameof(EffectSettings.HullLight), StringComparison.OrdinalIgnoreCase))
+            if (!text.Contains(nameof(EffectSettings.Benchmark), StringComparison.OrdinalIgnoreCase))
             {
                 // From before there was as much to set: the new settings are written in beside what the player has chosen.
                 File.WriteAllText(_path, JsonSerializer.Serialize(read, Format));

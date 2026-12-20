@@ -50,7 +50,8 @@ internal sealed class Streamers : IDisposable
     /// <param name="ship">The player's ship; null when there is none to stream from.</param>
     /// <param name="way">The way of travel.</param>
     /// <param name="wanted">How strongly they should show now, 0 to 1: deep in the tunnel 1, out of it 0.</param>
-    public void Tick(double now, Entity? ship, Vector3D way, Vector3D eye, double wanted)
+    /// <param name="paused">Left out of this frame, but not gone.</param>
+    public void Tick(double now, Entity? ship, Vector3D way, Vector3D eye, double wanted, bool paused = false)
     {
         double seconds = double.IsNaN(_at) ? 0 : Math.Clamp(now - _at, 0, 0.25);
         _at = now;
@@ -62,7 +63,7 @@ internal sealed class Streamers : IDisposable
             Hang(now, ship, Vector3D.Transform(ahead, Quaternion.Inverse(at.Orientation)));
         wanted = ship == null || _points.Count == 0 || _brightness <= 0 ? 0 : Math.Clamp(wanted, 0, 1);
         _shown = wanted > _shown ? Math.Min(wanted, _shown + seconds / FadeIn) : Math.Max(wanted, _shown - seconds / FadeOut);
-        bool show = _shown > 0.002 && ship != null && _points.Count > 0;
+        bool show = _shown > 0.002 && ship != null && _points.Count > 0 && !paused;
         if (show)
         {
             uint fade = (uint)Math.Clamp(Math.Round(_shown * _brightness / 3 * 255), 0, 255);

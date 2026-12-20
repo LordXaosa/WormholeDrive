@@ -8,11 +8,13 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 11;   // 11: TunnelFlight
+    private const int Newest = 12;   // 11: TunnelFlight, 12: Benchmark
     /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
     public bool Debug { get; init; }
+    /// <summary>Once a minute, says in the log how long the mod's own work takes the server each tick.</summary>
+    public bool Benchmark { get; init; }
     /// <summary>Look on GitHub every twelve hours for a newer release, and say so in the server's console and log.</summary>
     public bool CheckForUpdates { get; init; } = true;
 

@@ -36,6 +36,7 @@ namespace WormholeDrive.Game.Effects
         public static TunnelView? Last;
         public TunnelView(FieldMaterial _) => Last = this;
         public bool Shown { get; private set; }
+        public bool Paused { get; set; }
         public Vector3D At, Axis;
         public float Size;
         public uint State;

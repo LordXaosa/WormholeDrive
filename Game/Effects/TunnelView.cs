@@ -22,7 +22,7 @@ internal sealed class TunnelView : IDisposable
     private readonly IRuntimeMeshData _mesh;
     private readonly RuntimeModel _model;
     private readonly ModelEntity _box;
-    private bool _shown;
+    private bool _shown, _paused;
 
     public TunnelView(FieldMaterial material)
     {
@@ -35,6 +35,19 @@ internal sealed class TunnelView : IDisposable
 
     public bool Shown => _shown;
 
+    /// <summary>Left out of the picture for now (<see cref="Client.Benchmark"/>), though everything else goes on as if it were there.</summary>
+    public bool Paused
+    {
+        set
+        {
+            if (value == _paused)
+                return;
+            _paused = value;
+            if (_shown)
+                _box.SetRenderFlagsState(RenderFlags.Visible, !value);
+        }
+    }
+
     /// <param name="at">What the box stands on: an end of the tunnel, or a spot by the ship.</param>
     /// <param name="axis">The way of travel.</param>
     /// <param name="size">From <see cref="TunnelRoute.PackSize"/>.</param>
@@ -45,7 +58,7 @@ internal sealed class TunnelView : IDisposable
         _root.UpdateTransform(in place);
         _box.SetEntityCustomData<SafeZoneMeshData>(new SafeZoneMeshData(size, new ColorSRGB { PackedValue = WormholeShaders.Available ? state : 0xFF7A3A12u }));
         if (!_shown)
-            _box.SetRenderFlagsState(RenderFlags.Visible, true);
+            _box.SetRenderFlagsState(RenderFlags.Visible, !_paused);
         _shown = true;
     }
 

@@ -51,6 +51,7 @@ internal sealed class WormholeServer
     private long _nextId = 1;
     private long _updateTold;
     private readonly NegativeExits _negative;
+    private TickMeter? _meter;
 
     private WormholeServer(Session session)
     {
@@ -119,7 +120,12 @@ internal sealed class WormholeServer
                 WormholeDrive.WormholePlugin.Say("Wormholes running in this world.");
                 return new WormholeServer(s);
             });
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
             server.Tick();
+            if (!server.Rules.Benchmark)
+                server._meter = null;
+            else if ((server._meter ??= new TickMeter()).Add(server._now, System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds, server._trips.Trips.Count) is { } told)
+                WormholeDrive.WormholePlugin.Say($"{told} {server._holes.Count} wormholes open.");
         }
         catch (Exception ex)
         {

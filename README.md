@@ -97,6 +97,16 @@ that off.
 
 The server's rules live in `profile/WormholeDrive/config.json` and can be edited live.
 
+### What does it cost? (benchmark)
+
+Off by default. To measure it on your own PC, set `"Benchmark": true` in `%APPDATA%\SpaceEngineers2\WormholeDrive\effects.json`
+(it is read while the game runs). Then look at a wormhole from far off, from close by and from right in front of it, holding still
+for half a minute each time, and fly through one. Wormholes blink once a second while they are measured, and stop by themselves.
+The result is in `benchmark.txt` beside that file: the graphics card time of each frame with and without the wormhole, from the
+game's own timer. Use a fixed resolution scale, and no frame limit or vertical sync, so that the card runs at full speed.
+
+On a server, `"Benchmark": true` in `config.json` logs once a minute how long the mod's own work takes of each tick.
+
 To check any install, open the newest `WormholeDrive_*.log` in the plugin's data folder; it lists each feature as ON or OFF.
 
 ---

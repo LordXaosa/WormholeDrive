@@ -30,4 +30,9 @@ public sealed class EffectSettings
     public int Steps { get; set; } = 28;
     /// <summary>Uses the game's own safe-zone material instead of our cloud shader. For graphics problems.</summary>
     public bool SimpleMaterial { get; set; }
+    /// <summary>
+    /// Measures what wormholes cost on this PC: they blink once a second while you look at one or fly through it, until there is
+    /// enough to go by. The result is in benchmark.txt beside this file.
+    /// </summary>
+    public bool Benchmark { get; set; }
 }
