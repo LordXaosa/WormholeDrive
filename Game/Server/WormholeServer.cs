@@ -32,6 +32,7 @@ internal sealed class WormholeServer
     private readonly MouthWatch _watch;
     private readonly Boarding _boarding;
     private readonly TripRunner _trips;
+    private readonly DampenerRestore _dampenerRestore;
     private readonly Untouched _untouched;
     private readonly GearLocks _gearLocks = new();
     private readonly ShipOpener _opener;
@@ -67,15 +68,21 @@ internal sealed class WormholeServer
         var journal = new TripJournal(Path.Combine(PluginPaths.Data, "trips.json"), eager: !WormholeDrive.Game.Hooks.SaveTrips.On);
         if (WormholeDrive.Game.Hooks.SaveTrips.On)
         {
-            (bool loaded, string? json) = TripSave.Register(session, journal.Dump);
+            // (Read when the game saves: the journal, and the dampeners held off just then for ships outside the lanes.)
+            (bool loaded, string? json) = TripSave.Register(session, () => journal.Dump(HeldOffNow()));
             if (loaded && json is { Length: > 0 })
-                journal.LoadFrom(json);       // the world save held the journal: stays in sync with this world, rollbacks included
+            {
+                // The world save held the journal: it stays in sync with this world, rollbacks included.
+                if (!journal.LoadFrom(json))
+                    Log.Write("The trips under way in this save couldn't be read: a ship it caught in a tunnel can't be brought out (the log names its lane).");
+            }
             else if (loaded)
                 journal.LoadLegacyFile();      // a save made before the journal lived in the save: carry its trips across once
             // loaded == false: a brand-new world; start empty
         }
         else
             journal.LoadLegacyFile();          // the in-save store is unavailable: read and write the side file as before
+        _dampenerRestore = new DampenerRestore(session, journal.TakeHeld());
         _untouched = new Untouched(session, people: true);
         _trips = new TripRunner(session, () => Rules, _news, _watch, journal, _untouched);
         _trips.Reopen = Reopen;
@@ -106,6 +113,23 @@ internal sealed class WormholeServer
         _opener.Refused += Tell;
         _config.Problem += Complain;
         _upkeep = new GateUpkeep(() => Rules);
+    }
+
+    /// <summary>
+    /// The dampeners held off at this moment outside the lanes, for ships being drawn into an opening or coasting clear of an exit: the
+    /// save notes them with the trip journal. Never in the way of the journal itself: on any trouble it notes none, and says so.
+    /// </summary>
+    private IReadOnlyCollection<HeldOff> HeldOffNow()
+    {
+        try
+        {
+            return [.. _trips.HeldOffNow(), .. _boarding.HeldOffNow()];
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"The dampeners held off for ships going in or out couldn't be noted in this save; a world loaded from it has them off: {ex.Message}");
+            return [];
+        }
     }
 
     /// <summary>Something is wrong with the rules file: in the server's console, in the log and, where the one who plays is the one who wrote it, on screen.</summary>
@@ -167,6 +191,7 @@ internal sealed class WormholeServer
         double now = _session.Get<IGameTime>().FrameTime.TotalSeconds;
         double seconds = Math.Clamp(now - _now, 0, 0.5);
         _now = now;
+        Guard("dampeners after a load", _dampenerRestore.Tick);
         if (Rules.CheckForUpdates)
             Guard("updates", () =>
             {

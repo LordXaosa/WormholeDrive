@@ -184,13 +184,28 @@ internal sealed class Travellers
                 person.TryGet<CharacterMovementComponent>()?.RequestRelativeDampenerSetInternal(new SkipOnReplicationFail<Entity>(Root));
     }
 
-    /// <summary>At the exit, people who were braking against the ship brake against space again, so they can fly off freely.</summary>
-    public void ReleaseTheFloating()
+    /// <summary>
+    /// At the exit, people who were braking against the ship brake against space again, so they can fly off freely. Not those whose
+    /// player has left the game: nobody is there to fly off, and braking against space they could be left behind as the ship flies
+    /// on. They go on with the ship until they are back (<see cref="LetGo"/>).
+    /// </summary>
+    /// <returns>Those who still brake against the ship because they are out of the game.</returns>
+    public List<Entity> ReleaseTheFloating()
     {
+        var kept = new List<Entity>();
         foreach (Entity person in People.ToList())
             if (!person.Gone() && !person.Data.Has<EntityParentData>() && person.Data.Has<RelativeDampeningData>())
-                person.TryGet<CharacterMovementComponent>()?.RequestRelativeDampenerClearInternal();
+            {
+                if (InGame(person))
+                    LetGo(person);
+                else
+                    kept.Add(person);
+            }
+        return kept;
     }
+
+    /// <summary>One who was carried on with the ship while out of the game brakes against space again, as the others did at the exit.</summary>
+    public static void LetGo(Entity person) => person.TryGet<CharacterMovementComponent>()?.RequestRelativeDampenerClearInternal();
 
     /// <summary>Everyone else who is in a lane, so no one is left behind there when the trip ends.</summary>
     /// <param name="others">The leading ships of the other trips in the same tunnel, with everything that is theirs.</param>
@@ -299,18 +314,22 @@ internal sealed class Travellers
 
     /// <summary>
     /// Only the throttle. In the tunnel a ship can't turn, so trying to (or moving the mouse) mustn't throw it out. And only
-    /// while someone is at the controls: the game leaves the last throttle standing when a pilot gets up.
+    /// while someone is at the controls: the game leaves the last throttle standing when a pilot gets up, or leaves the game.
     /// </summary>
     public bool Thrusting(float threshold) =>
         !Root.Gone() && Piloted(Root) && Root.Data.TryGet<ControlData>(out ControlData input) && input.Movement.LengthSquared() > threshold * threshold;
 
     private readonly Dictionary<Entity, List<ISeat>> _seats = new();
 
-    /// <summary>Whether anyone sits in one of a ship's cockpits. A person is their own pilot.</summary>
+    /// <summary>
+    /// Whether anyone sits in one of a ship's cockpits. A person is their own pilot. Someone who has left the game doesn't count: the
+    /// game keeps their character in its seat for a while, but whatever key they held as they went stays held, and nobody is there to
+    /// let go of it.
+    /// </summary>
     private bool Piloted(Entity grid)
     {
         if (grid.TryGet<CubeGridComponent>() is not { } ship)
-            return true;
+            return InGame(grid);
         if (!_seats.TryGetValue(grid, out List<ISeat>? seats))
         {
             seats = [];
@@ -321,10 +340,31 @@ internal sealed class Travellers
             });
             _seats[grid] = seats;
         }
-        return seats.Any(s => s.Pilot != null);
+        return seats.Any(s => s.Pilot is { } pilot && InGame(pilot));
     }
 
-    /// <summary>Lets go of the throttle of every ship nobody is flying, or it would thrust on by itself.</summary>
+    private static bool _inGameUnknown;
+
+    /// <summary>
+    /// Whether the player whose character this is is still in the game. False only for one who has left it: their character stays where
+    /// it was (the game's ConnectedStatusComponent says it is offline) until they come back. Anyone else, an NPC too, counts as there.
+    /// </summary>
+    public static bool InGame(Entity person)
+    {
+        try
+        {
+            return person.TryGet<ConnectedStatusComponent>() is not { Connected: false };
+        }
+        catch (Exception ex)
+        {
+            if (!_inGameUnknown)
+                SE2Core.Log.Write($"Whether a pilot is still in the game can't be told, so every pilot counts as there: {ex.Message}");
+            _inGameUnknown = true;
+            return true;
+        }
+    }
+
+    /// <summary>Lets go of the throttle of every ship nobody is flying (nobody in the game: see <see cref="Piloted"/>), or it would thrust on by itself.</summary>
     public void DropAbandonedControls()
     {
         foreach (Entity grid in Grids)

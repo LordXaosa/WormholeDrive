@@ -3,6 +3,7 @@ using Keen.Game2.Simulation.WorldObjects.Movement;
 using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Data;
 using Keen.VRage.DCS.Components;
+using WormholeDrive.Rules;
 
 namespace WormholeDrive.Game.Server;
 
@@ -19,6 +20,13 @@ internal sealed class Dampeners
 
     /// <summary>The names of the grids that had them on, to put a ship found after a restart right.</summary>
     public string[] Names => _on.Select(Name).Distinct().ToArray();
+
+    /// <summary>
+    /// The grids it holds off right now, each by name and where it is. A save notes them: a world loaded from it has them back on
+    /// (<see cref="DampenerRestore"/>). None once they are back on.
+    /// </summary>
+    public List<HeldOff> HeldNow() => _released ? [] : _on.Where(g => !g.Gone() && g.Data.TryGet<WorldTransform>(out _))
+        .Select(g => new HeldOff(Name(g), g.Data.GetWorldTransform().Position)).ToList();
 
     public static Dampeners Log(Travellers group) => new(group.Grids.Where(g => g.Data.Has<DampeningData>()).ToList());
 
@@ -52,5 +60,6 @@ internal sealed class Dampeners
                 grid.Data.Set(default(DampeningData));
     }
 
-    private static string Name(Entity grid) => grid.Get<CubeGridComponent>().DisplayName.RawText ?? "";
+    /// <summary>A grid's name, the one way grids are named in what is written down: the game gives them none of their own that outlives a save.</summary>
+    public static string Name(Entity grid) => grid.Get<CubeGridComponent>().DisplayName.RawText ?? "";
 }

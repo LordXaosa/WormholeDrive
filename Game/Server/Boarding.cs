@@ -210,6 +210,12 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     /// <summary>Whether someone is on their way into a wormhole now.</summary>
     public bool Any(Wormhole hole) => _going.Any(b => b.Mouth.Hole == hole);
 
+    /// <summary>
+    /// The dampeners held off now for ships being drawn in. They are in no lane yet, so a save notes these (<see cref="DampenerRestore"/>):
+    /// the opening is not loaded again with the world, and the ship would drift on.
+    /// </summary>
+    public List<HeldOff> HeldOffNow() => _going.SelectMany(b => b.Dampers?.HeldNow() ?? []).ToList();
+
     /// <summary>A closing mouth is cutting through these grids: whose they are falls into two.</summary>
     public void Severing(Mouth mouth, IReadOnlyList<Entity> cut, double now)
     {

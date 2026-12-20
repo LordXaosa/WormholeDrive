@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace WormholeDrive.Rules;
 
@@ -22,6 +23,13 @@ public sealed class TripJournal
     private readonly string _file;
     private readonly bool _eager;
     private readonly Dictionary<int, TripEnd> _ends = new();
+    private List<HeldOff> _held = new();
+
+    /// <summary>
+    /// A number JSON has no word for (not a number, infinity) is written as one in quotes, not refused: refused, it would lose the whole
+    /// journal from the save, and every ship then in a lane with it.
+    /// </summary>
+    private static readonly JsonSerializerOptions Options = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 
     public int NextLane { get; private set; }
 
@@ -46,19 +54,33 @@ public sealed class TripJournal
     }
 
     /// <summary>The whole journal as JSON, for the world save to hold.</summary>
-    public string Dump() => JsonSerializer.Serialize(new Stored(NextLane, _ends));
+    /// <param name="held">Dampeners held off at this moment for ships going in or just out, outside any lane (<see cref="HeldOff"/>).</param>
+    public string Dump(IReadOnlyCollection<HeldOff>? held = null) =>
+        JsonSerializer.Serialize(new Stored(NextLane, _ends) { Held = held is { Count: > 0 } ? held.ToList() : null }, Options);
+
+    /// <summary>
+    /// What the save that was loaded said was held off outside the lanes, once: whoever asks first puts it right, and it is gone from
+    /// here. Empty for a save that had none, or was made before saves noted it.
+    /// </summary>
+    public IReadOnlyList<HeldOff> TakeHeld()
+    {
+        List<HeldOff> held = _held;
+        _held = new();
+        return held;
+    }
 
     /// <summary>Replaces the journal with what a save (or the legacy file) held. Returns false, unchanged, if it can't be read.</summary>
     public bool LoadFrom(string json)
     {
         try
         {
-            if (JsonSerializer.Deserialize<Stored>(json) is not { } stored)
+            if (JsonSerializer.Deserialize<Stored>(json, Options) is not { } stored)
                 return false;
             _ends.Clear();
             NextLane = stored.NextLane;
             foreach ((int lane, TripEnd end) in stored.Ends ?? [])
                 _ends[lane] = end;
+            _held = stored.Held?.Where(h => h != null).ToList() ?? new();
             return true;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
@@ -90,9 +112,14 @@ public sealed class TripJournal
             return; // the world save holds the journal now; nothing to write at trip start
         string temp = _file + ".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-        File.WriteAllText(temp, JsonSerializer.Serialize(new Stored(NextLane, _ends)));
+        File.WriteAllText(temp, JsonSerializer.Serialize(new Stored(NextLane, _ends), Options));
         File.Move(temp, _file, overwrite: true);
     }
 
-    private sealed record Stored(int NextLane, Dictionary<int, TripEnd>? Ends);
+    private sealed record Stored(int NextLane, Dictionary<int, TripEnd>? Ends)
+    {
+        /// <summary>Only in a world save, and left out when there is nothing, so the journal reads the same to an older version.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<HeldOff>? Held { get; init; }
+    }
 }

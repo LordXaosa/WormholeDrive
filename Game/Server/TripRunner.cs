@@ -33,6 +33,9 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     private readonly Floaters _floaters = new(news);
     /// <summary>Those just out, kept on their feet for a moment longer.</summary>
     private readonly List<(Crew Crew, long Trip, double Until)> _landing = new();
+    /// <summary>People out of the game who came out afloat aboard: still braking against their ship until their player is back.</summary>
+    private readonly HashSet<Entity> _carried = new();
+    private double _carriedAt;
     private const double ClearFirst = 8, TellFirst = 1.2; // seconds before a ship comes out: nobody goes in there any more, and everyone is told
     private readonly TransitLanes _lanes = new(journal.NextLane);
     private readonly List<(Landing Landing, double Until)> _releasing = new();
@@ -255,6 +258,11 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             item.Landing.Dispose();
             _releasing.Remove(item);
         }
+        if (_carried.Count > 0 && now - _carriedAt > 1)
+        {
+            _carriedAt = now;
+            LetGoOfThoseBack();
+        }
         if (now - _checkedStrandedAt > StrandedCheckEvery)
         {
             _checkedStrandedAt = now;
@@ -271,6 +279,31 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         }
     }
 
+    /// <summary>
+    /// Once a second: whoever came out afloat aboard while out of the game, and is back now, brakes against space again as the others
+    /// did at the exit. Whoever is gone (the game takes a character that stays away too long) is forgotten.
+    /// </summary>
+    private void LetGoOfThoseBack()
+    {
+        foreach (Entity person in _carried.ToList())
+        {
+            if (person.Gone())
+                _carried.Remove(person);
+            else if (Travellers.InGame(person))
+            {
+                _carried.Remove(person);
+                try
+                {
+                    Travellers.LetGo(person);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"Someone back in the game still brakes against the ship they came out with: {ex.Message}");
+                }
+            }
+        }
+    }
+
     /// <summary>The trip in a lane as news for someone who turns up in it (a player who rejoined), or null.</summary>
     /// <param name="mine">Says whose trip it is, where several share the lane.</param>
     public RideNews? RideIn(int lane, double now, Func<Travellers, bool> mine) =>
@@ -279,6 +312,12 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     /// <summary>The ride of the trip a player is aboard, whatever its lane: for someone who (re)joins while already travelling.</summary>
     public RideNews? RideFor(double now, Func<Travellers, bool> mine) =>
         _trips.FirstOrDefault(t => mine(t.Group)) is { News: { } ride } trip ? ride with { Age = now - trip.StartedAt } : null;
+
+    /// <summary>
+    /// The dampeners held off now for ships just out and coasting clear of their exit. Their trip is over and out of the journal's
+    /// lanes, so a save notes these instead (<see cref="DampenerRestore"/>).
+    /// </summary>
+    public List<HeldOff> HeldOffNow() => _coasting.SelectMany(c => c.Dampers?.HeldNow() ?? []).ToList();
 
     /// <summary>
     /// Flies a travelling ship along its course: gyros and dampeners off, whoever switches them on, and moved by the wormhole
@@ -528,7 +567,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         if (trip.ExitMouth is { } through && Emerges(trip))
             untouched.Let(through.Key, trip.Group.Members, now);
         trip.Group.Leave(adrift);
-        trip.Group.ReleaseTheFloating();   // no tether to the ship once they are out: brake against space again
+        _carried.UnionWith(trip.Group.ReleaseTheFloating());   // no tether to the ship once they are out (but for those out of the game)
         if (trip.Wreck && trip.Group.Root.Data.TryGet<RigidBodyData>(out RigidBodyData rolls))
             trip.Group.Root.Data.TryWrite(new RigidBodyData(rolls.LinearVelocity, (Vector3)(axis * 0.3) + new Vector3(0.03f, 0.05f, 0.02f)));
         if (trip.ExitMouth != null)
