@@ -5,7 +5,8 @@ namespace WormholeDrive.Rules;
 /// <summary>
 /// The rock behind an opening, on one side of it, as it is found: one solid spot after another. The shader can't tell rock from
 /// ship. But the rock never moves, so from where it begins on nothing is taken for a ship at all: the opening shows its tunnel
-/// there, and a ship is lost in the light as it gets that far. Everything here is in radii of the opening.
+/// there, and a ship is lost in the light as it gets that far. A station stands as still, and its blocks count as rock.
+/// Everything here is in radii of the opening.
 /// </summary>
 /// <param name="way">From the opening to the side ships are on once they are in.</param>
 public sealed class RockFace(Vector3D way, double radius)
@@ -38,6 +39,29 @@ public sealed class RockFace(Vector3D way, double radius)
         (_nearest, _grain) = (Math.Min(_nearest, deep), Math.Max(_grain, coarse));
         ref double first = ref _first[Cell(Vector3D.Dot(aside, _across)) * Cells + Cell(Vector3D.Dot(aside, Vector3D.Cross(_way, _across)))];
         first = Math.Min(first, Math.Max(0, deep));
+    }
+
+    /// <summary>
+    /// A solid box: a block of a station, which stands as still as rock and is treated so. Looked at as finely as the face tells
+    /// where things begin, so that a big block covers all the cells it stands in front of.
+    /// </summary>
+    /// <param name="middle">From the middle of the opening, in metres.</param>
+    /// <param name="halfX">One of its three half edges, in metres; <paramref name="halfY"/> and <paramref name="halfZ"/> the others.</param>
+    public void AddBox(Vector3D middle, Vector3D halfX, Vector3D halfY, Vector3D halfZ)
+    {
+        // Most of a station's blocks are nowhere near the way: let go of those at once.
+        double reach = (halfX.Length() + halfY.Length() + halfZ.Length()) / radius, deep = Vector3D.Dot(middle, _way) / radius;
+        if (deep < -reach || deep > Long + reach || ((middle - _way * deep * radius) / radius).Length() > Wide + reach)
+            return;
+        double cell = 2 * Wide / Cells * radius;
+        int nx = Pieces(halfX, cell), ny = Pieces(halfY, cell), nz = Pieces(halfZ, cell);
+        Vector3D px = halfX / nx, py = halfY / ny, pz = halfZ / nz;
+        double grain = (px + py + pz).Length(); // as far as a piece's corner is from its middle
+        for (int i = 0; i < nx; i++)
+            for (int j = 0; j < ny; j++)
+                for (int k = 0; k < nz; k++)
+                    Add(middle + px * (2 * i + 1 - nx) + py * (2 * j + 1 - ny) + pz * (2 * k + 1 - nz), grain);
+        static int Pieces(Vector3D half, double cell) => Math.Clamp((int)Math.Ceiling(2 * half.Length() / cell), 1, 16);
     }
 
     private static int Cell(double at) => Math.Clamp((int)((at / Wide + 1) / 2 * Cells), 0, Cells - 1);

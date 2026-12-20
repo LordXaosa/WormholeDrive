@@ -149,8 +149,10 @@ internal sealed class MouthView : IDisposable
     /// <summary>A station's shield stands between the viewer and it: the shield shows over it.</summary>
     public bool Shielded { get; set; }
 
-    /// <summary>The view is out in the world, where solid things may stand behind it: it has to be masked (WormholePixel.hlsl, PASS_UNLIT).</summary>
+    /// <summary>Something solid stands behind it, in the view through it: it has to be masked (WormholePixel.hlsl, PASS_UNLIT).</summary>
     public bool Masked { get; set; }
+    /// <summary>How much of the mask is drawn while it fades in or out: 0 a quarter of it, 3 all (<see cref="MaskFade.Level"/>).</summary>
+    public int MaskLevel { get; set; } = 3;
     /// <summary>How deep and how wide the room is in which the passing ship is hidden, in radii. Who stands beyond it is seen.</summary>
     public (double Deep, double Wide) Room { get; set; }
     public MouthKind Kind { get; }
@@ -192,7 +194,9 @@ internal sealed class MouthView : IDisposable
         // Its light goes as the mouth does: a dim blood red as it begins, orange while unsteady, then its own colour.
         float hot = (float)MouthCycle.Unsteady(stage), dark = (float)MouthCycle.Dark(stage);
         float[] c = Blend(Blend(_dark ? Ember : _settings.Colour, Unstable, hot), Blood, dark);
-        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards, Shielded, Masked), Pack(stage, _cycle.Seed, bolt, wake));
+        // (While a ship passes, the mask stands just behind it: how deep it reaches rides along while the mouth holds open.)
+        double? deep = Passing && Room.Deep > 0 ? Room.Deep : null;
+        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards, Shielded, Masked), Pack(stage, _cycle.Seed, bolt, wake, MaskLevel, deep));
         if (_plain) // (the game's material takes what we send for what it is called: a size and a colour)
             data = new SafeZoneMeshData(radius * (float)_cycle.Aperture(age), new ColorSRGB { PackedValue = Colour(c) });
         _opening.SetEntityCustomData<SafeZoneMeshData>(data);
@@ -221,9 +225,9 @@ internal sealed class MouthView : IDisposable
         // everyone it lights out ahead of them and back with every bolt. (The light round the rim, which throws none, still flashes.)
         float open = (float)Math.Clamp(MouthCycle.Reach(stage, _cycle.Seed), 0, 1);
         float steady = _shown ? (1f + 3f * (float)MouthCycle.Flare(stage)) * (1f - 0.5f * dark) * MathF.Max(0f, _settings.LightStrength) * open : 0f;
-        double since = double.IsNaN(_floodAge) ? 10 * FloodEase : Math.Clamp(age - _floodAge, 0, 0.5);
+        double step = double.IsNaN(_floodAge) ? 10 * FloodEase : Math.Clamp(age - _floodAge, 0, 0.5);
         _floodAge = age;
-        _flood += (steady - _flood) * (float)(1 - Math.Exp(-since / FloodEase));
+        _flood += (steady - _flood) * (float)(1 - Math.Exp(-step / FloodEase));
         foreach (SpotLightEntity flood in _floods)
             flood.SetParameters(colour * (60f * _behind * _behind * _flood), FloodAngle);
     }
@@ -233,23 +237,23 @@ internal sealed class MouthView : IDisposable
     private double _floodAge = double.NaN; // the age it was last shown at
 
     /// <summary>
-    /// The stage (0..2.6, bits 0-13), the seed (14-19), the bolt's direction (20-25) and life (26-31, 0 = none), in the bits
-    /// of the per-object colour, which WormholePixel.hlsl reads back as numbers. Exactly 1 while it holds open.
+    /// The stage and how much of the mask is drawn (bits 0-13, <see cref="MouthBits"/>), the seed (14-19), the bolt's direction (20-25)
+    /// and life (26-31, 0 = none), in the bits of the per-object colour, which WormholePixel.hlsl reads back as numbers. While it holds
+    /// open, the stage is exactly 1 and the first bits say instead how deep a ship passing through reaches.
     /// </summary>
-    internal static uint PackBits(double stage, int seed, (int Direction, double Life)? bolt)
+    internal static uint PackBits(double stage, int seed, (int Direction, double Life)? bolt, int maskLevel = 3, double? passingDeep = null)
     {
-        uint s = stage == 1 ? (uint)Math.Round(16383 / 2.6) : (uint)Math.Round(Math.Clamp(stage / 2.6, 0, 1) * 16383);
         uint life = bolt is { } b ? (uint)Math.Clamp(Math.Round(b.Life * 63), 1, 63) : 0;
         uint direction = bolt is { } d ? (uint)(d.Direction & 63) : 0;
-        return s | (uint)(seed & 63) << 14 | direction << 20 | life << 26;
+        return MouthBits.Pack(stage, maskLevel, passingDeep) | (uint)(seed & 63) << 14 | direction << 20 | life << 26;
     }
 
     private static float[] Blend(float[] from, float[] to, float share) => from.Zip(to, (a, b) => a + (b - a) * share).ToArray();
 
     private static uint Colour(float[] c) => (uint)(Math.Clamp(c[0], 0f, 1f) * 255) | (uint)(Math.Clamp(c[1], 0f, 1f) * 255) << 8 | (uint)(Math.Clamp(c[2], 0f, 1f) * 255) << 16 | 0xFF000000u;
 
-    private static ColorSRGB Pack(double stage, int seed, (int Direction, double Life)? bolt, Wake? wake) =>
-        new() { PackedValue = wake is { } w ? PackBits(stage, seed, null) | w.PackAge() : PackBits(stage, seed, bolt) };
+    private static ColorSRGB Pack(double stage, int seed, (int Direction, double Life)? bolt, Wake? wake, int maskLevel, double? passingDeep) =>
+        new() { PackedValue = wake is { } w ? PackBits(stage, seed, null, maskLevel, passingDeep) | w.PackAge() : PackBits(stage, seed, bolt, maskLevel, passingDeep) };
 
     public void Dispose()
     {

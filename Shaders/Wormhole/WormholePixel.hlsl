@@ -18,23 +18,31 @@
 //     TransitionCloseDistance      more, and 16 for every eighth to where it has closed; 0: there is none (Rules/RockFace.cs Told)
 //     (TransitionFarDistance)    the tunnel: all three, how the sky beyond its exit stands to it, the x, y and z of a turn whose w is never
 //                                below 0 (Rules/FarSky.cs, one ride's material: Game/Effects/FarSkyMaterial.cs); past 1 (2e6): not known
-//   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-13, 0..2.6), its seed
-//                                (14-19), the bolt's direction (20-25) and life (26-31, 0 = none); see MouthView.cs Pack
+//   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-11: 0..2.6 in 3072 steps, or
+//                                from 3072 up exactly 1, held open, and what is above 3072 how deep the ship passing through
+//                                reaches, in eighths of a radius, 0 = not told), how much of its mask is drawn while that fades
+//                                in or out (12-13: a quarter for each), its seed (14-19), the bolt's direction (20-25) and life
+//                                (26-31, 0 = none); see Rules/MouthBits.cs and MouthView.cs Pack
 //                                tunnel: how far along the trip (bits 0-17, 1/32 radii) and where the end it shows is (18-31)
 //   per-object size             a mouth's last 14 bits: whether a ship's ripple runs over it, and where it started (while one
 //                                does, bits 20-31 of the colour are its age instead of a bolt), who passes, whether a station's
 //                                shield is in front of it, and whether it is masked; see Rules/Wake.cs
 //                                a tunnel's last 12 bits: what its box stands on (0-1), how many stretches may hold
 //                                something (2-7) and which route (8-11), whether the viewer is inside a ship (12) and whether the
-//                                ship flies the tunnel itself (13); with no stretches, 8 says that it is masked and 9 that it begins
-//                                in its opening's colours; see Rules/TunnelRoute.cs, Rules/Flight.cs and Rules/TunnelFlight.cs
+//                                ship flies the tunnel itself (13); with no stretches, 8 says that it is masked, 9 that it begins
+//                                in its opening's colours and 10 that only what is seen out of its open end is masked: everything
+//                                solid on its own side is out of the picture; see Rules/TunnelRoute.cs, Rules/Flight.cs and
+//                                Rules/TunnelFlight.cs
 //
 // An opening and the tunnel are drawn twice (Game/Effects/FieldMaterial.cs). First into the scene itself (PASS_UNLIT), with a
 // depth, before anything see-through: there only where they cover all there is, and no ship is in front. That is the mask. Then as a
 // see-through surface, over that: its edges, its glow, and ships in it. Without the mask the rocks and ships on the far side show
 // through as pale patches, though they are covered: a haze of the game's lies over whatever is solid, thicker the further off that
 // is, and over open sky there is none. (A station's shield, drawn as a copy of the scene behind it, would have them as well.) The
-// mask gets that haze too, deep in the tunnel brown and thick. So there is none in the lanes: nothing solid stands round those.
+// mask gets that haze too, deep in the tunnel brown and thick. So a mask is drawn only where it has something to keep out: an
+// opening's only while something solid stands behind it (Game/Client/Backdrop.cs), fading in and out a quarter at a time, and
+// while a ship passes just behind that ship; the tunnel's out in the world only for what is seen out of its open end, once
+// everything on its own side is out of the picture (Game/Client/FarSide.cs), and then as close as it can stand; none in the lanes.
 //
 // Mouths and tunnels are built with one normal (the axis, towards the one who looks in) and one tangent for the whole mesh,
 // so those two give the axes of the wormhole.
@@ -369,7 +377,11 @@ void __MaterialPixel(
     }
     look.time = fmod(Engine_.AnimationFrameTime, 3600.0f);
     look.burst = 0.0f;
-    look.stage = float(packed & 0x3FFFu) / 16383.0f * 2.6f;
+    // (From 3072 up the mouth holds open, and the rest says how deep the ship passing through it reaches: Rules/MouthBits.cs.)
+    bool heldOpen = (packed & 0xFFFu) >= 3072u;
+    look.stage = heldOpen ? 1.0f : float(packed & 0xFFFu) / 3071.0f * 2.6f;
+    float passingDeep = heldOpen ? float(((packed & 0xFFFu) - 3072u) & 63u) / 7.875f : 0.0f;
+    float maskShare = float(((packed >> 12) & 3u) + 1u) * 0.25f;
     look.seed = float((packed >> 14) & 63u);
     look.arcDir = float((packed >> 20) & 63u);
     look.arcLife = float((packed >> 26) & 63u) / 63.0f;
@@ -423,6 +435,11 @@ void __MaterialPixel(
     look.farSky = 0.0f;
     // A new pattern every frame: the game's own anti-aliasing then blends it away.
     look.dither = frac(52.9829189f * frac(dot(input.PositionScreenSpace.xy, float2(0.06711056f, 0.00583715f))) + float(Engine_.FrameId & 255u) * 0.618034f);
+#ifdef PASS_UNLIT
+    // An opening's mask comes and goes a quarter of its pixels at a time, never all at once (Rules/MaskFade.cs): a new pattern every
+    // frame, which the game's anti-aliasing blends into an even share.
+    if (!isTunnel && look.dither >= maskShare) NOTHING_HERE;
+#endif
 
     float4 result;
     float3 across = normalize(input.Custom.TangentView.xyz);
@@ -549,6 +566,19 @@ void __MaterialPixel(
             if ((stands & 1u) == 0u) eye.z += held;
             bool far2 = !landed && !tinted && (packed >> 18) >= 16383u;
             float backZ = stands < 2u && !far2 ? held : -1e4f, frontZ = stands >= 2u && !far2 ? held : 1e4f;
+            // Out in the world, with everything solid on the tunnel's own side out of the picture, only a line of sight that leaves by
+            // its open end, past the hole, has anything behind the wall to keep out: there it is masked, as close as can be, at the
+            // wall or where the line crosses the end's plane, whichever is nearer. Behind the walls on the tunnel's own side there is
+            // nothing solid, so no mask, and the game's haze has nothing to lie on.
+            bool outsideOnly = (sizeBits & 0x5FCu) == 0x500u;
+            float endZ0 = ray.z < 0.0f ? backZ : frontZ;
+            float leaves = abs(endZ0) < 900.0f && abs(ray.z) > 1e-5f ? (endZ0 - eye.z) / ray.z : -1.0f;
+#ifdef PASS_UNLIT
+            // (Along the end's plane the mask goes on a little way into the tunnel's own side, thinner and thinner, so that where it
+            // stops is never a line on the wall: the haze it has there, as far off as the wall is, fades out instead.)
+            float away = backZ > -900.0f ? ray.z : frontZ < 900.0f ? -ray.z : 1.0f;
+            if (outsideOnly && leaves <= 0.0f && look.dither >= 1.0f - smoothstep(0.0f, 0.2f, away)) NOTHING_HERE;
+#endif
             // Our own mask is nothing solid (it is drawn without the jitter this pass has, so it is never to the hair where it should be).
             if (solidAt > min(far1 * 0.99f, Mist(entityInstanceCustomData.Scale))) solidAt = NOTHING_THERE;
             float veil = 1.0f, hull = 0.0f;
@@ -647,6 +677,7 @@ void __MaterialPixel(
             if (result.w <= 0.0f) NOTHING_HERE;
             // A little behind the wall, or where the mist hides everything, if that is nearer: ships in here are nearer still.
             float mask = min(far1 * 1.005f + 0.5f / entityInstanceCustomData.Scale, Mist(entityInstanceCustomData.Scale) * 1.02f);
+            if (outsideOnly && leaves > 0.0f) mask = min(mask, leaves * 1.005f + 0.5f / entityInstanceCustomData.Scale);
             further = Further(mask * entityInstanceCustomData.Scale / length(screenRay), input.PositionScreenSpace.w);
         }
         else
@@ -666,6 +697,8 @@ void __MaterialPixel(
                 if (clear2 > 0.0f) RockAt = HiddenTo = SHROUD_LENGTH;
             }
             float pocket = Pocket(entityInstanceCustomData.Scale);
+            // While a ship passes, just behind it, as deep as it reaches now, where that is told: nothing else is in there.
+            if (passing && passingDeep > 0.0f) pocket = min(pocket, passingDeep + 0.1f);
             // (Before the opening it is only hidden: there the opening covers it.)
             bool inside = passing && solidAt < NOTHING_THERE * 0.5f
                 && GoneIn(thing, side1, solidAt < surfaceAt ? min(Deep(entityInstanceCustomData.Scale) + 3.5f, HiddenTo) : pocket);

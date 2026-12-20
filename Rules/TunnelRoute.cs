@@ -77,14 +77,28 @@ public static class TunnelRoute
     /// hold something (2-7) and which route (8-11), whether the viewer is inside a ship (12): the tunnel's light isn't laid
     /// over the cabin round them; and whether the ship flies the tunnel itself (13, <see cref="TunnelFlight"/>). Everything
     /// placed by the radius must use the number returned here. Out in the world, at a mouth's plane, there are no stretches and no
-    /// route, and bit 8 says instead that the tunnel has to be masked, bit 9 that it begins in its opening's colours (<see cref="PackStage"/>).
+    /// route, and bit 8 says instead that the tunnel has to be masked, bit 9 that it begins in its opening's colours (<see cref="PackStage"/>),
+    /// and bit 10 that only what is seen out of its open end is to be masked: everything solid on the tunnel's own side of the
+    /// opening is out of the picture, so nothing stands behind its walls there, and the game's haze has nothing to lie on.
     /// </summary>
-    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false, bool flies = false, bool masked = false, bool tinted = false)
+    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false, bool flies = false, bool masked = false, bool tinted = false, bool outsideOnly = false)
     {
         if (stretches <= 0)
-            seed = (masked ? 1 : 0) | (tinted ? 2 : 0);
+            seed = (masked ? 1 : 0) | (tinted ? 2 : 0) | (masked && outsideOnly ? 4 : 0);
         int bits = BitConverter.SingleToInt32Bits((float)Math.Clamp(double.IsFinite(radius) ? radius : 60, 1, 5000)) & ~0x3FFF;
         return BitConverter.Int32BitsToSingle(bits | (int)anchor | Math.Clamp(stretches, 0, MostStretches) << 2 | (seed & 15) << 8 | (indoors ? 1 << 12 : 0) | (flies ? 1 << 13 : 0));
+    }
+
+    /// <summary>
+    /// The same size with bit 10 said again (<see cref="PackSize"/>): once a frame's hiding is known, after the tunnel was drawn. Only
+    /// where it is masked out in the world, with no stretches; anything else is given back as it was.
+    /// </summary>
+    public static float Remask(float size, bool outsideOnly)
+    {
+        int bits = BitConverter.SingleToInt32Bits(size);
+        if ((bits & 0x1FC) != 0x100)
+            return size;
+        return BitConverter.Int32BitsToSingle(outsideOnly ? bits | 0x400 : bits & ~0x400);
     }
 
     private static double Whole(double value) => double.IsFinite(value) ? value : 0;

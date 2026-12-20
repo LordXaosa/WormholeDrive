@@ -123,6 +123,35 @@ internal sealed class RideView : IDisposable
     /// <summary>Set each frame: whether the view is out in the world still, where solid things may stand behind the tunnel: it has to be masked (WormholePixel.hlsl, PASS_UNLIT).</summary>
     public bool Masked { get; set; }
 
+    /// <summary>
+    /// Set each frame: everything solid on the tunnel's own side of the opening is out of the picture (<see cref="FarSide"/>), so only
+    /// what is seen out of its open end needs the mask, and that as close as it can stand.
+    /// </summary>
+    public bool OutsideOnly { get; set; }
+
+    /// <summary>What the tunnel was last shown with, to say again once the frame's hiding is known.</summary>
+    private (Vector3D At, Vector3D Axis, float Size, uint State) _shown;
+
+    /// <summary>
+    /// Once this frame's hiding is known, after the tunnel was drawn with last frame's: says it again if that changed, so that not for a
+    /// single frame is the tunnel masked where nothing is left behind it, nor left unmasked where something is.
+    /// </summary>
+    public void Remask(bool outsideOnly)
+    {
+        OutsideOnly = outsideOnly;
+        if (!_tunnel.Shown)
+            return;
+        float size = TunnelRoute.Remask(_shown.Size, outsideOnly);
+        if (size != _shown.Size)
+            Show(_shown.At, _shown.Axis, size, _shown.State);
+    }
+
+    private void Show(Vector3D at, Vector3D axis, float size, uint state)
+    {
+        _shown = (at, axis, size, state);
+        _tunnel.Show(at, axis, size, state);
+    }
+
     /// <summary>The player's view is in the tunnel: from the entrance's opening to the exit's.</summary>
     public bool InTunnel => _tunnel.Shown;
 
@@ -252,8 +281,8 @@ internal sealed class RideView : IDisposable
         // frame to the next. That happens once the stern is Doorway.Deep in, so eyes anywhere aboard are further in than that by then.
         if (crossed)
             _enteredAt = now;
-        double own = Math.Max(Math.Clamp(now - _enteredAt, 0, 1), Math.Clamp(depth / (0.7 * Doorway.Deep(mouth.Radius)), 0, 1));
-        double stage = mouth.Stage + (1 - mouth.Stage) * own;
+        double settled = Math.Max(Math.Clamp(now - _enteredAt, 0, 1), Math.Clamp(depth / (0.7 * Doorway.Deep(mouth.Radius)), 0, 1));
+        double stage = mouth.Stage + (1 - mouth.Stage) * settled;
         Draw(mouth.Stands, TunnelAnchor.Entrance, 0, TunnelRoute.PackRipple(mouth.TouchedFor is { } touched ? Wake.Lasting(touched) : null) | (stage == 1 ? 0 : TunnelRoute.PackStage(stage, mouth.Seed)), 0, 0, tinted: stage != 1);
         frame = new RideFrame(going.Mouth, null, crossed, false);
         return true;
@@ -508,7 +537,7 @@ internal sealed class RideView : IDisposable
             double? ripple = double.IsNaN(_wokeExitAt) ? null : Wake.Lasting(now - _wokeExitAt);
             // What lies beyond is really there from now on. The sky drawn in the opening until now lies over it and fades away over
             // ExitFade, so that stations, rocks and ships come out of it; any light still left in there clears at once.
-            _tunnel.Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true, masked: Masked),
+            Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true, masked: Masked, outsideOnly: OutsideOnly),
                 TunnelRoute.PackOut(ripple, TunnelRoute.Cleared(since, _exitFade)));
             frame = new RideFrame(_ride.Exit, null, false, false);
             // The view is still in there, and so is the player, unless their own place is out already: the first of the two out counts.
@@ -532,7 +561,7 @@ internal sealed class RideView : IDisposable
     }
 
     private void Draw(Vector3D at, TunnelAnchor anchor, double held, uint? ripple, int stretches, double t, bool tinted = false) =>
-        _tunnel.Show(at, _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0, masked: Masked, tinted: tinted), ripple ?? TunnelRoute.Pack(t, held, stretches));
+        Show(at, _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0, masked: Masked, tinted: tinted, outsideOnly: OutsideOnly), ripple ?? TunnelRoute.Pack(t, held, stretches));
 
     private void Drone()
     {

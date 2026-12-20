@@ -64,6 +64,12 @@ internal sealed class WormholeClient : IDisposable
     private readonly PassingEffects _passingEffects = new();
     private readonly RockProbe _probe;
     private readonly Rocks _rocks;
+    private readonly Solids _solids;
+    private readonly Unseen _unseen = new();
+    private readonly FarSide _farSide;
+    private readonly Backdrop _backdrop = new();
+    /// <summary>The mouth whose tunnel the player's eyes are in this frame, out in the world; null while they aren't.</summary>
+    private long? _inside;
     private readonly OwnPassage _ownPassage;
     private readonly OwnPlace _ownPlace;
     private FieldMaterial? _darkMaterial;
@@ -88,9 +94,11 @@ internal sealed class WormholeClient : IDisposable
         FirstRun.Prepare("WormholeDrive.Rules", "WormholeDrive.Game.Client", "WormholeDrive.Game.Effects");
         _session = session;
         _alarms = new Alarms(session, _sounds);
-        _who = new WhoPasses(session);
-        _probe = new RockProbe(session);
-        _rocks = new Rocks(session);
+        _solids = new Solids(session);
+        _who = new WhoPasses(session, _solids, _unseen);
+        _probe = new RockProbe(session, _solids);
+        _rocks = new Rocks(_solids, _unseen);
+        _farSide = new FarSide(_solids, _unseen);
         _ownPassage = new OwnPassage(session);
         _ownPlace = new OwnPlace(session);
     }
@@ -377,11 +385,12 @@ internal sealed class WormholeClient : IDisposable
         }
         Vector3D eye = camera.Entity.Data.GetWorldTransform().Position;
         IReadOnlyList<(Vector3D, double)> shields = Shields(now);
+        IReadOnlyList<Solid> solids = TransitLanes.LaneAt(eye) < 0 && _mouths.Count > 0 && _effects.Current.HideOutside ? _solids.All(now) : [];
         foreach ((long id, ShownMouth mouth) in _mouths.ToList())
         {
             double age = now - mouth.OpenedAt;
             mouth.View.Shielded = shields.Count > 0 && ShieldCover.InFront(eye, mouth.View.Centre, mouth.View.Radius, shields);
-            mouth.View.Masked = TransitLanes.LaneAt(eye) < 0;
+            Mask(id, mouth, eye, solids, seconds);
             float volume = _effects.Current.Volume;
             Wake? wake = mouth.Touched is { } touch && new Wake(touch.X, touch.Y, age - touch.At) is { Running: true } running ? running : null;
             if (!mouth.Lingering && wake == null && mouth.Storm.Advance(mouth.Cycle.Stage(age), seconds))
@@ -420,6 +429,7 @@ internal sealed class WormholeClient : IDisposable
             else if (!mouth.Lingering && (Crossed(age, seconds, mouth.Cycle.TearsAt) || Crossed(age, seconds, mouth.Cycle.OpeningSeconds) || Crossed(age, seconds, mouth.Cycle.EndsAt - 0.1)))
                 _screen.Shake(camera, mouth.View.Centre, mouth.View.Radius);
         }
+        _backdrop.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && OutsideView(id, m, eye));
         _rushing = _ride?.Rush ?? 0;
         _screen.Rush(camera, _rushing, now, _effects.Current);
         _screen.Tick(camera, seconds, _effects.Current);
@@ -430,6 +440,42 @@ internal sealed class WormholeClient : IDisposable
         if (now != _soundsAt)
             _still = 0;
         _soundsAt = now;
+    }
+
+    /// <summary>
+    /// Whether a mouth's mask is drawn, and how much of it: only while something solid stands behind it in the view through it, or a
+    /// station's shield in front of it copies what is behind (<see cref="Backdrop"/>). In the lanes nothing solid stands round it, and
+    /// from inside a tunnel out in the world a mouth on the tunnel's own side is behind its walls.
+    /// </summary>
+    private void Mask(long id, ShownMouth mouth, Vector3D eye, IReadOnlyList<Solid> solids, double seconds)
+    {
+        if (TransitLanes.LaneAt(eye) >= 0 || !OutsideView(id, mouth, eye))
+        {
+            mouth.View.Masked = false;
+            return;
+        }
+        if (!_effects.Current.HideOutside)
+        {
+            (mouth.View.Masked, mouth.View.MaskLevel) = (true, 3); // (there is no mask to draw: as it always was)
+            return;
+        }
+        var others = _mouths.Where(m => m.Key != id && m.Value.View.Masked).Select(m => (m.Value.View.Centre, m.Value.View.Radius)).ToList();
+        (bool on, int level) = _backdrop.Mask(id, eye, mouth.View.Centre, mouth.View.Axis, mouth.View.Radius, mouth.View.Passing, solids,
+            s => !_unseen.Hides(s.Entity) && !_who.GoesThrough(id, s), others, mouth.View.Shielded, seconds);
+        (mouth.View.Masked, mouth.View.MaskLevel) = (on, level);
+    }
+
+    /// <summary>Whether a mouth is seen from outside it now: not while the eyes are in its tunnel, nor in another's whose walls stand between.</summary>
+    private bool OutsideView(long id, ShownMouth mouth, Vector3D eye)
+    {
+        if (_inside is not { } inside)
+            return true;
+        if (inside == id || !_mouths.TryGetValue(inside, out ShownMouth? into))
+            return inside != id;
+        Vector3D side = into.View.Backwards ? -into.View.Inwards : into.View.Inwards;
+        if (Vector3D.Dot(eye - into.View.Stands, side) < 0)
+            side = -side;
+        return Vector3D.Dot(mouth.View.Centre - into.View.Stands, side) + mouth.View.Radius < 0;
     }
 
     /// <summary>The benchmark, if it is on: says from where wormholes are seen now, and whether this frame goes without them.</summary>
@@ -754,6 +800,7 @@ internal sealed class WormholeClient : IDisposable
             _ride.Paused = _benchmark?.Hiding == true;
             _ride.Indoors = _session.GetEntitiesOfType<CubeGridComponent>().Any(g => !g.Gone() && (g.Data.GetWorldTransform().Position - eye).LengthSquared() < 1e6 && Within(g, eye, 0));
             _ride.Masked = TransitLanes.LaneAt(eye) < 0;
+            _ride.OutsideOnly = _farSide.AllClear;
             _ride.Emerging = _ride.ExitMouth is { } way && _passing.TryGetValue(way, out var until1) && now < until1.Until;
             if (_ride.ExitMouth is { } mine)
                 _ownExit = mine;
@@ -819,7 +866,7 @@ internal sealed class WormholeClient : IDisposable
             }
             Vector3D way = mouth.View.Backwards ? -mouth.View.Inwards : mouth.View.Inwards;
             (double deep, double wide) = mouth.View.Passing ? _who.Room(id, mouth.View.Stands, way, mouth.View.Radius,
-                !comesOut && (mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards), eye, mouth.View.Aboard) : default;
+                !comesOut && (mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards), eye, mouth.View.Aboard, now) : default;
             // Rock behind it isn't in there either: the opening shows its tunnel from where the rock begins, and the sky is drawn over a ship
             // only as far as that. For those aboard it is gone altogether once the opening is all they see.
             (RockFace ahead, RockFace back) = _probe.Behind(id, mouth.View.Stands, mouth.View.Inwards, mouth.View.Radius, now);
@@ -828,7 +875,16 @@ internal sealed class WormholeClient : IDisposable
             if (mouth.View.Aboard && (frame.Hidden == id || (ahead.Clear ?? back.Clear) != null))
                 Rocks.GoThrough();
             if (ServerRules.Untouched && mouth.View.Aboard && TransitLanes.LaneAt(eye) < 0 && (frame.Hidden == id || RockFace.OutOfSight(eye - mouth.View.Stands, way, mouth.View.Radius, mouth.Cycle.Stage(now - mouth.OpenedAt))))
+            {
                 _rocks.Hide(id, mouth.View.Stands, way, frame.Hidden == id ? Math.Max(mouth.View.Radius, _ride?.Wide ?? 0) : mouth.View.Radius, now);
+                // With the eyes in the tunnel, everything else on its side goes too: nothing of it could be seen but behind the walls.
+                // (Not with plain discs: that tunnel is see-through, and has no mask to lose.)
+                if (frame.Hidden == id && _ride is { InTunnel: true } && _benchmark?.Hiding != true && !FieldMaterial.Plain(_effects.Current))
+                {
+                    Vector3D tunnelSide = Vector3D.Dot(eye - mouth.View.Stands, way) >= 0 ? way : -way;
+                    _farSide.Hide(id, mouth.View.Stands, tunnelSide, Math.Max(mouth.View.Radius, _ride.Wide), eye, s => _who.GoesThrough(id, s) || _own.Contains(s.Entity) || _own.Contains(s.Top), now);
+                }
+            }
             else if (mouth.View.Passing && (mouth.View.Backwards ? back : ahead).Closed is { } closed)
                 deep = Math.Min(deep, closed);
             mouth.View.Room = (deep, wide);
@@ -844,9 +900,12 @@ internal sealed class WormholeClient : IDisposable
                 mouth.Hum.Place = _ride == null ? mouth.View.Centre : _sounds.AgainstView(_ride.HeardAt(id) ?? mouth.View.Centre, eye);
         }
         _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
-        _passingEffects.Settle(_who.Hidden);
         _probe.Settle(_mouths.ContainsKey);
-        _rocks.Settle();
+        _unseen.Settle();
+        _farSide.Settle();
+        _passingEffects.Settle(_unseen.Out);
+        _ride?.Remask(_farSide.AllClear);
+        _inside = TransitLanes.LaneAt(eye) < 0 && frame.Hidden is { } inside && _mouths.ContainsKey(inside) ? inside : null;
         if (TransitLanes.LaneAt(eye) >= 0)
             // (Already from a moment before they come out: not for a single frame may they stand in rock out there as something solid.)
             _ownPassage.Tick(ServerRules.Untouched && _ride is { Emerging: true } ? _ride.ExitMouth : null, 0, _followed, now);
@@ -926,9 +985,8 @@ internal sealed class WormholeClient : IDisposable
         Release("the sun", _tunnelLight);
         Release("the exposure", _tone);
         Release("the view", _screen);
-        Release("those who pass", _who);
         Release("the flames and smoke of those who pass", _passingEffects);
-        Release("the rock", _rocks);
+        Release("what was out of the picture", _unseen);
         Release("the benchmark", _benchmark);
         Release("the ride", _ride);
         Release("the tunnel kept ready", _warm);

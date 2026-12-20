@@ -27,7 +27,8 @@ public readonly record struct Wake(double X, double Y, double Age)
     /// The size to send: bit 0 says a ripple runs, bits 1-4 and 5-8 say where. Bit 9: a ship is passing through, so what is
     /// behind the opening is in the tunnel. Bit 10: the viewer is of that ship, and sees it clearly in there.
     /// Bit 11: it goes in from behind, so the tunnel is on the other side. Bit 12: a station's shield is in front of it
-    /// (<see cref="ShieldCover"/>), and bit 13: it is masked, as it is wherever something solid may stand behind it.
+    /// (<see cref="ShieldCover"/>), and bit 13: it is masked, as it is while something solid stands behind it in the view through it
+    /// (how much of the mask is drawn while it fades in or out is told with the stage: <see cref="MouthBits"/>).
     /// </summary>
     public static float PackSize(float size, Wake? wake, bool passing = false, bool aboard = false, bool backwards = false, bool shielded = false, bool masked = false)
     {
