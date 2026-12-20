@@ -285,6 +285,20 @@ float Neck(float toEnd)
     return lerp(0.68, 1.0, smoothstep(0.0, 3.5, in1)) * (1.0 - 0.06 * exp(-tight * tight));
 }
 
+// Where a line of sight through the opening comes into the tunnel. The ring stands a little outside the tunnel's own wall there
+// (0.945: TUNNEL_WALL * Neck(0)), and a line that came in between the two would start behind the wall and see nothing but its
+// flat glow, with a hard line where the real view begins: a hair's breadth from in front, broad on the near side when seen
+// from aside. So the outermost part of the opening is drawn in, ever more towards the ring, and the tunnel reaches all the
+// way to it. The middle, where one flies through, stays exactly where it is.
+#define THROAT_KNEE 0.70
+#define THROAT_EDGE 0.93
+float2 IntoThroat(float2 xy)
+{
+    float r = length(xy), room = THROAT_EDGE - THROAT_KNEE;
+    if (r <= THROAT_KNEE) return xy;
+    return xy * ((THROAT_KNEE + room * (1.0 - exp(-(r - THROAT_KNEE) / room))) / r);
+}
+
 // The opening's ripples run on down the throat: rings of light round its walls, close together by the mouth and wider apart
 // the deeper, standing to the mouth, so you rush past them going in and out. toEnd: how far in from the mouth.
 float ThroatRing(float toEnd, WormholeLook look, out float lean)
@@ -1230,7 +1244,8 @@ float3 CoronaLayer(float2 xy, float sweep, float gain, float shift, WormholeLook
     float d = r - R * Wobble(dir, Unsettled(moving, look), look);
     if (d < 0.0 || d > 1.0) return float3(0.0, 0.0, 0.0);
     look.time += shift * 40.0;
-    return Corona(d, Turn(dir, shift), sweep, look) * smoothstep(1.0, 0.3, d) * smoothstep(0.35, 1.0, R) * gain;
+    // (It rises softly from its own edge: that one isn't hidden under the bright line, seen from aside it stands well clear of it.)
+    return Corona(d, Turn(dir, shift), sweep, look) * smoothstep(0.0, 0.09, d) * smoothstep(1.0, 0.3, d) * smoothstep(0.35, 1.0, R) * gain;
 }
 
 float4 CloudRing(float2 xy, float3 ray, WormholeLook look, float strength, float side) { return CloudRing3(float3(xy, 0.0), ray, look, strength, side); }
@@ -1406,7 +1421,7 @@ float4 MouthCore(float2 xyPlane, float3 ray, float front, WormholeLook look, int
             ride.ride = 1.0; ride.bend = 0.0; ride.burst = 0.0;
             if (STORM > 0.5) StormTints(ride);
             float gone;
-            float2 from = xy + tilt * 0.012;
+            float2 from = IntoThroat(xy + tilt * 0.012);
             bent = normalize(ray + float3(tilt * 0.016, 0.0));   // far down a straight tunnel a little bending goes a long way
             // An entrance is the tunnel's back end; an exit its front end, and the tunnel lies the other way round.
             // Into its back one goes as into an entrance, seen the other way round.
