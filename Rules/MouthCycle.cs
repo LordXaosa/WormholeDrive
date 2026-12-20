@@ -162,17 +162,15 @@ public sealed class MouthCycle
         return ((word >> 22) ^ word) / 4294967296.0;
     }
 
-    /// <summary>How open it is, 0 to 1: the radius of the circle a ship must fit through, as a share of the full radius.</summary>
-    public double Aperture(double age)
-    {
-        if (PhaseAt(age) is MouthPhase.Opening or MouthPhase.Closed)
-            return 0;
-        return Math.Min(1, Inscribed(Stage(age), Seed));
-    }
+    /// <summary>How open it is, 0 to 1: the radius of the circle that is clear all the way round, as a share of the full radius.</summary>
+    public double Aperture(double age) => PhaseAt(age) == MouthPhase.Closed ? 0 : Math.Min(1, Inscribed(Stage(age), Seed));
 
-    /// <summary>Whether something this wide fits through right now. Never while it is still forming; while it closes, until it is too small.</summary>
+    /// <summary>Whether something this wide goes through right now without touching its edge: from the moment it rips, and while it closes until it is too small.</summary>
     public bool Admits(double age, double width) =>
-        PhaseAt(age) is MouthPhase.Open or MouthPhase.Closing && width / 2 <= Radius * Aperture(age);
+        age > TearsAt && PhaseAt(age) != MouthPhase.Closed && width / 2 <= Radius * Aperture(age);
+
+    /// <summary>Whether it has torn all the way open. Until then its edge is on the move, and whoever goes in has to mind its points.</summary>
+    public bool Formed(double age) => PhaseAt(age) != MouthPhase.Opening;
 
     /// <summary>
     /// How hard it flares at a stage, 0 to about 1.2: building in the warp, a burst as the slit rips, another as it blooms into

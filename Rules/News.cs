@@ -126,4 +126,6 @@ public sealed record RulesNews(bool ReplaceFastTravel)
 {
     /// <summary>What the drives cost on this server.</summary>
     public Recipes? Recipes { get; init; }
+    /// <summary>Whoever goes through an opening touches nothing behind it on this server. One older than 0.8.13 doesn't say so: there rock is solid, and has to be seen.</summary>
+    public bool Untouched { get; init; }
 }

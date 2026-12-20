@@ -4,6 +4,7 @@ using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Components;
 using Keen.VRage.Core.Game.Data;
 using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.DCS.Accessors;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.Game.Client.Render;
 using Keen.VRage.Library.Mathematics;
@@ -25,6 +26,11 @@ internal sealed class WhoPasses(Session session) : IDisposable
     private readonly HashSet<Entity> _hidden = new(), _toHide = new();
     /// <summary>The way it was looked at, at each mouth: it goes in from the front or from behind, and what stands beyond is another each time.</summary>
     private readonly Dictionary<long, Vector3D> _ways = new();
+
+    private readonly HashSet<DEntity> _flownThrough = new();
+
+    /// <summary>Who merely stands behind the opening that the player's own ship goes through: it flies right through them, and the view from outside it is not to stop at them.</summary>
+    public static IReadOnlySet<DEntity> FlownThrough { get; private set; } = new HashSet<DEntity>();
 
     /// <summary>The player's own ship and all that is joined to it, and the player: never taken for someone who only stands about.
     /// What of it has gone in is the shroud's to hide, bit by bit; it is never gone as a whole.</summary>
@@ -59,6 +65,8 @@ internal sealed class WhoPasses(Session session) : IDisposable
                 met[e] = stands = low > 0 && (begins || enters);
             if (stands)
             {
+                if (aboard)
+                    _flownThrough.Add(e.DEntity);
                 if (Behind.SeenThrough(eye - centre, middle - centre, way, radius, aboard))
                     _toHide.Add(e);
                 continue;
@@ -82,6 +90,9 @@ internal sealed class WhoPasses(Session session) : IDisposable
             _met.Remove(id);
             _ways.Remove(id);
         }
+        if (_flownThrough.Count + FlownThrough.Count > 0)
+            FlownThrough = _flownThrough.ToHashSet();
+        _flownThrough.Clear();
         foreach (Entity e in _hidden.Where(e => !_toHide.Contains(e)).ToList())
         {
             _hidden.Remove(e);

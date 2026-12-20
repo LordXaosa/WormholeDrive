@@ -12,7 +12,7 @@
     <!-- 13, not latest: the game's code generators fail on newer language versions. -->
     <LangVersion>13</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.8.12</Version>
+    <Version>0.8.13</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- CS8509: the game's own serializer generator writes switch expressions over SerializerFormat that leave out
@@ -54,7 +54,7 @@
 
   <!-- Game assemblies: referenced in place, never copied. -->
   <ItemGroup>
-    <GameRef Include="VRage.Library;VRage.DCS;VRage.Core;VRage.Core.Game;VRage.Game;VRage.Game.Client;VRage.Physics;VRage.Multiplayer;VRage.Voxels;VRage.Render;VRage.Audio;VRage.UI;VRage.UI.Shared;Game2.Simulation;Game2.Game;Game2.Client;Avalonia.Base;Avalonia.Controls;Avalonia.Markup" />
+    <GameRef Include="VRage.Library;VRage.DCS;VRage.Core;VRage.Core.Game;VRage.Game;VRage.Game.Client;VRage.Physics;VRage.Multiplayer;VRage.Voxels;VRage.Voxels.Client;VRage.Render;VRage.Audio;VRage.UI;VRage.UI.Shared;Game2.Simulation;Game2.Game;Game2.Client;Avalonia.Base;Avalonia.Controls;Avalonia.Markup" />
     <Reference Include="@(GameRef)">
       <HintPath>$(Game2Dir)\%(Identity).dll</HintPath>
       <Private>false</Private>

@@ -17,7 +17,7 @@ namespace WormholeDrive.Game.Server;
 /// tail. From a moment before its nose arrives everyone aboard is told, and their own
 /// games show them the tunnel as their eyes pass into it.
 /// </summary>
-internal sealed class Boarding(Session session, Func<WormholeConfig> config, ServerNews news)
+internal sealed class Boarding(Session session, Func<WormholeConfig> config, ServerNews news, Untouched untouched)
 {
     private sealed record Boarder(Mouth Mouth, Travellers Group, double HalfLength, double Since)
     {
@@ -26,8 +26,9 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         public Dampeners? Dampers { get; set; }
         /// <summary>When it was cut in two. A few frames later the game has made two ships of it.</summary>
         public double? CutAt { get; set; }
-        /// <summary>How deep behind the opening its stern has to be before it is taken.</summary>
-        public double? Deep { get; set; }
+        /// <summary>Who has come aboard since, and when that was last looked for.</summary>
+        public HashSet<Entity> Joined { get; } = [];
+        public double LookedAt { get; set; }
         /// <summary>Who was told that they are about to go in, and has to be told if they don't: their character may be dead by then, or off the ship.</summary>
         public IReadOnlyList<ClientId> Told { get; init; } = [];
         /// <summary>Every grid there was that isn't its own, just before.</summary>
@@ -38,9 +39,9 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     private const double Straighten = 1.5; // how soon, per second, it stops drifting sideways
 
     private const double Notice = 1.0, NoticeMetres = 25; // told this long, and at least this far, before the nose arrives
+    private const double PassSeconds = 0.1; // it touches nothing from this long before its nose is there (not longer: a rover or someone on foot still needs the floor before it)
     private readonly List<Boarder> _going = new();
     private readonly Dictionary<(long, Entity), double> _askAgain = new();
-    private readonly Clearway _clearway = new(session, config);
     private const double FallsApart = 0.1; // seconds until the game has made two ships of one that was cut
 
     /// <summary>Says whether a ship is coming out of a mouth now, so that nobody can go in there meanwhile.</summary>
@@ -61,20 +62,23 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     {
         if (_going.Any(b => b.Mouth == mouth && b.Group.Members.Contains(body)))
             return;
-        if (!crossed && (_askAgain.TryGetValue((mouth.Key, body), out double wait) && now < wait || !Heading(mouth, body, out double towards)
+        double towards = Towards(mouth, body);
+        if (!crossed && (_askAgain.TryGetValue((mouth.Key, body), out double wait) && now < wait || towards <= 0.2
             || mouth.Door.Depth(body.Data.GetWorldTransform().Position) < -(towards * Notice + NoticeMetres + Extent(body))))
             return;
         _askAgain[(mouth.Key, body)] = now + 0.5;
         if (Travellers.IsCarried(session, body, mouth.Door.Axis))
             return; // the ship it is in decides, and takes it along
-        Travellers group = Travellers.Gather(session, body);
+        Travellers group = Travellers.Gather(session, body, Besides(null));
         if (group.HasStatic || group.Root != body)
             return; // part of a station, a person aboard, or a docked craft: the leading ship decides
         // Two can't go through one opening against each other: whoever comes second is pushed aside.
         if (_going.Any(b => b.Mouth.Id == mouth.Id && b.Mouth != mouth) || (mouth.Dark || mouth.Kind == MouthKind.Gate) && ComingOut(mouth))
             return;
         ShipProfile ship = group.Measure(mouth.Door.Axis);
-        double depth = mouth.Door.Depth(ship.Centre), off = Off(mouth, ship.Centre), open = Open(mouth, now);
+        // While it still tears open the ship has to fit it as it will be: where the edge meets the hull on the way, it blasts it (RingEdge).
+        bool tearing = !mouth.Cycle.Formed(mouth.Age(now));
+        double depth = mouth.Door.Depth(ship.Centre), off = Off(mouth, ship.Centre), open = tearing ? mouth.Cycle.Radius : Open(mouth, now);
         if (!crossed && (depth > 0 || off > mouth.Cycle.Radius))
             return; // already past it, or going by outside
         if (ship.Width / 2 + off > open * 1.1)
@@ -83,6 +87,11 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             if (crossed || depth + ship.HalfLength > -NoticeMetres)
                 Refused?.Invoke(group, "Too wide to fit through, or too far off the middle.");
             return;
+        }
+        if (tearing && !crossed && off >= mouth.EdgeTowards(ship.Centre, now + -depth / Math.Max(towards, 1)))
+        {
+            _askAgain[(mouth.Key, body)] = now + 0.1;
+            return; // it isn't open there yet when its middle gets to it: asked again as it tears on
         }
         var boarder = new Boarder(mouth, group, ship.HalfLength, now) { Told = news.Players(group.People) };
         _going.Add(boarder);
@@ -109,7 +118,9 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         b.Dampers.Hold(); // they would fight it
         double drawn = Math.Max(Math.Max(b.Drawn ?? 0, along), 0);
         b.Drawn = drawn >= target ? drawn : Math.Min(target, drawn + PullHarder * seconds);
-        Vector3D more = axis * Math.Max(0, Math.Min(b.Drawn.Value, Math.Max(target, along)) - along) - (moves - axis * along) * Math.Min(1, Straighten * seconds);
+        // (Someone on foot where there is gravity: no floor carries them in there, so the wormhole does.)
+        double steady = b.Group.Root.Data.Has<CustomGravity>() ? 1 : Math.Min(1, Straighten * seconds);
+        Vector3D more = axis * Math.Max(0, Math.Min(b.Drawn.Value, Math.Max(target, along)) - along) - (moves - axis * along) * steady;
         if (more.LengthSquared() > 1e-8)
             b.Group.Push((Vector3)more);
     }
@@ -117,11 +128,11 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     public void Tick(double now, double seconds)
     {
         double pull = config().PullSpeed;
-        _clearway.Tick(now);
         foreach (Boarder b in _going.ToList())
         {
             if (b.CutAt is { } cut)
             {
+                LetThrough(b, now);
                 if (now - cut >= FallsApart)
                     Part(b);
                 continue;
@@ -138,19 +149,14 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             }
             bool shut = !b.Mouth.Cycle.Admits(b.Mouth.Age(now), 0);
             // In once the stern is well through. One that has gone more than half way is never left sticking out of a closing hole.
-            if (!gone && depth + b.HalfLength > 0)
-                b.Deep ??= Reach(b.Mouth, b.HalfLength, ship.Width);
-            if (!gone && depth > 0 && (depth >= b.HalfLength + (b.Deep ?? Doorway.Deep(b.Mouth.Cycle.Radius)) || shut))
+            if (!gone && depth > 0 && (depth >= b.HalfLength + Doorway.Deep(b.Mouth.Cycle.Radius) || shut))
             {
                 Remove(b);
                 Through?.Invoke(b.Mouth, b.Group, b.Dampers);
                 continue;
             }
-            if (!gone && !shut)
-            {
-                double reach = Math.Clamp(depth + b.HalfLength + 20 + 1.5 * Math.Max(b.Group.Speed, pull), 20, 2 * b.HalfLength + Doorway.Deep(b.Mouth.Cycle.Radius) + 20);
-                _clearway.Clear(b.Mouth.Key, b.Mouth.Door.Centre, b.Mouth.Door.Axis, b.Mouth.Cycle.Radius, reach, _going.Where(o => o.Mouth == b.Mouth).SelectMany(o => o.Group.Members).ToHashSet(), now, seconds);
-            }
+            if (!gone && !shut && depth + b.HalfLength > -PassSeconds * b.Group.Speed)
+                LetThrough(b, now, depth);
             if (!gone && !shut && pull > 0 && depth + b.HalfLength > 0)
                 Draw(b, pull, seconds);
             bool left = depth < -(b.HalfLength + 2 * NoticeMetres + b.Group.Speed * Notice * 2) || Off(b.Mouth, gone ? b.Mouth.Door.Centre : ship.Centre) > b.Mouth.Cycle.Radius * 1.5
@@ -166,13 +172,37 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             _askAgain.Remove(key);
     }
 
-    /// <summary>How deep in it can be flown before it is taken: as far as the mist hides it, unless there is rock in the way.</summary>
-    private double Reach(Mouth mouth, double halfLength, double width)
+    /// <summary>For a moment longer it touches nothing there is, whatever stands behind the opening: it goes right through it.</summary>
+    private void LetThrough(Boarder b, double now, double depth = double.PositiveInfinity)
     {
-        double deep = Doorway.Deep(mouth.Cycle.Radius), least = Doorway.Shallow(mouth.Cycle.Radius), end = deep + 2 * halfLength;
-        double half = Math.Max(end / 2, width / 2 + 5);
-        return deep > least && _clearway.Rock(mouth.Door.Centre + mouth.Door.Axis * (half + 1), half) ? least : deep;
+        if (!b.Group.Alive)
+            return;
+        if (depth < b.HalfLength && now - b.LookedAt > 0.5 && b.Group.Grids.Any())
+        {
+            bool first = b.LookedAt == 0;
+            b.LookedAt = now;
+            // Whoever gets aboard on the way in as well, or they would fall through its deck; but nobody who floats about behind the
+            // opening, and no station that it has caught hold of.
+            Travellers aboard = Travellers.Gather(session, b.Group.Root, Besides(b.Group));
+            if (!aboard.HasStatic && first)
+            {
+                // What only stood beside it as it was first seen coming, on a dock say, stays there.
+                List<Entity> stay = b.Group.Members.Except(aboard.Members).ToList();
+                b.Group.Leave(stay);
+                news.ToPeople(stay, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: false) });
+            }
+            if (!aboard.HasStatic)
+                b.Joined.UnionWith(aboard.Members.Where(e => b.Mouth.Door.Depth(e.Data.GetWorldTransform().Position) <= 0));
+        }
+        // And what falls off it as it is cut.
+        if (b.CutAt != null)
+            b.Joined.UnionWith(session.GetEntitiesOfType<CubeGridComponent>().Where(g => !b.Others.Contains(g) && !g.Gone()
+                && (g.Data.GetWorldTransform().Position - b.Mouth.Door.Centre).Length() < 2 * b.HalfLength + Doorway.Deep(b.Mouth.Cycle.Radius)));
+        untouched.Let(b.Mouth.Key, b.Group.Members.Concat(b.Joined), now);
     }
+
+    /// <summary>The ships that are on their way in by themselves, with all who go with them: however near they come to this party, they are no cargo of its.</summary>
+    public HashSet<Entity> Besides(Travellers? party) => _going.Where(b => b.Group != party && b.Group.Grids.Any()).SelectMany(b => b.Group.Members).Except(party?.Members ?? []).ToHashSet();
 
     /// <summary>Whether someone is on their way in through an opening now.</summary>
     public bool GoingIn(long mouth) => _going.Any(b => b.Mouth.Id == mouth);
@@ -222,11 +252,9 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             news.ToPeople(inside, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: false) });
     }
 
-    private static bool Heading(Mouth mouth, Entity body, out double towards)
-    {
-        towards = body.Data.TryGet<RigidBodyData>(out RigidBodyData moves) ? Vector3D.Dot((Vector3D)moves.LinearVelocity, mouth.Door.Axis) : 0;
-        return towards > 0.2;
-    }
+    /// <summary>How fast it goes towards the opening and through it, in m/s.</summary>
+    private static double Towards(Mouth mouth, Entity body) =>
+        body.Data.TryGet<RigidBodyData>(out RigidBodyData moves) ? Vector3D.Dot((Vector3D)moves.LinearVelocity, mouth.Door.Axis) : 0;
 
     private static double Extent(Entity body) => body.Data.TryGet<BoundingBoxData>(out var box) && box.BoundingBox.IsValid ? (box.BoundingBox.Max - box.BoundingBox.Min).Length() : 2;
     private static double Off(Mouth mouth, Vector3D at) => (at - mouth.Door.Centre - mouth.Door.Axis * mouth.Door.Depth(at)).Length();

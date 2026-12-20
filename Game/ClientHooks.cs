@@ -26,5 +26,11 @@ internal static class ClientHooks
     public static bool MarkersHidden() => Client.Markers.Hidden;
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static bool ThroughRock() => Client.Rocks.Through;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static bool FlownThrough(Keen.VRage.DCS.Accessors.DEntity who) => Client.WhoPasses.FlownThrough.Contains(who);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static void Unload(Session session) => Client.WormholeClient.Unload(session);
 }

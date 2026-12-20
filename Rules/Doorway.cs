@@ -27,9 +27,6 @@ public readonly struct Doorway
     /// </summary>
     public static double Deep(double radius) => Math.Min(4 * radius, 240);
 
-    /// <summary>As deep as it has to be at the very least, where something solid stands further in.</summary>
-    public static double Shallow(double radius) => Math.Min(1.5 * radius, 160);
-
     public Doorway(Vector3D centre, Vector3D axis)
     {
         Centre = centre;

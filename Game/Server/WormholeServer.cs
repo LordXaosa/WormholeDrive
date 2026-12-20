@@ -32,6 +32,8 @@ internal sealed class WormholeServer
     private readonly MouthWatch _watch;
     private readonly Boarding _boarding;
     private readonly TripRunner _trips;
+    private readonly Untouched _untouched;
+    private readonly GearLocks _gearLocks = new();
     private readonly ShipOpener _opener;
     private readonly GateLinks _gates;
     private readonly GateRestore _restore;
@@ -42,7 +44,7 @@ internal sealed class WormholeServer
     private readonly List<(double At, JumpPath Path, double Radius, JumpQuote Quote, bool CloseBehind, WormholeDriveComponent Drive)> _rebuilding = new();
     private readonly Coolant _coolant = new();
     private readonly Blasts _blasts;
-    private readonly ClosingEdge _edge;
+    private readonly RingEdge _edge;
     private readonly Warheads _warheads;
     private readonly List<Wormhole> _holes = new();
     private readonly Dictionary<WormholeDriveComponent, PanelView> _panels = new();
@@ -74,7 +76,8 @@ internal sealed class WormholeServer
         }
         else
             journal.LoadLegacyFile();          // the in-save store is unavailable: read and write the side file as before
-        _trips = new TripRunner(session, () => Rules, _news, _watch, journal);
+        _untouched = new Untouched(session, people: true);
+        _trips = new TripRunner(session, () => Rules, _news, _watch, journal, _untouched);
         _trips.Reopen = Reopen;
         _opener = new ShipOpener(session, () => Rules, _planets) { Standing = Standing };
         _gates = new GateLinks(session, () => Rules, _planets) { Standing = Standing };
@@ -87,7 +90,7 @@ internal sealed class WormholeServer
             Close = id => { if (_holes.FirstOrDefault(h => h.Id == id) is { } hole) Close(hole, "The station gate network was turned off."); },
             Announce = WormholeDrive.WormholePlugin.Say,
         };
-        _boarding = new Boarding(session, () => Rules, _news) { ComingOut = mouth => _trips.ComingOut(mouth, _now) };
+        _boarding = new Boarding(session, () => Rules, _news, _untouched) { ComingOut = mouth => _trips.ComingOut(mouth, _now) };
         _trips.GoingIn = _boarding.GoingIn;
         _trips.Nearing += OpenExit;
         _watch.Near += (mouth, body, crossed) => _boarding.Near(mouth, body, _now, crossed);
@@ -95,7 +98,7 @@ internal sealed class WormholeServer
         _boarding.Through += TakeIn;
         _boarding.Refused += TurnAway;
         _boarding.Torn += TakeInWreck;
-        _edge = new ClosingEdge(session, () => Rules, _blasts);
+        _edge = new RingEdge(session, () => Rules, _blasts);
         _edge.Severing += (mouth, cut) => _boarding.Severing(mouth, cut, _now);
         _warheads = new Warheads(session, _blasts);
         _warheads.Collapse += Collapse;
@@ -181,7 +184,7 @@ internal sealed class WormholeServer
             BlockCosts.Apply(Rules.Recipes);
             foreach (Wormhole gate in _holes.Where(h => h is { IsGate: true, Drive: not null, Partner: not null }))
                 gate.HoldKw = HoldOf(gate.Kilometres, gate.Drive!, gate.Partner!);
-            _news.ToAll(new News { Rules = new RulesNews(Rules.ReplaceFastTravel) { Recipes = Rules.Recipes } });
+            _news.ToAll(new News { Rules = new RulesNews(Rules.ReplaceFastTravel) { Recipes = Rules.Recipes, Untouched = true } });
         });
         if (now - _drivesAt > 1)
             Guard("drives", () => FindDrives(now));
@@ -197,7 +200,7 @@ internal sealed class WormholeServer
             Guard("station gates", () => _stationGates.Tick(now));
         Guard("escorts", () => _escorts.Tick(now, seconds, _holes));
         Guard("mouths", () => _watch.Tick(_holes.SelectMany(h => h.Mouths).Where(m => !m.Dark && !m.Waiting).SelectMany(m => m.Back is { } back ? new[] { m, back } : [m]).ToList(), now));
-        Guard("closing edge", () => _edge.Tick(_holes.SelectMany(h => h.Mouths).Where(m => !m.Dark && !m.Waiting).ToList(), now));
+        Guard("ring edge", () => _edge.Tick(_holes.SelectMany(h => h.Mouths).Where(m => !m.Dark && !m.Waiting).ToList(), now));
         Guard("boarding", () => _boarding.Tick(now, seconds));
         if (Rules.WarheadsCollapse)
             Guard("warheads", () => _warheads.Tick(_holes, _trips.HoleOf, now));
@@ -210,6 +213,12 @@ internal sealed class WormholeServer
         foreach (Wormhole gate in _holes.Where(h => h is { IsGate: true, Standing: false, Closing: false }).ToList())
             Guard("gate", () => Carry(gate, seconds));
         Guard("trips", () => _trips.Tick(now, seconds));
+        // (After them all: whoever goes in or comes out has been spoken for by now.)
+        Guard("passing", () =>
+        {
+            _untouched.Tick(now);
+            _gearLocks.Hold(_untouched.All);
+        });
         Guard("closing", () => CloseFinished(now));
         // Once a second (PanelCheckSeconds) for a drive somebody looks at, at once when something is changed in its panel, now and then for all the others.
         foreach (WormholeDriveComponent drive in _drives)
@@ -834,10 +843,11 @@ internal sealed class WormholeServer
                 gate.UsedAt = _now;
     }
 
-    /// <summary>Opens a gate between two station drives, paid for or (after a reload) restored.</summary>
-    internal void Link(WormholeDriveComponent a, WormholeDriveComponent b, double km, (Vector3D Centre, Vector3D Axis) atA, (Vector3D Centre, Vector3D Axis) atB)
+    /// <summary>Opens a gate between two station drives, paid for or restored.</summary>
+    /// <param name="again">It stood before the world was loaded, and opens again.</param>
+    internal void Link(WormholeDriveComponent a, WormholeDriveComponent b, double km, (Vector3D Centre, Vector3D Axis) atA, (Vector3D Centre, Vector3D Axis) atB, bool again = false)
     {
-        var hole = new Wormhole(_nextId++, a, b, km) { HoldKw = HoldOf(km, a, b), UsedAt = _now };
+        var hole = new Wormhole(_nextId++, a, b, km) { HoldKw = HoldOf(km, a, b), UsedAt = _now, Again = again };
         Broadcast(hole.Add(_nextId++, atA.Centre, atA.Axis, MouthCycle.Standard(a.GateMetres / 2, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Gate, _now));
         Broadcast(hole.Add(_nextId++, atB.Centre, atB.Axis, MouthCycle.Standard(b.GateMetres / 2, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Gate, _now));
         AddBacks(hole);
@@ -949,7 +959,7 @@ internal sealed class WormholeServer
             mouth = into.Mouths[0];
         }
         // Looked over again: someone may have got in, docked or let go since it was first seen coming.
-        Travellers group = Travellers.Gather(_session, boarded.Root);
+        Travellers group = Travellers.Gather(_session, boarded.Root, _boarding.Besides(boarded));
         string why = "";
         if (!group.HasStatic && (group.Grids.Any() || Rules.PeopleAlone) && _trips.Start(group, mouth, group.Measure(mouth.Door.Axis), dampers, _now, out why))
         {
@@ -1033,7 +1043,7 @@ internal sealed class WormholeServer
     {
         if (newsVersion != News.Version)
             Log.Write($"Player {client.Id} runs a different version of WormholeDrive (news {newsVersion}, server {News.Version}): wormholes may look wrong for them.");
-        _news.To(client, new News { Rules = new RulesNews(Rules.ReplaceFastTravel) { Recipes = Rules.Recipes } });
+        _news.To(client, new News { Rules = new RulesNews(Rules.ReplaceFastTravel) { Recipes = Rules.Recipes, Untouched = true } });
         if (!PluginPaths.DedicatedServer && _config.Wrong is { } problem)
             _news.To(client, new News { Notice = new Notice("WormholeDrive", problem, Tone.Refused) });
         foreach (Mouth mouth in _holes.SelectMany(h => h.Mouths).Where(m => !m.Dark && !m.Waiting && m.Cycle.PhaseAt(m.Age(_now)) != MouthPhase.Closed))

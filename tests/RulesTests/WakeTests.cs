@@ -34,7 +34,7 @@ public class WakeTests
     public void The_size_hardly_changes(float size)
     {
         foreach (Wake? wake in new Wake?[] { null, new Wake(1, 1, 0), new Wake(-1, 0.3, 6.9) })
-            Assert.InRange(Wake.PackSize(size, wake) / size, 0.9995, 1.0005); // centimetres on a hundred metres
+            Assert.InRange(Wake.PackSize(size, wake) / size, 0.999, 1.001); // a decimetre on a hundred metres
     }
 
     [Fact]
@@ -56,7 +56,14 @@ public class WakeTests
         float size = Wake.PackSize(84.25f, new Wake(0.6, -0.35, 2), passing, aboard);
         Assert.Equal(bits, BitConverter.SingleToUInt32Bits(size) >> 9 & 3);
         Assert.Equal(ReadSize(Wake.PackSize(84.25f, new Wake(0.6, -0.35, 2))), ReadSize(size));
-        Assert.InRange(size / 84.25f, 0.9995, 1.0005);
+        Assert.InRange(size / 84.25f, 0.999, 1.001);
+    }
+
+    [Fact]
+    public void It_says_where_a_shield_is()
+    {
+        uint Bits(bool shielded, bool masked) => BitConverter.SingleToUInt32Bits(Wake.PackSize(105f, null, shielded: shielded, masked: masked)) & 0x3FFF;
+        Assert.Equal((0u, 0x1000u, 0x2000u, 0x3000u), (Bits(false, false), Bits(true, false), Bits(false, true), Bits(true, true)));
     }
 
     [Fact]

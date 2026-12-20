@@ -28,6 +28,8 @@ namespace WormholeDrive.Game.Effects
         public Vector3D Axis => axis;
         public double Radius => radius;
         public double? TouchedFor => null;
+        public double Stage { get; set; } = 1;
+        public int Seed => 22;
     }
 
     /// <summary>Remembers what it was told to draw, read back the way the shader does.</summary>

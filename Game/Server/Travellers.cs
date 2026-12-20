@@ -50,7 +50,8 @@ internal sealed class Travellers
     /// <summary>Only what is fixed, docked or seated to it.</summary>
     public static Travellers Joined(Session session, Entity root) => Led(root, Connected(session, root));
 
-    public static Travellers Gather(Session session, Entity root)
+    /// <param name="besides">Those who go by themselves: however near they are, they are nobody's cargo.</param>
+    public static Travellers Gather(Session session, Entity root, HashSet<Entity>? besides = null)
     {
         var found = new HashSet<Entity>(Connected(session, root));
         // Jetpacks dampened relative to the ship follow it in the game too; here they go along.
@@ -58,7 +59,7 @@ internal sealed class Travellers
         foreach (Entity character in session.GetEntitiesOfType<CharacterComponent>())
             if (!found.Contains(character) && character.Data.TryGet<RelativeDampeningData>(out var dampening) && bodies.Contains(dampening.Target))
                 found.Add(character);
-        AddLoose(session, found);
+        AddLoose(session, found, besides ?? []);
         return Led(root, found);
     }
 
@@ -73,7 +74,7 @@ internal sealed class Travellers
     }
 
     /// <summary>What is inside the outline of a ship and moves along with it, though nothing joins the two.</summary>
-    private static void AddLoose(Session session, HashSet<Entity> found)
+    private static void AddLoose(Session session, HashSet<Entity> found, HashSet<Entity> besides)
     {
         const double room = 2, personSpeed = 15, craftSpeed = 4; // metres round the outline; m/s against the ship
         var ships = new List<(WorldTransform At, BoundingBoxD Box, Vector3 Speed)>();
@@ -94,14 +95,15 @@ internal sealed class Travellers
         }
         var bodies = new HashSet<Keen.VRage.DCS.Accessors.DEntity>(found.Select(e => e.DEntity));
         foreach (Entity person in session.GetEntitiesOfType<CharacterComponent>())
-            if (!found.Contains(person) && !person.Gone()
+            if (!found.Contains(person) && !besides.Contains(person) && !person.Gone()
+                && person.TryGet<CharacterSupportTrackerComponent>() is not { SupportingEntities.Count: > 0 }            // stands on something else: on the ship itself they were found before
                 && !(person.Data.TryGet<EntityParentData>(out var seat) && !bodies.Contains(seat.ParentEntity))          // sits in another ship
                 && !(person.Data.TryGet<RelativeDampeningData>(out var locked) && !bodies.Contains(locked.Target))       // flies along with another
                 && Aboard(person, personSpeed))
                 found.Add(person);
         foreach (Entity craft in session.GetEntitiesOfType<CubeGridComponent>().ToList())
         {
-            if (found.Contains(craft) || craft.Gone() || IsStatic(craft) || !Aboard(craft, craftSpeed))
+            if (found.Contains(craft) || besides.Contains(craft) || craft.Gone() || IsStatic(craft) || !Aboard(craft, craftSpeed))
                 continue;
             List<Entity> all = Connected(session, craft);
             if (!all.Any(IsStatic))

@@ -25,13 +25,16 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     // fields after all of that. So what is shown is written out here, in groups, and passes everything on to the settings below,
     // which the server and the players' games exchange. Those are known to each other by their place in the list: what is below
     // keeps its order, and what is here is marked [NoReplicate], or a game and a server of two versions would misread each other.
+    // [NoSerialize] keeps it out of saving and out of the table of types, which each side numbers for itself. But the game's panel
+    // leaves out what is marked so, unless an attribute makes it show: ForceShowInInspector, and where it depends on something
+    // ShowForceWritableInInspectorWhen in place of ShowInInspectorWhen. (A member with two such attributes breaks the whole page.)
     private const string Main = "Wormhole", Gate = "Gate", Cool = "Cooling", Warn = "Alarm", Test = "Testing (debug)";
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Label("Status"), Multiline, ReadOnlyInInspector]
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Label("Status"), Multiline, ReadOnlyInInspector]
     public string StatusNow => Status;
 
     [NoSerialize, NoReplicate, NoCopyPaste, Group(Main), Label("Link to station"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: true),
-     ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+     ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public ObservableCollection<PanelChoice> LinkList => _linkList ??= PanelChoice.Mirror(Destinations);
     private ObservableCollection<PanelChoice>? _linkList;
 
@@ -43,13 +46,13 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
         set { if (value != null || LinkPicked != null) Destination = value?.Name; }
     }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Jump distance (km)"), Slider, Range(1f, nameof(MaxJumpKm)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Jump distance (km)"), Slider, Range(1f, nameof(MaxJumpKm)), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.False)]
     public float JumpKmShown { get => JumpKm; set => JumpKm = value; }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Stays open (s)"), Slider, Range(5f, nameof(MaxOpenSeconds)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Stays open (s)"), Slider, Range(5f, nameof(MaxOpenSeconds)), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.False)]
     public float OpenSecondsShown { get => OpenSeconds; set => OpenSeconds = value; }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Close behind the first ship"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Close behind the first ship"), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.False)]
     public bool CloseBehindShown { get => CloseBehind; set => CloseBehind = value; }
 
     // Runs in the player's game: the press travels to the server as a counter that went up.
@@ -60,26 +63,26 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     public void Close() => ClosePresses++;
 
     // Where the gate stands, against the drive. All at 0: ahead of the station, where there is room.
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Size (m)"), Slider, Range(10f, nameof(MaxGateMetres)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Size (m)"), Slider, Range(10f, nameof(MaxGateMetres)), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public float GateMetresShown { get => GateMetres; set => GateMetres = value; }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Right / left (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Right / left (m)"), Slider, Range(-100f, 100f), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public float GateRightShown { get => GateRight; set => GateRight = value; }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Up / down (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Up / down (m)"), Slider, Range(-100f, 100f), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public float GateUpShown { get => GateUp; set => GateUp = value; }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Ahead / behind (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Ahead / behind (m)"), Slider, Range(-100f, 100f), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public float GateAheadShown { get => GateAhead; set => GateAhead = value; }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Turned (degrees)"), Slider, Range(-180f, 180f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Turned (degrees)"), Slider, Range(-180f, 180f), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public float GateTurnShown { get => GateTurn; set => GateTurn = value; }
 
     [Group(Gate), Button("Show where the gate opens"), Label("Show where the gate opens"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     public void ShowGate() => ShowPresses++;
 
     [NoSerialize, NoReplicate, NoCopyPaste, Group(Cool), Label("Cool with"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
-     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+     ShowForceWritableInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
     public ObservableCollection<PanelChoice> CoolantList => _coolantList ??= PanelChoice.Mirror(CoolantChoices);
     private ObservableCollection<PanelChoice>? _coolantList;
 
@@ -87,14 +90,14 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     public PanelChoice? CoolantPicked { get => PanelChoice.Named(CoolantList, Coolant); set { if (value != null) Coolant = value.Name; } }
 
     [NoSerialize, NoReplicate, NoCopyPaste, Group(Cool), Label("If that runs out"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
-     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+     ShowForceWritableInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
     public ObservableCollection<PanelChoice> BackupList => _backupList ??= PanelChoice.Mirror(BackupChoices);
     private ObservableCollection<PanelChoice>? _backupList;
 
     [NoSerialize, NoReplicate, NoCopyPaste, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(BackupList))]
     public PanelChoice? BackupPicked { get => PanelChoice.Named(BackupList, BackupCoolant); set { if (value != null) BackupCoolant = value.Name; } }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, Group(Warn), Label("Sound when the core overheats"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false)]
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, Group(Warn), Label("Sound when the core overheats"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false)]
     public ObservableCollection<PanelChoice> AlarmList => _alarmList ??= PanelChoice.Mirror(AlarmChoices);
     private ObservableCollection<PanelChoice>? _alarmList;
 
@@ -253,7 +256,7 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Station drives need cooling"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _stationCooling;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Closing ring sets off blasts"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Ring sets off blasts"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _ringBlast;
 
     [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Closing ring cuts ships"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
@@ -262,7 +265,7 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Warheads collapse wormholes"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _warheadsCollapse;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Pass through ships behind"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction] // (not used any more; it keeps its place in the list)
     private bool _passThroughBystanders;
 
     [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Wormhole waits for ships"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]

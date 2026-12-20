@@ -40,7 +40,7 @@ public class WayOutTests
     [InlineData(10), InlineData(50), InlineData(60), InlineData(84), InlineData(500)]
     public void Ships_are_put_back_well_behind_the_ring(double radius)
     {
-        Assert.InRange(Doorway.Deep(radius), Doorway.Shallow(radius), 240);
+        Assert.InRange(Doorway.Deep(radius), 1.5 * radius < 160 ? 1.5 * radius : 160, 240);
         Assert.True(Doorway.Deep(radius) >= Math.Min(4 * radius, 240) - 1e-9);
     }
 

@@ -108,11 +108,17 @@ internal sealed class RideView : IDisposable
     /// <summary>Set each frame: whether the player's eyes are inside a ship.</summary>
     public bool Indoors { get; set; }
 
+    /// <summary>Set each frame: whether the view is out in the world still, where solid things may stand behind the tunnel: it has to be masked (WormholePixel.hlsl, PASS_UNLIT).</summary>
+    public bool Masked { get; set; }
+
     /// <summary>The player's view is in the tunnel: from the entrance's opening to the exit's.</summary>
     public bool InTunnel => _tunnel.Shown;
 
     /// <summary>The tunnel is left out of the picture for now (the benchmark).</summary>
     public bool Paused { get; set; }
+
+    /// <summary>How wide the tunnel round the view is now, as a radius: wider than its opening where the view is far off to the side.</summary>
+    public double Wide => _radius;
 
     /// <summary>The player's eyes are in the tunnel: 0 outside, 1 at full speed.</summary>
     public double Rush { get; private set; }
@@ -203,11 +209,16 @@ internal sealed class RideView : IDisposable
         _radius = Math.Max(mouth.Radius, off / Roomy);
         Drone();
         Lit = Daylight(depth, _radius);
-        Draw(mouth.Stands, TunnelAnchor.Entrance, 0, TunnelRoute.PackRipple(mouth.TouchedFor is { } touched ? Wake.Lasting(touched) : null), 0, 0);
+        // An opening that still tears is red, then orange, and so is the tunnel as the eyes pass into it: within a second it is its own.
+        if (crossed)
+            _enteredAt = now;
+        double stage = mouth.Stage + (1 - mouth.Stage) * Math.Clamp(now - _enteredAt, 0, 1);
+        Draw(mouth.Stands, TunnelAnchor.Entrance, 0, TunnelRoute.PackRipple(mouth.TouchedFor is { } touched ? Wake.Lasting(touched) : null) | (stage == 1 ? 0 : TunnelRoute.PackStage(stage, mouth.Seed)), 0, 0, tinted: stage != 1);
         frame = new RideFrame(going.Mouth, null, crossed, false);
         return true;
     }
 
+    private double _enteredAt = double.NegativeInfinity;
     private double _lastSeen = double.NaN;
     private double? seconds(double now) => double.IsNaN(_lastSeen) ? null : now - _lastSeen;
 
@@ -430,7 +441,7 @@ internal sealed class RideView : IDisposable
             // The server's ripple when it has reached us, otherwise one timed from the crossing, so the wave is seen from within whatever the netcode's timing.
             double? ripple = double.IsNaN(_wokeExitAt) ? null : Wake.Lasting(now - _wokeExitAt);
             // What lies beyond is really there from now on: the light in the opening clears at once, not only as the ship comes up to it.
-            _tunnel.Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true),
+            _tunnel.Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true, masked: Masked),
                 TunnelRoute.PackOut(ripple, TunnelRoute.Cleared(since, _exitFade)));
             frame = new RideFrame(_ride.Exit, null, false, false);
             return true;
@@ -450,8 +461,8 @@ internal sealed class RideView : IDisposable
         return now - _leftLaneAt < 30 && (Emerging || now - _outSince < 1) && _ride != null;
     }
 
-    private void Draw(Vector3D at, TunnelAnchor anchor, double held, uint? ripple, int stretches, double t) =>
-        _tunnel.Show(at, _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0), ripple ?? TunnelRoute.Pack(t, held, stretches));
+    private void Draw(Vector3D at, TunnelAnchor anchor, double held, uint? ripple, int stretches, double t, bool tinted = false) =>
+        _tunnel.Show(at, _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0, masked: Masked, tinted: tinted), ripple ?? TunnelRoute.Pack(t, held, stretches));
 
     private void Drone()
     {

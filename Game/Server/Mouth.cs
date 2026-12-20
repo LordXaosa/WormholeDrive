@@ -1,3 +1,4 @@
+using Keen.VRage.Library.Mathematics;
 using WormholeDrive.Rules;
 
 namespace WormholeDrive.Game.Server;
@@ -29,6 +30,18 @@ internal sealed class Mouth(long id, Doorway door, MouthCycle cycle, MouthKind k
     }
 
     public bool Enterable => Kind != MouthKind.Exit || Dark;
+
+    /// <summary>Its directions, as its picture is turned: right and up as seen by whoever looks into it (a back has its front's).</summary>
+    public Quaternion Frame => Flying.Frame(Kind == MouthKind.Exit || Dark ? -Door.Axis : Door.Axis);
+
+    /// <summary>How far out its edge stands at a moment, from the middle of it towards a point, in metres.</summary>
+    public double EdgeTowards(Vector3D point, double at)
+    {
+        Quaternion frame = Frame;
+        Vector3D from = point - Door.Centre;
+        double angle = Math.Atan2(Vector3D.Dot(from, Vector3D.Transform(Vector3D.Up, frame)), Vector3D.Dot(from, Vector3D.Transform(Vector3D.Right, frame)));
+        return new TornEdge(Cycle.Radius, Cycle.Seed).Edge(Cycle.Stage(Age(at)), angle);
+    }
 
     /// <summary>The back of another mouth (the same id, its own way in), leading into the dark.</summary>
     public bool Dark { get; init; }

@@ -31,6 +31,7 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
         foreach (Rules.AlarmSound one in Rules.AlarmSounds.All)
             AlarmChoices.Add(one.Name);
         Alarm = _drive.Alarm;
+        Destination = _drive.Destination is { Length: > 0 } picked ? picked : null; // (picked before, and still what it opens to)
         foreach (Rules.CoolantKind kind in Enum.GetValues<Rules.CoolantKind>())
             CoolantChoices.Add(Rules.CoolantPlan.Name(kind));
         (GateRight, GateUp, GateAhead, GateTurn) = (_drive.GatePlace.Right, _drive.GatePlace.Up, _drive.GatePlace.Ahead, _drive.GatePlace.Turn);
@@ -76,17 +77,24 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             CanOpenBackwards = view.CanOpen && view.Rules.Debug && !view.IsStation;
             if (JumpKm != _drive.JumpKm) JumpKm = _drive.JumpKm;
             if (GateMetres != _drive.GateMetres) GateMetres = _drive.GateMetres;
-            if (!Destinations.SequenceEqual(view.Destinations))
-            {
-                Destinations.Clear();
-                foreach (string name in view.Destinations)
-                    Destinations.Add(name);
-            }
+            ShowStations(Rules.StationList.Next(Destinations, Destination, view.Destinations));
         }
         finally
         {
             _copying = false;
         }
+    }
+
+    /// <summary>Only what differs is touched: a list emptied and filled again loses the player's pick.</summary>
+    private void ShowStations(string[] names)
+    {
+        for (int i = 0; i < names.Length; i++)
+            if (i == Destinations.Count)
+                Destinations.Add(names[i]);
+            else if (Destinations[i] != names[i])
+                Destinations[i] = names[i];
+        while (Destinations.Count > names.Length)
+            Destinations.RemoveAt(Destinations.Count - 1);
     }
 
     private static (string Text, int Level) Line(Server.PanelView view, int at) => at < view.Needs.Count ? (view.Needs[at].Text, (int)view.Needs[at].Level) : ("", 0);

@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Keen.VRage.Core.Game.Components;
+using Keen.VRage.Core.Game.Definitions;
+using Keen.VRage.Core.Game.GameSystems.Queries;
 using Keen.Game2.Simulation.GameSystems.FastTravel;
 using Keen.Game2.Simulation.StreamedUI.Terminal.ControlPanel.BlockDetails;
 using Keen.VRage.Core;
@@ -27,11 +29,13 @@ internal static class Hooks
     public static Feature Camera = null!;
     public static Feature SpeedLines = null!;
     public static Feature Seamless = null!;
+    public static Feature RockOpen = null!;
     public static Feature Outline = null!;
     public static Feature NoMarkers = null!;
     public static Feature Details = null!;
     public static Feature Hotbar = null!;
     public static Feature Dangers = null!;
+    public static Feature PassThrough = null!;
     public static Feature StationNetwork = null!;
     public static Feature SaveTrips = null!;
     public static Feature NoFastTravel = null!;
@@ -90,6 +94,13 @@ internal static class Hooks
             f.Prefix(RenderCarryOn.Owner, "SetCameraParameters", typeof(RenderCarryOn), nameof(RenderCarryOn.Before), pick: m => m.GetParameters().Length == 8);
             f.Need("the renderer's view (RenderView)", RenderCarryOn.Found);
         });
+        RockOpen = Feature.Define("View from outside the ship through rock (players)", f =>
+        {
+            const string View = "Keen.Game2.Client.GameSystems.CameraSystems.Modes.ThirdPersonCameraComponent";
+            f.Prefix(View, "CameraCollisionDetection", typeof(Hooks), nameof(BeforeViewLooksRound));
+            f.Postfix(View, "CameraCollisionDetection", typeof(Hooks), nameof(AfterViewLookedRound));
+            f.Postfix("Keen.Game2.Client.GameSystems.CameraSystems.Adapters.CubeGridThirdPersonAdapterComponent", "CanObstructView", typeof(Hooks), nameof(AfterObstructs));
+        });
         SpeedLines = Feature.Define("Speed lines in wormholes (players)", f =>
         {
             f.Postfix("Keen.Game2.Client.GameSystems.CameraSystems.CameraMovementEffectsComponent", "OnUpdateCameraMovementEffect", typeof(Hooks), nameof(AfterSpeedLines));
@@ -125,11 +136,16 @@ internal static class Hooks
             f.NeedType("Keen.Game2.Simulation.RuntimeSystems.Saves.IWorldSessionSaveGameListener");
             f.NeedProperty("Keen.Game2.Game.SessionComponents.WorldSessionComponent", "OwnedSession");
         });
-        Dangers = Feature.Define("Cut ships, warheads and passing through (server)", f =>
+        Dangers = Feature.Define("Cut ships and warheads (server)", f =>
         {
             f.NeedMethod("Keen.Game2.Simulation.WorldObjects.Weapons.ExplosiveBlockComponent", "DestroyAndExplode");
             f.NeedMethod("Keen.Game2.Simulation.WorldObjects.CubeGrids.CubeGridComponent", "RemoveBlock");
-            f.NeedMethod("Keen.VRage.Physics.IPhysics", "AllocateCollisionSystemGroupId");
+        });
+        // Off, whoever passes still goes through rock, ships and people, but not through trees (PassLayers.Of).
+        PassThrough = Feature.Define("Passing through whatever stands behind an opening", f =>
+        {
+            f.Prefix("Keen.VRage.Physics.Havok.Layers.LayerInteractionHandler", ".ctor", typeof(Hooks), nameof(BeforeLayerTable));
+            f.Need("the list of layers (EntityLayerConfiguration)", () => PassLayers.Possible);
         });
         Hotbar = Feature.Define("Wormhole drive hotbar actions", f =>
             f.Postfix("Keen.Game2.Simulation.WorldObjects.CubeBlocks.Toolbar.BlockToolbarServerComponent", "TryGetDetailModelType", typeof(Hooks), nameof(FindPanel)));
@@ -145,6 +161,9 @@ internal static class Hooks
         if (Simulates.GetValue(__instance, s => new StrongBox<bool>(IsServer(s))).Value)
             WormholeServer.Update(__instance);
     });
+
+    /// <summary>As a world's physics starts, just before it reads which layers touch.</summary>
+    private static void BeforeLayerTable(Keen.VRage.Core.Game.Definitions.EntityLayerConfiguration configuration) => PassLayers.Add(configuration);
 
     private static void AfterCameraUpdate(object __instance) => Effects.Run(() => ClientHooks.Frame(__instance));
 
@@ -166,6 +185,27 @@ internal static class Hooks
     private static void SteadySeat(object __instance, ref bool __result) => __result = Client.CameraMode.SeatSteers(__instance, __result);
 
     private static void SteadyView(object __instance, ref bool __result) => __result = Client.CameraMode.ViewFollows(__instance, __result);
+
+    /// <summary>For this one look round, rock is nothing to it (<see cref="Client.Rocks.Through"/>).</summary>
+    private static void BeforeViewLooksRound(ref EntityLayerFilter ____filterForObstacles, ref EntityLayerFilter ____filterInsideVolume, EntityLayerConfiguration ____entityLayerConfiguration,
+        out (EntityLayerFilter Round, EntityLayerFilter Inside)? __state)
+    {
+        __state = null;
+        if (RockOpen?.On != true || !ClientHooks.ThroughRock())
+            return;
+        __state = (____filterForObstacles, ____filterInsideVolume);
+        ____filterForObstacles = EntityLayerFilter.GetWithExcludedLayers(____filterForObstacles, ____entityLayerConfiguration, StringId.Get("Voxels"));
+        ____filterInsideVolume = EntityLayerFilter.Empty;
+    }
+
+    private static void AfterViewLookedRound(ref EntityLayerFilter ____filterForObstacles, ref EntityLayerFilter ____filterInsideVolume, (EntityLayerFilter Round, EntityLayerFilter Inside)? __state)
+    {
+        if (__state is { } was)
+            (____filterForObstacles, ____filterInsideVolume) = was;
+    }
+
+    /// <summary>Nor is a ship or a station behind the opening in the way of the view: the ship goes right through it.</summary>
+    private static void AfterObstructs(Keen.VRage.DCS.Accessors.DEntity entity, ref bool __result) => __result = __result && (RockOpen?.On != true || !ClientHooks.FlownThrough(entity));
 
     private static void AfterSpeedLines(object? ____movementEffectHandle) => SpeedLines.Run(() => ClientHooks.SpeedLines(____movementEffectHandle));
 

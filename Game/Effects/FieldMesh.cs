@@ -1,6 +1,7 @@
 using Keen.VRage.Core.Render.Data;
 using Keen.VRage.Core.Render.Materials;
 using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Utils;
 using Keen.VRage.Render.Data;
 using Keen.VRage.Render.Data.VertexFormat;
 
@@ -129,6 +130,9 @@ internal static class FieldMesh
         return Finish(mesh, 0, material);
     }
 
+    /// <summary>The one part each of these has, to give it another material by.</summary>
+    public static readonly StringId Part = StringId.Get("Field");
+
     private static Mesh Begin(string name)
     {
         var mesh = new Mesh(name, 0, 0);
@@ -167,7 +171,7 @@ internal static class FieldMesh
         mesh.AABB = box;
         mesh.SubParts.Add(new IRuntimeMeshData.SubPart
         {
-            Name = "Field", IndexStart = 0, IndicesCount = mesh.Indices.Count, Material = material, CullingCone = BackfaceCullingCone.CullNone,
+            Name = Part, IndexStart = 0, IndicesCount = mesh.Indices.Count, Material = material, CullingCone = BackfaceCullingCone.CullNone,
         });
         return mesh;
     }

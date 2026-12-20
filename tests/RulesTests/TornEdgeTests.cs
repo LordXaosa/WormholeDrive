@@ -4,9 +4,9 @@ using Xunit;
 
 namespace WormholeDrive.Tests;
 
-public class ClosingRingTests
+public class TornEdgeTests
 {
-    private static readonly ClosingRing Ring = new(50, 17);
+    private static readonly TornEdge Ring = new(50, 17);
 
     [Fact]
     public void It_is_whole_as_it_starts_to_close_and_shut_when_it_cuts()
@@ -14,7 +14,7 @@ public class ClosingRingTests
         for (double a = -3.1; a < 3.1; a += 0.1)
         {
             Assert.Equal(50, Ring.Edge(1.0001, a), 1);
-            Assert.InRange(Ring.Edge(ClosingRing.CutsAt, a), 0, 4);
+            Assert.InRange(Ring.Edge(TornEdge.CutsAt, a), 0, 4);
         }
     }
 
@@ -32,11 +32,48 @@ public class ClosingRingTests
         foreach (double at in new[] { 3.0, 12, 25, 44 })
         {
             int met = 0;
-            for (double s = 1; s < ClosingRing.CutsAt; s += 0.03)
+            for (double s = 1; s < TornEdge.CutsAt; s += 0.03)
                 if (Ring.Meets(s, s + 0.03, 1.2, at, 1.5))
                     met++;
             Assert.InRange(met, 1, 33);
         }
+    }
+
+    [Fact]
+    public void It_passes_over_every_block_in_its_way_on_the_way_out()
+    {
+        foreach (double at in new[] { 5.0, 12, 25, 44 })
+        {
+            int met = 0;
+            for (double s = MouthCycle.WarpUntil; s < 1; s += 0.03)
+                if (Ring.Meets(s, s + 0.03, 1.2, at, 1.5))
+                    met++;
+            Assert.InRange(met, 1, 21);
+        }
+    }
+
+    [Fact]
+    public void While_it_tears_open_it_touches_only_what_it_gets_to()
+    {
+        Assert.Equal(0, Ring.Edge(MouthCycle.WarpUntil, 0.4), 9);
+        for (double s = MouthCycle.WarpUntil; s < 1; s += 0.03)
+            for (double a = -3.1; a < 3.1; a += 0.3)
+            {
+                Assert.False(Ring.Meets(s, s + 0.03, a, 60, 1.5));                     // out past where it will stand
+                double edge = Ring.Edge(s + 0.03, a);
+                Assert.True(Ring.Meets(s, s + 0.03, a, edge, 1.5));                    // what it stands on
+                Assert.False(Ring.Meets(s, s + 0.03, a, edge + 8, 1.5));               // not yet there
+            }
+    }
+
+    [Fact]
+    public void A_ship_that_stays_well_inside_is_never_touched()
+    {
+        // Through the middle of one that is nearly open, 20 m across in an opening 100 m wide.
+        for (double s = 0.9; s < 1; s += 0.01)
+            for (double a = -3.1; a < 3.1; a += 0.2)
+                if (Ring.Edge(s, a) > 12 && Ring.Edge(s + 0.01, a) > 12)
+                    Assert.False(Ring.Meets(s, s + 0.01, a, 9, 1.5));
     }
 
     [Fact]
@@ -51,9 +88,9 @@ public class ClosingRingTests
     {
         var seen = new HashSet<int>();
         for (double a = -Math.PI; a <= Math.PI; a += 0.01)
-            seen.Add(ClosingRing.Sector(a));
-        Assert.Equal(ClosingRing.Sectors, seen.Count);
-        Assert.All(seen, s => Assert.InRange(s, 0, ClosingRing.Sectors - 1));
+            seen.Add(TornEdge.Sector(a));
+        Assert.Equal(TornEdge.Sectors, seen.Count);
+        Assert.All(seen, s => Assert.InRange(s, 0, TornEdge.Sectors - 1));
     }
 
     [Fact]
@@ -71,7 +108,7 @@ public class ClosingRingTests
                     for (int z = -6; z <= 6; z++)
                     {
                         double depth = Vector3D.Dot(new Vector3D(x, y, z) * 0.25 + half, axis);
-                        if (ClosingRing.Gap(depth, axis, half) > ClosingRing.Kerf)
+                        if (TornEdge.Gap(depth, axis, half) > TornEdge.Kerf)
                             (depth > 0 ? ahead : behind).Add(new Vector3I(x, y, z));
                     }
             Assert.NotEmpty(ahead);

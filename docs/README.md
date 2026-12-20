@@ -95,8 +95,8 @@ coolant will last.
 **A ship's wormhole** opens 100 m in front of where the pilot looks (further ahead if the ship is moving fast, so it
 can't overshoot while it forms). It is 2.5 times as wide as the ship, docked craft included, as seen from the front. It
 opens slowly, over 10 s: space warps and gathers for about 4 s, rips with a horn blast, then the ring is torn open point by
-point, unevenly and in jerks, with lightning lashing off it. Ships can fly in once it is fully open. It stays open for as long
-as you set (20 s at first), then gives way over 10 s, unevenly, and pinches shut with a flash; space where it was wobbles for a few seconds more. Ships that still fit can race through
+point, unevenly and in jerks, with lightning lashing off it. Ships can fly in as soon as it has torn open; where its edge touches the
+hull, that part is blasted. It stays open for as long as you set (20 s at first), then gives way over 10 s, unevenly, and pinches shut with a flash; space where it was wobbles for a few seconds more. Ships that still fit can race through
 while it closes.
 
 **The exit opens later, by itself.** Nothing is to be seen at the far end until the first ship in the tunnel is 12 seconds from it: then it
@@ -203,12 +203,12 @@ need cooling too (see below).
 
 **What it costs to be careless**
 
-- The edge of a **closing** wormhole sets off a small warhead's blast where it touches a ship, and a wormhole that shuts on a
+- The edge of a wormhole sets off a small warhead's blast where it touches a ship, **while it opens and while it closes**, and a wormhole that shuts on a
   ship half way through **cuts it in two**: one part stays outside, the other goes through the tunnel as a wreck.
 - A **warhead** that is armed goes off just after the horizon has taken it in, and one that is counting down travels along until
   its time is up. Either way the wormhole collapses. Ships already inside still come out.
-- Whoever waits **behind** an opening stays in sight, and a ship going through passes through theirs without touching. A ship on
-  wheels and people are pushed gently aside instead.
+- Whoever waits **behind** an opening stays in sight and is safe: those who go through touch nothing there, no ship, no station, no rock and
+  nobody.
 
 **Station gates** stand for good and work both ways, and take far more for it: three times the power of a ship's wormhole as long and as wide
 to open, and then, for as long as they stand:
@@ -261,8 +261,8 @@ With `"Debug": true` the panel of every drive also has:
 
 - **Charge now**, **Open backwards**, **Escort ships**, **Block my way** (a copy of your ship waits behind the next opening).
 - **Heat the core**, **Put ice in the container**, **Fill the hydrogen tanks**, **Empty ice and hydrogen**.
-- Switches for the rules: critical explosions, cooling, station cooling, the closing ring's blasts and cuts, warheads, passing through
-  ships behind, waiting for ships, the dark passage, one drive per ship, and quick trips (12 s per 1,000 km). A switch takes effect at
+- Switches for the rules: critical explosions, cooling, station cooling, the ring's blasts and cuts, warheads,
+  waiting for ships, the dark passage, one drive per ship, and quick trips (12 s per 1,000 km). A switch takes effect at
   once, for the whole server, and is written into config.json.
 
 ## Look and sound on your PC: effects.json

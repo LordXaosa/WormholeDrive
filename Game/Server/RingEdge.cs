@@ -15,21 +15,23 @@ using WormholeDrive.Rules;
 namespace WormholeDrive.Game.Server;
 
 /// <summary>
-/// What a closing mouth does to a ship in its way: where its edge touches the hull a small warhead's blast goes off, and what is
-/// still half way through as it shuts is cut in two there. Stations are left alone.
+/// What the edge of a mouth does to a ship in its way, while the mouth tears open and while it closes: where one of its points
+/// touches the hull a small warhead's blast goes off. What is still half way through as it shuts is cut in two there. Stations
+/// are left alone.
 /// </summary>
-internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, Blasts blasts)
+internal sealed class RingEdge(Session session, Func<WormholeConfig> config, Blasts blasts)
 {
     private sealed class Ring
     {
-        public double Stage = 1, LookedAt = double.NegativeInfinity;
+        public double Stage, LookedAt = double.NegativeInfinity;
         public int Blasts;
         public bool Cut;
-        public readonly double[] RestsUntil = new double[ClosingRing.Sectors];
+        public readonly double[] RestsUntil = new double[TornEdge.Sectors];
     }
 
     private const int Shattered = 24; // so many blocks of a cut fly apart; the rest are simply gone
-    private readonly Dictionary<long, Ring> _rings = new();
+    /// <summary>One for each mouth as it opens, and one as it closes.</summary>
+    private readonly Dictionary<(long Mouth, bool Closes), Ring> _rings = new();
     private readonly Random _chance = new();
 
     /// <summary>A mouth is about to cut these grids: last call to note what there is besides them.</summary>
@@ -42,14 +44,16 @@ internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, 
         foreach (Mouth mouth in mouths)
         {
             double stage = mouth.Cycle.Stage(mouth.Age(now));
-            if (stage is <= 1 or >= 2)
+            bool closes = stage is > 1 and < 2;
+            // (A gate that comes back with the world, or is there without anybody opening it, spares what was parked in it.)
+            if (!closes && (stage is <= MouthCycle.WarpUntil or >= 1 || mouth.Hole.Again || mouth.Hole.Standing))
                 continue;
-            if (!_rings.TryGetValue(mouth.Id, out Ring? ring))
-                _rings[mouth.Id] = ring = new Ring();
-            bool cuts = stage >= ClosingRing.CutsAt && !ring.Cut;
-            if (!cuts && now - ring.LookedAt < ClosingRing.BetweenBlasts)
+            if (!_rings.TryGetValue((mouth.Id, closes), out Ring? ring))
+                _rings[(mouth.Id, closes)] = ring = new Ring { Stage = closes ? 1 : MouthCycle.WarpUntil };
+            bool cuts = closes && stage >= TornEdge.CutsAt && !ring.Cut;
+            if (!cuts && now - ring.LookedAt < TornEdge.BetweenBlasts)
                 continue;
-            if (!cuts && rules.RingBlast > 0 && ring.Blasts < ClosingRing.Most)
+            if (!cuts && rules.RingBlast > 0 && ring.Blasts < TornEdge.Most)
                 Touch(mouth, ring, stage, now, rules.RingBlast);
             (ring.Stage, ring.LookedAt) = (stage, now);
             if (!cuts)
@@ -58,7 +62,7 @@ internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, 
             if (rules.RingCuts)
                 Cut(mouth, rules.RingBlast);
         }
-        foreach (long over in _rings.Keys.Where(id => mouths.All(m => m.Id != id)).ToList())
+        foreach (var over in _rings.Keys.Where(k => mouths.All(m => m.Id != k.Mouth)).ToList())
             _rings.Remove(over);
     }
 
@@ -69,8 +73,7 @@ internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, 
     {
         WorldTransform at = grid.Data.GetWorldTransform();
         Quaternion back = Quaternion.Inverse(at.Orientation);
-        // (Turned as its picture is: right and up as seen by whoever looks into it.)
-        Quaternion frame = Flying.Frame(mouth.Kind == MouthKind.Exit ? -mouth.Door.Axis : mouth.Door.Axis);
+        Quaternion frame = mouth.Frame;
         Vector3D centre = Vector3D.Transform(mouth.Door.Centre - at.Position, back), axis = Vector3D.Transform(mouth.Door.Axis, back),
             right = Vector3D.Transform(Vector3D.Transform(Vector3D.Right, frame), back), up = Vector3D.Transform(Vector3D.Transform(Vector3D.Up, frame), back);
         var all = new List<Piece>();
@@ -83,7 +86,7 @@ internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, 
             var high = new Vector3D(box.Max.X + 1, box.Max.Y + 1, box.Max.Z + 1) * 0.25;
             Vector3D half = (high - low) / 2, middle = (low + high) / 2, from = middle - centre;
             double depth = Vector3D.Dot(from, axis), x = Vector3D.Dot(from, right), y = Vector3D.Dot(from, up);
-            all.Add(new Piece(block, at.Position + Vector3D.Transform(middle, at.Orientation), depth, ClosingRing.Gap(depth, axis, half), Math.Sqrt(x * x + y * y), half.Length(), Math.Atan2(y, x)));
+            all.Add(new Piece(block, at.Position + Vector3D.Transform(middle, at.Orientation), depth, TornEdge.Gap(depth, axis, half), Math.Sqrt(x * x + y * y), half.Length(), Math.Atan2(y, x)));
         }
         return all;
     }
@@ -91,28 +94,37 @@ internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, 
     private List<Entity> InTheWay(Mouth mouth)
     {
         var found = new List<Entity>();
-        using var hits = Keen.VRage.Library.Memory.Buffer.Inline8<DEntity>("Wormhole.ClosingEdge");
+        using var hits = Keen.VRage.Library.Memory.Buffer.Inline8<DEntity>("Wormhole.RingEdge");
         var query = new AABBQueryArgs(BoundingBoxD.CreateFromHalfExtent(mouth.Door.Centre, mouth.Cycle.Radius));
         session.Get<IPhysics>().QueryAABB(hits, in query, CollisionPreset.Bodies);
         foreach (DEntity hit in hits)
             if (Entity.TryGetFromDataEntity((Scene: session.Scene, Entity: hit)) is { } body && !body.Gone() && !found.Contains(body) && body.TryGet<CubeGridComponent>() != null
-                && !Travellers.IsStatic(body) && body.Data.TryGet<WorldTransform>(out _))
+                && !Travellers.IsStatic(body) && body.Data.TryGet<WorldTransform>(out WorldTransform at) && Reaches(body, at, mouth))
                 found.Add(body);
         return found;
     }
 
+    /// <summary>Whether any of it can stand in the plane of the opening at all: else there is no need to go through its blocks.</summary>
+    private static bool Reaches(Entity body, in WorldTransform at, Mouth mouth)
+    {
+        if (!body.Data.TryGet<BoundingBoxData>(out var box) || !box.BoundingBox.IsValid)
+            return true;
+        Vector3D middle = at.Position + Vector3D.Transform((Vector3D)box.BoundingBox.Center, at.Orientation);
+        return Math.Abs(mouth.Door.Depth(middle)) <= (box.BoundingBox.Max - box.BoundingBox.Min).Length() / 2 + 1;
+    }
+
     private void Touch(Mouth mouth, Ring ring, double stage, double now, double size)
     {
-        var shape = new ClosingRing(mouth.Cycle.Radius, mouth.Cycle.Seed);
+        var shape = new TornEdge(mouth.Cycle.Radius, mouth.Cycle.Seed);
         var touched = new List<Piece>();
         foreach (Entity grid in InTheWay(mouth))
-            touched.AddRange(Blocks(grid, mouth).Where(b => b.Gap < 0.5 && now >= ring.RestsUntil[ClosingRing.Sector(b.Angle)] && shape.Meets(ring.Stage, stage, b.Angle, b.Out, b.Half)));
+            touched.AddRange(Blocks(grid, mouth).Where(b => b.Gap < 0.5 && now >= ring.RestsUntil[TornEdge.Sector(b.Angle)] && shape.Meets(ring.Stage, stage, b.Angle, b.Out, b.Half)));
         if (touched.Count == 0)
             return;
         Piece one = touched[_chance.Next(touched.Count)];
-        ring.RestsUntil[ClosingRing.Sector(one.Angle)] = now + ClosingRing.SectorRests;
+        ring.RestsUntil[TornEdge.Sector(one.Angle)] = now + TornEdge.SectorRests;
         if (ring.Blasts++ == 0)
-            Log.Write($"Wormhole {mouth.Hole.Id} closes on a ship: its edge is touching the hull.");
+            Log.Write($"Wormhole {mouth.Hole.Id} {(stage < 1 ? "tears open" : "closes")} on a ship: its edge is touching the hull.");
         blasts.Small(one.At, size);
     }
 
@@ -122,8 +134,8 @@ internal sealed class ClosingEdge(Session session, Func<WormholeConfig> config, 
         var cuts = new List<(Entity Grid, List<Piece> Seam)>();
         foreach (Entity grid in InTheWay(mouth))
         {
-            List<Piece> near = Blocks(grid, mouth).Where(b => b.Out < mouth.Cycle.Radius * 1.1).ToList(), seam = near.Where(b => b.Gap <= ClosingRing.Kerf).ToList();
-            if (seam.Count > 0 && near.Any(b => b.Depth > 0 && b.Gap > ClosingRing.Kerf) && near.Any(b => b.Depth < 0 && b.Gap > ClosingRing.Kerf))
+            List<Piece> near = Blocks(grid, mouth).Where(b => b.Out < mouth.Cycle.Radius * 1.1).ToList(), seam = near.Where(b => b.Gap <= TornEdge.Kerf).ToList();
+            if (seam.Count > 0 && near.Any(b => b.Depth > 0 && b.Gap > TornEdge.Kerf) && near.Any(b => b.Depth < 0 && b.Gap > TornEdge.Kerf))
                 cuts.Add((grid, seam)); // (else it stands beside it, or only just touches it)
         }
         if (cuts.Count == 0)

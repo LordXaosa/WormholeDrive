@@ -21,6 +21,8 @@ internal sealed class Wormhole
     public bool IsGate => Partner != null || Standing;
     /// <summary>A prebuilt station gate: no drive, no power, stands until the world ends or the setting is turned off.</summary>
     public bool Standing { get; init; }
+    /// <summary>A gate, or the exit of a saved trip, that stood before this world was loaded: what is in its way as it opens again was parked there.</summary>
+    public bool Again { get; init; }
     public double Kilometres { get; }
     public double HoldKw { get; set; }
     /// <summary>Since when its two stations no longer share their drives with each other; null while they do.</summary>
@@ -54,7 +56,7 @@ internal sealed class Wormhole
         return mouth;
     }
 
-    public static Wormhole Restored(long id, double kilometres, double? darkSeconds) => new(id, null, null, kilometres) { DarkSeconds = darkSeconds };
+    public static Wormhole Restored(long id, double kilometres, double? darkSeconds) => new(id, null, null, kilometres) { DarkSeconds = darkSeconds, Again = true };
 
     /// <summary>Digs the dark passage: in by the back of one of another wormhole's mouths, out at an exit of its own.</summary>
     public static Wormhole Beneath(long id, Wormhole above, Mouth back, double kilometres, double seconds)

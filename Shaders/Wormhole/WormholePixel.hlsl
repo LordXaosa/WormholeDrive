@@ -14,20 +14,25 @@
 //                                tunnel: the place on one of the six walls of its box (FieldMesh.Tunnel)
 //                                cards: x = across the axis (plus 32 on the second card, the plane y = 0), y = along it
 //   UVScale.xy, HighlightStrength the tint of the rim (red, green, blue)
+//   EdgeSmoothness,              a mouth and its cards: where rock begins on the side its tunnel runs to, and on the other: in radii and 1
+//     TransitionCloseDistance      more, and 16 for every eighth to where it has closed; 0: there is none (Rules/RockFace.cs Told)
 //   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-13, 0..2.6), its seed
 //                                (14-19), the bolt's direction (20-25) and life (26-31, 0 = none); see MouthView.cs Pack
 //                                tunnel: how far along the trip (bits 0-17, 1/32 radii) and where the end it shows is (18-31)
-//   per-object size             a mouth's last 9 bits: whether a ship's ripple runs over it, and where it started. While one
-//                                does, bits 20-31 of the colour are its age instead of a bolt; see Rules/Wake.cs
+//   per-object size             a mouth's last 14 bits: whether a ship's ripple runs over it, and where it started (while one
+//                                does, bits 20-31 of the colour are its age instead of a bolt), who passes, whether a station's
+//                                shield is in front of it, and whether it is masked; see Rules/Wake.cs
 //                                a tunnel's last 12 bits: what its box stands on (0-1), how many stretches may hold
 //                                something (2-7) and which route (8-11), whether the viewer is inside a ship (12) and whether the
-//                                ship flies the tunnel itself (13); see Rules/TunnelRoute.cs, Rules/Flight.cs and Rules/TunnelFlight.cs
+//                                ship flies the tunnel itself (13); with no stretches, 8 says that it is masked and 9 that it begins
+//                                in its opening's colours; see Rules/TunnelRoute.cs, Rules/Flight.cs and Rules/TunnelFlight.cs
 //
 // An opening and the tunnel are drawn twice (Game/Effects/FieldMaterial.cs). First into the scene itself (PASS_UNLIT), with a
-// depth, before anything see-through: there only where they cover all there is, and no ship is in front. That is the mask. What
-// lies behind is gone from the picture then, for all that comes after: a station's shield, which is drawn as a copy of the scene
-// behind it and averaged with whatever else is see-through, so that half of a wormhole behind it was the rocks on its far side;
-// and DLSS, which goes by the depth. Then as a see-through surface, over that, as before: its edges, its glow, and ships in it.
+// depth, before anything see-through: there only where they cover all there is, and no ship is in front. That is the mask. Then as a
+// see-through surface, over that: its edges, its glow, and ships in it. Without the mask the rocks and ships on the far side show
+// through as pale patches, though they are covered: a haze of the game's lies over whatever is solid, thicker the further off that
+// is, and over open sky there is none. (A station's shield, drawn as a copy of the scene behind it, would have them as well.) The
+// mask gets that haze too, deep in the tunnel brown and thick. So there is none in the lanes: nothing solid stands round those.
 //
 // Mouths and tunnels are built with one normal (the axis, towards the one who looks in) and one tangent for the whole mesh,
 // so those two give the axes of the wormhole.
@@ -115,6 +120,12 @@ static float TunnelGain = 1.0f;
 #define SHROUD_WIDTH 1.5f        // FieldMesh.Shroud
 #define SHROUD_LENGTH 8.0f
 #define SHIP_WIDTH 1.2f          // what passes through is never further from the axis than this
+// Rock can't be told from a ship here. But it never moves: from where it begins behind the opening, nothing is taken for a ship.
+static float RockAt = SHROUD_LENGTH;
+// Seen past the edge a ship is hidden further than that: to where the rock itself does it, as far as the shroud hides it (RockFace.Closed).
+static float HiddenTo = SHROUD_LENGTH;
+// Those aboard have the rock out of their picture from this close before the opening on (RockFace.AllTheySee, Rocks.cs), in radii.
+#define ROCK_GONE 0.35f
 
 // How far off along the line of sight, in radii.
 float SolidAt(float2 pixel, float3 screenRay, float radius)
@@ -206,10 +217,10 @@ float Deep(float radius) { return min(4.0f, 240.0f / radius); }
 
 // How deep behind an opening a ship that goes in can be, bow and all, in radii. The mask leaves room for it that far, and what
 // stands further off is none of it.
-float Pocket(float radius) { return min(Deep(radius) + 3.5f, SHROUD_LENGTH); }
+float Pocket(float radius) { return min(Deep(radius) + 3.5f, RockAt); }
 
 // Whether a solid thing (a point of it, with the opening at z = 0 and the tunnel along +z) belongs to a ship that has gone in.
-bool GoneIn(float3 p, float side) { p.z *= side; return p.z > 0.0f && p.z < SHROUD_LENGTH && dot(p.xy, p.xy) < SHIP_WIDTH * SHIP_WIDTH; }
+bool GoneIn(float3 p, float side, float to) { p.z *= side; return p.z > 0.0f && p.z < to && dot(p.xy, p.xy) < SHIP_WIDTH * SHIP_WIDTH; }
 
 // What to ask of the game for the mask to stand this far off (linear depth, in metres), at a pixel whose own surface is at w.
 // The game's OffsetDepth turns a distance into a depth with the far plane's share the wrong way round (HWDepth in
@@ -237,21 +248,38 @@ bool Through(float3 eye, float3 ray, float solidAt, float more, WormholeLook loo
 
 // How far the cloud round the ring is seen, along a line of sight from where it meets our surface (look.sees.y): up to the first
 // solid thing, unless that isn't there for who looks. While a ship passes, what has gone in is hidden but through the opening
-// (the shroud); else what stands behind the opening is, our own mask first of all.
+// (the shroud), and what is seen through it is only that: else what stands behind the opening is hidden, our own mask first of all.
 float SeenUpTo(float3 eye, float3 ray, float solidAt, float surfaceAt, bool passing, float side, WormholeLook look)
 {
-    bool through = Through(eye, ray, solidAt, 0.03f, look);
-    if (passing) through = through && Open(ray.z) > 0.5f;
-    return (passing ? GoneIn(eye + ray * solidAt, side) && !through : through) ? 1e5f : solidAt - surfaceAt;
+    bool unseen = Through(eye, ray, solidAt, 0.03f, look);
+    if (passing && GoneIn(eye + ray * solidAt, side, unseen ? RockAt : HiddenTo)) unseen = !unseen || Open(ray.z) <= 0.5f;
+    return unseen ? 1e5f : solidAt - surfaceAt;
 }
 
-// What has gone in and is hidden, behind the cloud round the ring: there the cloud is drawn over the sky by itself, and counts
-// for all there is. The shroud's sky and the cloud would only be averaged (the game sorts nothing), and the ship would stand
-// in the cloud as its own pale shadow.
-void OverSky(inout float4 cloud, float2 uv, float emissivity)
+// Whether what a line of sight ends at has gone in and is seen past the edge of the opening, where it isn't there for who looks.
+// (Not where the line goes through the opening, before that thing or after: the opening is drawn there, and covers it.)
+bool PastEdge(float3 eye, float3 ray, float solidAt, float side, WormholeLook look)
 {
-    cloud.rgb += min(SampleSkyboxColor(uv) / emissivity, 4.0f) * (1.0f - cloud.w);
-    cloud.w = 1.0f;
+    return solidAt < NOTHING_THERE * 0.5f && GoneIn(eye + ray * solidAt, side, HiddenTo) && !Through(eye, ray, NOTHING_THERE, 0.0f, look);
+}
+
+// Whether a line of sight meets the opening's flat surface, well within the reach of that (Mouth fades it out from 9.8 radii on).
+bool Meets(float3 eye, float3 ray)
+{
+    float plane = -eye.z / (abs(ray.z) > 1e-4f ? ray.z : 1e-4f);
+    return plane > 0.0f && length(eye.xy + ray.xy * plane) < SURFACE_OUTER * 0.7f;
+}
+
+// What has gone in and is hidden, behind the cloud round the ring and the glow of its rim: there one surface draws all of ours
+// over the sky, and counts for all there is. That is the opening's surface, with the cards' share of the cloud as well, the two
+// averaged as the game averages them beside the ship (ResolveOIT.hlsl); and the cards, where a line of sight doesn't meet it. The
+// shroud's sky, the cloud and the rim would only be averaged (the game sorts nothing), and the ship would stand in them as its own
+// pale shadow, with a gap in the bright line of the rim.
+void OverSky(inout float4 ours, float4 cards, float2 uv, float emissivity)
+{
+    float open = (1.0f - ours.w) * (1.0f - cards.w);
+    ours.rgb = (ours.rgb + cards.rgb) / max(ours.w + cards.w, 0.01f) * max(1.0f - open, 0.01f) + min(SampleSkyboxColor(uv) / emissivity, 4.0f) * open;
+    ours.w = 1.0f;
     Own = 1.0f;
     Counts = 100.0f;
 }
@@ -270,7 +298,9 @@ void __MaterialPixel(
     const in EmptyCustomData globalCustomData,
     inout MaterialOutputInterface output)
 {
-    float2 screenUV = ScreenToUV(input.PositionScreenSpace.xy);
+    // (The middle of the pixel. SV_Position has the half in it already: half a pixel off, the opening and the cards were not agreed on
+    // which side of the edge a line of sight passes.)
+    float2 screenUV = ScreenToUV(input.PositionScreenSpace.xy - 0.5f);
     float3 screenRay = ComputeScreenRay(screenUV);
     float3 eyeRay = normalize(screenRay);
     float3 normal = normalize(input.Custom.NormalView);
@@ -306,7 +336,16 @@ void __MaterialPixel(
     bool isTunnel = materialInstance.RefractiveIndex > 1.5f && materialInstance.RefractiveIndex < 2.5f;
     bool passing = !isTunnel && (sizeBits & 0x200u) != 0u, aboard = !isTunnel && (sizeBits & 0x400u) != 0u;
     float side1 = !isTunnel && (sizeBits & 0x800u) != 0u ? -1.0f : 1.0f;   // which side of the opening they are on once in
-    Shielded = !isTunnel && (sizeBits & 0x1000u) != 0u;
+    Shielded = !isTunnel && materialInstance.RefractiveIndex < 3.5f && (sizeBits & 0x1000u) != 0u;   // (a bolt's or a streamer's size is a plain length: every other one had that bit set, and was all but gone)
+    float said = side1 > 0.0f ? materialInstance.EdgeSmoothness : materialInstance.TransitionCloseDistance;
+    if (!isTunnel && said > 0.5f)
+    {
+        HiddenTo = floor(said / 16.0f) / 7.875f;
+        RockAt = clamp(fmod(said, 16.0f) - 1.0f, 0.02f, SHROUD_LENGTH);
+    }
+#ifdef PASS_UNLIT
+    if (isTunnel ? (sizeBits & 0x1FCu) != 0x100u : (sizeBits & 0x2000u) == 0u) NOTHING_HERE;   // (in the lanes)
+#endif
     // In the tunnel those bits say how far along it is; its ends stand open. (Taken for a mouth only just forming, the waves on
     // the entrance's surface were gone from one frame to the next as the ship was moved.)
     if (isTunnel) look.stage = 1.0f;
@@ -403,7 +442,7 @@ void __MaterialPixel(
         float roomDeep = float((packed >> 20) & 63u) / 7.875f, roomWide = float(packed >> 26) / 50.0f;
         // Masked from everyone outside, on whichever side of the opening they are, its own crew as well when their view is out there:
         // through the opening they see all of it, and nothing of it past the edge.
-        bool hide = passing && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
+        bool hide = passing && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1, SHROUD_LENGTH) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
         if (hide && eye.z * ray.z < 0.0f)
         {
             // Through the opening it is seen, and the opening draws it; and where the opening is behind it, the opening covers it.
@@ -426,10 +465,11 @@ void __MaterialPixel(
         look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
         float3 eye = p - ray * surfaceAt;
         look.sees.y = SeenUpTo(eye, ray, solidAt, surfaceAt, passing, side1, look);
-        result = mine ? CardVolume(p, ray, look) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+        bool hidden = passing && PastEdge(eye, ray, solidAt, side1, look);
+        result = mine && !(hidden && Meets(eye, ray)) ? CardVolume(p, ray, look) : float4(0.0f, 0.0f, 0.0f, 0.0f);
         result.rgb = AsMade(result.rgb);
-        if (passing && result.w > 0.002f && FromSurface(ray.z) < 0.5f && solidAt < NOTHING_THERE * 0.5f && GoneIn(eye + ray * solidAt, side1) && !Through(eye, ray, solidAt, 0.0f, look))
-            OverSky(result, screenUV, max(materialInstance.EmissivityStrength, 0.001f));
+        if (hidden && result.w > 0.002f)
+            OverSky(result, float4(0.0f, 0.0f, 0.0f, 0.0f), screenUV, max(materialInstance.EmissivityStrength, 0.001f));
     }
     else
     {
@@ -447,9 +487,11 @@ void __MaterialPixel(
             // (With nothing along the way and yet "flies": the ship is out in the world again, its box on the exit itself, and the
             // field says how far the light in there has cleared. Rules/TunnelRoute.cs PackOut.)
             bool landed = (sizeBits & 0x20FCu) == 0x2000u;
-            float held = landed ? 0.0f : float(packed >> 18) / 160.0f * (stands < 2u ? -1.0f : 1.0f);
+            // (On the way in through an opening that isn't at rest that field is its stage and its seed instead. Rules/TunnelRoute.cs PackStage.)
+            bool tinted = (sizeBits & 0x22FCu) == 0x200u;
+            float held = landed || tinted ? 0.0f : float(packed >> 18) / 160.0f * (stands < 2u ? -1.0f : 1.0f);
             if ((stands & 1u) == 0u) eye.z += held;
-            bool far2 = !landed && (packed >> 18) >= 16383u;
+            bool far2 = !landed && !tinted && (packed >> 18) >= 16383u;
             float backZ = stands < 2u && !far2 ? held : -1e4f, frontZ = stands >= 2u && !far2 ? held : 1e4f;
             // Our own mask is nothing solid (it is drawn without the jitter this pass has, so it is never to the hair where it should be).
             if (solidAt > min(far1 * 0.99f, Mist(entityInstanceCustomData.Scale))) solidAt = NOTHING_THERE;
@@ -481,6 +523,17 @@ void __MaterialPixel(
                 look.wakeAge = (packed & 0x3FFFFu) == 0u ? -1.0f : (float(packed & 0x3FFFFu) - 1.0f) / 1024.0f;
                 look.path = -1.0f;
             }
+            float dark1 = 0.0f;
+            if (tinted && StormNow < 0.5f)
+            {
+                // Its colour goes in with the eye: as MouthCore has it, at the place where the eye passed.
+                WormholeLook opening1 = look;
+                opening1.stage = float((packed >> 18) & 255u) / 255.0f * 2.0f;
+                opening1.seed = float(packed >> 26);
+                SideTint(opening1, 1.0f, Patch(eye.xy, opening1));
+                look.rimTint = opening1.rimTint; look.deepTint = opening1.deepTint;
+                dark1 = Dark(opening1.stage) * smoothstep(0.06f, 0.34f, opening1.stage);
+            }
             AxisAcross = across; AxisUpward = upward; AxisAhead = -normal;
             SkyGain = 1.0f / max(materialInstance.EmissivityStrength, 0.001f);   // the sky's own brightness, whatever the effect's
             float2 lean = float2(0.0f, 0.0f);
@@ -489,6 +542,7 @@ void __MaterialPixel(
             {
             result = Passage(eye, ray, look, backZ, frontZ, lean);
             Own = result.w * veil;
+            result.rgb = lerp(result.rgb, look.rimTint * dot(result.rgb, float3(0.5f, 0.7f, 0.6f)) * 1.8f, 0.96f * dark1) * (1.0f - 0.55f * dark1);
             result.rgb = AsMade(result.rgb * TunnelGain);
             // Wide open space: nothing of the wall that may have been here a moment ago.
             float open1 = 1.0f - result.w;
@@ -534,8 +588,19 @@ void __MaterialPixel(
             // (Our own mask, as above. While a ship goes through it stands far behind, and the ship is to be told to the hair.)
             if (!passing && solidAt < surfaceAt && solidAt > surfaceAt * 0.99f) solidAt = surfaceAt * 1.005f;
             float3 thing = float3(at, 0.0f) + ray * (solidAt - surfaceAt);
+            // How far in a ship is seen: to where the mist hides it, and no further than to the rock. Those aboard see all of it, by the time
+            // the rock is out of their picture.
+            float deep1 = min(Deep(entityInstanceCustomData.Scale), RockAt), clear2 = aboard ? 1.0f : 0.0f;
+            if (aboard && RockAt < SHROUD_LENGTH)
+            {
+                float3 eye2 = float3(at, 0.0f) - ray * surfaceAt;
+                clear2 = look.stage > 0.7f && look.stage < 1.5f ? smoothstep(ROCK_GONE, 0.5f * ROCK_GONE, abs(eye2.z)) * smoothstep(0.8f, 0.6f, length(eye2.xy)) : 0.0f;
+                if (clear2 > 0.0f) RockAt = HiddenTo = SHROUD_LENGTH;
+            }
             float pocket = Pocket(entityInstanceCustomData.Scale);
-            bool inside = passing && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1) && abs(thing.z) < pocket;
+            // (Before the opening it is only hidden: there the opening covers it.)
+            bool inside = passing && solidAt < NOTHING_THERE * 0.5f
+                && GoneIn(thing, side1, solidAt < surfaceAt ? min(Deep(entityInstanceCustomData.Scale) + 3.5f, HiddenTo) : pocket);
             if (solidAt < surfaceAt && !inside)
                 NOTHING_HERE;
             // Just behind the opening; while a ship goes through, behind that.
@@ -564,7 +629,7 @@ void __MaterialPixel(
             if (inside && solidAt > surfaceAt && (front > 0.5f) == (side1 > 0.0f))
             {
                 // A ship in there: clear to those aboard, fading into the mist for those who look in.
-                float seen1 = aboard ? 1.0f : 1.0f - smoothstep(0.30f * Deep(entityInstanceCustomData.Scale), Deep(entityInstanceCustomData.Scale), abs(thing.z));
+                float seen1 = max(clear2, 1.0f - smoothstep(0.30f * deep1, deep1, abs(thing.z)));
                 float clear1 = seen1 * smoothstep(R, R - 0.06f, r) * Open(ray.z);
                 result *= 1.0f - clear1;
 #ifdef USES_LBUFFER
@@ -606,7 +671,7 @@ void __MaterialPixel(
                 {
                     // Not the ship that has gone in: it isn't there for those outside.
                     float there = SolidAt(UVToScreen(saturate(fromUV)), ComputeScreenRay(fromUV), entityInstanceCustomData.Scale);
-                    if (there < NOTHING_THERE * 0.5f && GoneIn(float3(at, 0.0f) - ray * surfaceAt + fromRay * there, side1))
+                    if (there < NOTHING_THERE * 0.5f && GoneIn(float3(at, 0.0f) - ray * surfaceAt + fromRay * there, side1, HiddenTo))
                         scene = min(SampleSkyboxColor(fromUV), 4.0f);
                 }
                 result.rgb += scene * bends / max(materialInstance.EmissivityStrength, 0.001f);
@@ -614,8 +679,14 @@ void __MaterialPixel(
             }
 #endif
 #ifndef PASS_UNLIT
-            if (passing && r > R && result.w > 0.002f && FromSurface(ray.z) >= 0.5f && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1))
-                OverSky(result, screenUV, max(materialInstance.EmissivityStrength, 0.001f));
+            float3 eye2 = float3(at, 0.0f) - ray * surfaceAt;
+            if (passing && Meets(eye2, ray) && PastEdge(eye2, ray, solidAt, side1, look))
+            {
+                float4 cards = CardVolume(float3(at, 0.0f), ray, look);
+                cards.rgb = AsMade(cards.rgb);
+                if (result.w + cards.w > 0.002f)
+                    OverSky(result, cards, screenUV, max(materialInstance.EmissivityStrength, 0.001f));
+            }
 #endif
             // The rim is where the opening's picture ends and space begins: the same there.
             float band = smoothstep(0.85f, 0.97f, r / max(R, 0.05f)) * (1.0f - smoothstep(1.25f, 1.5f, r / max(R, 0.05f)));

@@ -55,7 +55,22 @@ public class PassageTests
                 spread = Math.Max(spread, MouthCycle.Reach(mouth.Stage(age), seed) - MouthCycle.Inscribed(mouth.Stage(age), seed));
             Assert.True(spread > 0.3, $"seed {seed} opens evenly");
             Assert.Equal(1, mouth.Aperture(15), 9);
-            Assert.False(mouth.Admits(9.9, 1));                                       // never while it forms
+        }
+    }
+
+    [Fact]
+    public void It_lets_through_from_the_moment_it_rips_as_far_as_it_has_torn()
+    {
+        for (int seed = 0; seed < 64; seed++)
+        {
+            var mouth = MouthCycle.Standard(50, closesAt: 27, seed);
+            Assert.False(mouth.Admits(mouth.TearsAt - 0.01, 0));                     // only warping space: nothing to go through yet
+            Assert.True(mouth.Admits(mouth.TearsAt + 0.01, 0));
+            Assert.False(mouth.Admits(mouth.TearsAt + 0.5, 60), $"seed {seed}");     // the first tear is no way for something wide
+            Assert.True(mouth.Admits(9.99, 90), $"seed {seed}");                     // all but open
+            Assert.False(mouth.Formed(9.99));
+            Assert.True(mouth.Formed(10));
+            Assert.True(mouth.Admits(10, 100));
         }
     }
 

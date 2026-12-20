@@ -8,7 +8,7 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 17;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files, 16: comments, 17: values already in a file are never changed
+    private const int Newest = 18;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files, 16: comments, 17: values already in a file are never changed, 18: RingBlast and PassThroughBystanders explained anew
     /// <summary>Which version wrote the file: from it an update knows that settings may be missing. It adds those, and changes none that are there.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>Whether what each setting does is written into the file, above it (<see cref="SettingNotes"/>).</summary>
@@ -90,7 +90,7 @@ public sealed record WormholeConfig
     public double DarkDamage { get; init; } = 0.5;
 
     // What a wormhole does to those who are careless with it
-    /// <summary>How big the blast is where the edge of a closing wormhole touches a ship, against a small warhead. 0: none.</summary>
+    /// <summary>How big the blast is where the edge of a wormhole touches a ship as it opens or closes, against a small warhead. 0: none.</summary>
     public double RingBlast { get; init; } = 1;
     /// <summary>A wormhole that shuts on a ship half way through cuts it in two. Off: the ship goes in whole.</summary>
     public bool RingCuts { get; init; } = true;
@@ -102,7 +102,7 @@ public sealed record WormholeConfig
     public bool WarheadsRebuild { get; init; } = true;
     /// <summary>How long after a collapse until it builds again.</summary>
     public double RebuildSeconds { get; init; } = 6;
-    /// <summary>A ship going through passes unharmed through ships behind the opening, instead of only pushing them aside.</summary>
+    /// <summary>Not used any more: whoever goes through an opening touches nothing that stands behind it. It stays in the file because an update takes nothing out.</summary>
     public bool PassThroughBystanders { get; init; } = true;
 
     // Prebuilt station gates: on world start, stand gates between stations by the game's own fast-travel links

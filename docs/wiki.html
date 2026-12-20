@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.12</p>
+    <p class="ver">For version 0.8.13</p>
   </header>
 
   <section id="start">
@@ -301,10 +301,12 @@
   <section id="dangers">
     <h2>Dangers</h2>
     <ul class="plain">
-      <li><strong>A closing wormhole</strong> sets off small explosions where its edge touches a ship. If it closes on a ship halfway through, it cuts the ship in two.</li>
+      <li><strong>The edge of a wormhole</strong> sets off small explosions where it touches a ship, while it opens and while it closes. If it closes on a ship halfway through, it cuts the ship in two.</li>
+      <li><strong>Going in while it is still opening</strong> works as soon as there is a hole. You get through, but the parts of your ship that touch the edge are damaged.</li>
       <li><strong>Warheads</strong> that go off inside collapse the wormhole. Everyone in the tunnel drops out where they are. If the drive survives, the wormhole opens again after 6 seconds.</li>
       <li><strong>An overheated drive</strong> explodes like a large warhead.</li>
       <li><strong>Waiting behind an opening</strong> is safe. Ships going in pass through yours.</li>
+      <li><strong>An asteroid behind an opening</strong> is no problem either. On your way in or out you cannot hit anything: you fly straight through rock, ships and stations.</li>
     </ul>
   </section>
 
@@ -344,7 +346,7 @@
     </div>
     <p class="none" id="none" hidden>No setting matches that. Try a shorter word.</p>
     <div class="group" id="config-general"><h3>General</h3><p>The file itself, and tools for testing.</p><dl class="settings">
-<div class="setting"><dt>FileVersion<span>17</span></dt><dd>Which version wrote this file. Leave it alone. Updates add new settings here and never change the ones you have.</dd></div>
+<div class="setting"><dt>FileVersion<span>18</span></dt><dd>Which version wrote this file. Leave it alone. Updates add new settings here and never change the ones you have.</dd></div>
 <div class="setting"><dt>Comments<span>true</span></dt><dd>Write these explanations into this file. false = settings only.</dd></div>
 <div class="setting"><dt>CheckForUpdates<span>true</span></dt><dd>Look for a new version twice a day and say so in the server console.</dd></div>
 <div class="setting"><dt>PanelCheckSeconds<span>1</span></dt><dd>How often an open drive panel checks again what you need and what you have, in seconds (0.5 to 60).</dd></div>
@@ -449,9 +451,9 @@
 <div class="setting"><dt>GateHoldSizeExponent<span>1.5</span></dt><dd>How much width raises the power of a gate. 0 = width does not matter.</dd></div>
 </dl></div>
 <div class="group" id="config-dangers"><h3>Dangers</h3><p>What happens to careless pilots.</p><dl class="settings">
-<div class="setting"><dt>RingBlast<span>1</span></dt><dd>Size of the blasts where a closing wormhole touches a ship, compared to a small warhead. 0 = none.</dd></div>
+<div class="setting"><dt>RingBlast<span>1</span></dt><dd>Size of the blasts where the edge of a wormhole touches a ship as it opens or closes, compared to a small warhead. 0 = none.</dd></div>
 <div class="setting"><dt>RingCuts<span>true</span></dt><dd>true = a wormhole that closes on a ship cuts it in two. false = the whole ship goes in.</dd></div>
-<div class="setting"><dt>PassThroughBystanders<span>true</span></dt><dd>true = a ship going in passes through ships parked behind the opening. false = it pushes them aside.</dd></div>
+<div class="setting"><dt>PassThroughBystanders<span>true</span></dt><dd>Not used any more: whoever goes through an opening touches nothing behind it, whatever is set here.</dd></div>
 <div class="setting"><dt>WarheadsCollapse<span>true</span></dt><dd>true = a warhead going off inside collapses the wormhole.</dd></div>
 <div class="setting"><dt>WarheadsRebuild<span>true</span></dt><dd>true = a collapsed wormhole opens again by itself if its drive is still there.</dd></div>
 <div class="setting"><dt>RebuildSeconds<span>6</span></dt><dd>How long that takes, in seconds.</dd></div>

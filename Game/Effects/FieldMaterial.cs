@@ -29,10 +29,11 @@ internal sealed class FieldMaterial : IDisposable
         RenderEngineComponent.Instance.CommandBuffer.MaterialSystem_AddRuntimeMaterial(definition);
     }
 
-    public static FieldMaterial Opening(EffectSettings settings, MouthKind kind, bool dark = false) =>
-        Create(settings, Surface.Mouth, Way(kind, dark), settings.Steps);
-    public static FieldMaterial Cards(EffectSettings settings, MouthKind kind, bool dark = false) =>
-        Create(settings, Surface.Cards, Way(kind, dark), settings.Steps);
+    /// <param name="rock">Where rock begins on the side its tunnel runs to and on the other (<see cref="RockFace.Told"/>).</param>
+    public static FieldMaterial Opening(EffectSettings settings, MouthKind kind, bool dark = false, (float Ahead, float Back) rock = default) =>
+        Create(settings, Surface.Mouth, Way(kind, dark), settings.Steps, rock);
+    public static FieldMaterial Cards(EffectSettings settings, MouthKind kind, bool dark = false, (float Ahead, float Back) rock = default) =>
+        Create(settings, Surface.Cards, Way(kind, dark), settings.Steps, rock);
     // The tunnel fills the whole screen, so it marches fewer steps than a mouth.
     public static FieldMaterial Tunnel(EffectSettings settings, bool dark = false) => Create(settings, Surface.Tunnel, dark ? 3f : 1f, (int)(settings.Steps * 0.65f));
     public static FieldMaterial Bolt(EffectSettings settings) => Create(settings, Surface.Bolt, 1f, 8);
@@ -52,7 +53,7 @@ internal sealed class FieldMaterial : IDisposable
 
     private enum Surface { Mouth, Cards, Tunnel, Shroud, Bolt, Streamer }
 
-    private static FieldMaterial Create(EffectSettings settings, Surface surface, float flow, int steps)
+    private static FieldMaterial Create(EffectSettings settings, Surface surface, float flow, int steps, (float Ahead, float Back) rock = default)
     {
         var b = DefinitionHelper.CreateObjectBuilder<SafeZoneFieldMaterialDefinitionObjectBuilder>();
         b.AnimationSpeedFar = Vector2.Zero;
@@ -73,6 +74,7 @@ internal sealed class FieldMaterial : IDisposable
             b.HighlightFalloffPower = flow;
             b.CollisionHighlightDistance = Math.Clamp(steps, 8, 64);
             b.EmissivityStrength = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
+            (b.EdgeSmoothness, b.TransitionCloseDistance) = rock; // where rock begins on either side
         }
         else
         {

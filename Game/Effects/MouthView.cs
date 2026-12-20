@@ -51,9 +51,15 @@ internal sealed class MouthView : IDisposable
     public Vector3D Centre { get; private set; }
     /// <summary>The way ships go through it.</summary>
     public Vector3D Axis { get; }
+    /// <summary>Where in its life it is, as drawn (<see cref="MouthCycle.Stage"/>): exactly 1 while it stands open.</summary>
+    public double Stage { get; private set; }
+    /// <summary>Which way it tears open, and which side of it turns colour first.</summary>
+    public int Seed => _cycle.Seed;
     /// <summary>How long ago a ship broke its surface, in seconds.</summary>
     public double? TouchedFor { get; private set; }
     public double Radius => _cycle.Radius;
+    /// <summary>The way its tunnel runs: with the traffic at an entrance, against it at an exit.</summary>
+    public Vector3D Inwards => Kind == MouthKind.Exit ? -Axis : Axis;
     private readonly Vector3D _across, _upward;
 
     /// <param name="axis">The way ships go through it.</param>
@@ -140,16 +146,42 @@ internal sealed class MouthView : IDisposable
     public bool Backwards { get; set; }
     /// <summary>A station's shield stands between the viewer and it: the shield shows over it.</summary>
     public bool Shielded { get; set; }
+
+    /// <summary>The view is out in the world, where solid things may stand behind it: it has to be masked (WormholePixel.hlsl, PASS_UNLIT).</summary>
+    public bool Masked { get; set; }
     /// <summary>How deep and how wide the room is in which the passing ship is hidden, in radii. Who stands beyond it is seen.</summary>
     public (double Deep, double Wide) Room { get; set; }
     public MouthKind Kind { get; }
+
+    private (float Ahead, float Back) _rock;
+    private FieldMaterial? _rockOpening, _rockCards; // its own, where the others' won't do
+
+    /// <summary>
+    /// Where rock begins behind it, the way its tunnel runs and on its other side (<see cref="RockFace.Told"/>). From there on
+    /// nothing is taken for a ship that has gone in. Rock never moves, so it is said in the material, of which such a mouth gets its own.
+    /// </summary>
+    public (float Ahead, float Back) Rock
+    {
+        set
+        {
+            if (value == _rock || _plain)
+                return;
+            _rock = value;
+            (FieldMaterial? opening, FieldMaterial? cards) = (_rockOpening, _rockCards);
+            (_rockOpening, _rockCards) = (FieldMaterial.Opening(_settings, Kind, _dark, value), FieldMaterial.Cards(_settings, Kind, _dark, value));
+            _opening.SetMaterial(FieldMesh.Part, _rockOpening.Definition);
+            _cards.SetMaterial(FieldMesh.Part, _rockCards.Definition);
+            opening?.Dispose();
+            cards?.Dispose();
+        }
+    }
 
     /// <param name="bolt">The lightning now, from the mouth's <see cref="ArcStorm"/>.</param>
     /// <param name="wake">The ripple of a ship going through; no bolt strikes while it runs.</param>
     public void Show(double age, (int Direction, double Life)? bolt, Wake? wake)
     {
         // The meshes keep the full radius; the shader draws the opening's shape for the stage, from warp to ring to nothing.
-        double stage = _cycle.ShownStage(age);
+        double stage = Stage = _cycle.ShownStage(age);
         TouchedFor = wake?.Age;
         float radius = (float)(_cycle.Radius * _scale);
         float flash = (float)MouthCycle.Flare(stage);
@@ -158,7 +190,7 @@ internal sealed class MouthView : IDisposable
         // Its light goes as the mouth does: a dim blood red as it begins, orange while unsteady, then its own colour.
         float hot = (float)MouthCycle.Unsteady(stage), dark = (float)MouthCycle.Dark(stage);
         float[] c = Blend(Blend(_dark ? Ember : _settings.Colour, Unstable, hot), Blood, dark);
-        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards, Shielded), Pack(stage, _cycle.Seed, bolt, wake));
+        var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards, Shielded, Masked), Pack(stage, _cycle.Seed, bolt, wake));
         if (_plain) // (the game's material takes what we send for what it is called: a size and a colour)
             data = new SafeZoneMeshData(radius * (float)_cycle.Aperture(age), new ColorSRGB { PackedValue = Colour(c) });
         _opening.SetEntityCustomData<SafeZoneMeshData>(data);
@@ -212,6 +244,8 @@ internal sealed class MouthView : IDisposable
         _root.Dispose();
         _openingModel.Dispose();
         _cardsModel.Dispose();
+        _rockOpening?.Dispose();
+        _rockCards?.Dispose();
         _shroudModel.Dispose();
         (_shroudMesh as IDisposable)?.Dispose();
         (_openingMesh as IDisposable)?.Dispose();

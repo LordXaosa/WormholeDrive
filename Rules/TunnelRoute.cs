@@ -62,6 +62,12 @@ public static class TunnelRoute
     public static uint PackOut(double? rippleAge, double cleared) =>
         PackRipple(rippleAge) | (uint)Math.Round(Math.Clamp(Whole(cleared), 0, 1) * ((1 << 14) - 1)) << 18;
 
+    /// <summary>
+    /// Added to <see cref="PackRipple"/> on the way in while the opening isn't at rest: its stage (bits 18-25, 0..2) and its seed (26-31). It is
+    /// red as it tears open and orange as it fails, one side before the other, and the tunnel begins in just those colours.
+    /// </summary>
+    public static uint PackStage(double stage, int seed) => (uint)Math.Round(Math.Clamp(Whole(stage) / 2, 0, 1) * 255) << 18 | (uint)(seed & 63) << 26;
+
     /// <summary>How far that light has cleared, from its middle outwards, this long after the ship was put back into the world.</summary>
     /// <param name="fade">How long it takes, in seconds.</param>
     public static double Cleared(double since, double fade) => fade > 0 ? Math.Clamp(Whole(since) / fade, 0, 1) : 1;
@@ -70,10 +76,13 @@ public static class TunnelRoute
     /// The tunnel's radius with its last 13 bits (a 1000th of it) saying what the mesh stands on (0-1), how many stretches may
     /// hold something (2-7) and which route (8-11), whether the viewer is inside a ship (12): the tunnel's light isn't laid
     /// over the cabin round them; and whether the ship flies the tunnel itself (13, <see cref="TunnelFlight"/>). Everything
-    /// placed by the radius must use the number returned here.
+    /// placed by the radius must use the number returned here. Out in the world, at a mouth's plane, there are no stretches and no
+    /// route, and bit 8 says instead that the tunnel has to be masked, bit 9 that it begins in its opening's colours (<see cref="PackStage"/>).
     /// </summary>
-    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false, bool flies = false)
+    public static float PackSize(double radius, TunnelAnchor anchor, int stretches, int seed, bool indoors = false, bool flies = false, bool masked = false, bool tinted = false)
     {
+        if (stretches <= 0)
+            seed = (masked ? 1 : 0) | (tinted ? 2 : 0);
         int bits = BitConverter.SingleToInt32Bits((float)Math.Clamp(double.IsFinite(radius) ? radius : 60, 1, 5000)) & ~0x3FFF;
         return BitConverter.Int32BitsToSingle(bits | (int)anchor | Math.Clamp(stretches, 0, MostStretches) << 2 | (seed & 15) << 8 | (indoors ? 1 << 12 : 0) | (flies ? 1 << 13 : 0));
     }

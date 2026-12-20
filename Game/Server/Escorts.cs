@@ -301,7 +301,7 @@ internal sealed class Escorts(Session session, Func<WormholeConfig> config, Serv
     /// <summary>The opening it should go into now, if it is its turn.</summary>
     private Mouth? NextIn(Escort e, bool playerInside, IReadOnlyCollection<Wormhole> holes, double now)
     {
-        Wormhole? hole = holes.FirstOrDefault(h => h.Drive == e.Drive && !h.IsGate && h.DarkSeconds == null && !h.Closing && h != e.Last && h.Mouths[0].Cycle.Admits(h.Mouths[0].Age(now), 0));
+        Wormhole? hole = holes.FirstOrDefault(h => h.Drive == e.Drive && !h.IsGate && h.DarkSeconds == null && !h.Closing && h != e.Last && h.Mouths[0].Cycle is var c && c.Formed(h.Mouths[0].Age(now)) && c.Admits(h.Mouths[0].Age(now), 0));
         if (hole == null)
             return null;
         if (e.Leads)

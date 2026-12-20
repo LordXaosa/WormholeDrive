@@ -187,28 +187,6 @@ public class ConvoyTests
         Assert.False(Footing.Flung(new Vector3(0, 6, 0), 5));
     }
 
-    /// <summary>Someone waiting behind an opening is well clear before a ship comes through, and whoever is beside it is left alone.</summary>
-    [Fact]
-    public void Whoever_stands_in_the_way_is_moved_aside()
-    {
-        var way = Vector3D.Normalize(new Vector3D(1, 0.4, -2));
-        Vector3D side = Vector3D.Normalize(Vector3D.Cross(way, Vector3D.Up));
-        foreach (Vector3D start in new[] { way * 60, way * 60 + side * 30, way * 5 + side * 2 })
-        {
-            Vector3D at = start, v = -way * 20; // and flying at it
-            double t = 0;
-            for (; t < 8 && Sidestep.InTheWay(at, way, 105, 180, 12); t += 1 / 60.0)
-            {
-                v += Sidestep.Push(at, v, way, 1 / 60.0);
-                at += v / 60;
-            }
-            Assert.True(t < 4, $"still there after {t:0.0} s");
-            Assert.True(v.Length() < 50, "pushed, not shot away");
-        }
-        Assert.False(Sidestep.InTheWay(-way * 10, way, 105, 180, 12));               // on its way in
-        Assert.False(Sidestep.InTheWay(way * 60 + side * 130, way, 105, 180, 12));   // beside it
-    }
-
     /// <summary>The test escorts: one waits beside and goes in through the middle without clipping the rim; one closes up from behind and stays.</summary>
     [Theory]
     [InlineData(70, 35), InlineData(-40, 120), InlineData(0, 30), InlineData(160, 25)]

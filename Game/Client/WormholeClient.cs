@@ -61,6 +61,9 @@ internal sealed class WormholeClient : IDisposable
     private Streamers? _streamers;
     private readonly Alarms _alarms;
     private readonly WhoPasses _who;
+    private readonly RockProbe _probe;
+    private readonly Rocks _rocks;
+    private readonly OwnPassage _ownPassage;
     private FieldMaterial? _darkMaterial;
     private MouthMaterials? _mouthMaterials;
     private FieldMaterial? _tunnelMaterial;
@@ -84,6 +87,9 @@ internal sealed class WormholeClient : IDisposable
         _session = session;
         _alarms = new Alarms(session, _sounds);
         _who = new WhoPasses(session);
+        _probe = new RockProbe(session);
+        _rocks = new Rocks(session);
+        _ownPassage = new OwnPassage(session);
     }
 
     /// <summary>Once a frame, after the camera moved and before the frame is drawn. The session is the camera's own.</summary>
@@ -372,6 +378,7 @@ internal sealed class WormholeClient : IDisposable
         {
             double age = now - mouth.OpenedAt;
             mouth.View.Shielded = shields.Count > 0 && ShieldCover.InFront(eye, mouth.View.Centre, mouth.View.Radius, shields);
+            mouth.View.Masked = TransitLanes.LaneAt(eye) < 0;
             float volume = _effects.Current.Volume;
             Wake? wake = mouth.Touched is { } touch && new Wake(touch.X, touch.Y, age - touch.At) is { Running: true } running ? running : null;
             if (!mouth.Lingering && wake == null && mouth.Storm.Advance(mouth.Cycle.Stage(age), seconds))
@@ -487,7 +494,7 @@ internal sealed class WormholeClient : IDisposable
         }
         if (news.Rules is { } rules)
         {
-            ServerRules.ReplaceFastTravel = rules.ReplaceFastTravel;
+            (ServerRules.ReplaceFastTravel, ServerRules.Untouched) = (rules.ReplaceFastTravel, rules.Untouched);
             if (rules.Recipes is { } recipes)
                 BlockCosts.Apply(recipes.Sane());
             if (!_answered)
@@ -711,6 +718,7 @@ internal sealed class WormholeClient : IDisposable
             CameraMode.Hold();
             _ride.Paused = _benchmark?.Hiding == true;
             _ride.Indoors = _session.GetEntitiesOfType<CubeGridComponent>().Any(g => !g.Gone() && (g.Data.GetWorldTransform().Position - eye).LengthSquared() < 1e6 && Within(g, eye, 0));
+            _ride.Masked = TransitLanes.LaneAt(eye) < 0;
             _ride.Emerging = _ride.ExitMouth is { } way && _passing.TryGetValue(way, out var until1) && now < until1.Until;
             if (_ride.ExitMouth is { } mine)
                 _ownExit = mine;
@@ -773,14 +781,36 @@ internal sealed class WormholeClient : IDisposable
                 mouth.OwnSide = side;
                 Log.Write(side == null ? $"View: the player's ship is done with wormhole {id}." : $"View: the player's ship goes through wormhole {id}, hidden {(side.Value ? "before" : "behind")} it.");
             }
-            mouth.View.Room = mouth.View.Passing ? _who.Room(id, mouth.View.Stands, mouth.View.Axis * (mouth.View.Kind == MouthKind.Exit != mouth.View.Backwards ? -1 : 1), mouth.View.Radius,
+            Vector3D way = mouth.View.Backwards ? -mouth.View.Inwards : mouth.View.Inwards;
+            (double deep, double wide) = mouth.View.Passing ? _who.Room(id, mouth.View.Stands, way, mouth.View.Radius,
                 !comesOut && (mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards), eye, mouth.View.Aboard) : default;
+            // Rock behind it isn't in there either: the opening shows its tunnel from where the rock begins, and the sky is drawn over a ship
+            // only as far as that. For those aboard it is gone altogether once the opening is all they see.
+            (RockFace ahead, RockFace back) = _probe.Behind(id, mouth.View.Stands, mouth.View.Inwards, mouth.View.Radius, now);
+            mouth.View.Rock = (ahead.Told, back.Told);
+            // (With the eyes in the tunnel there is no rock at all, beside the way either: nothing for the view to stop at.)
+            if (mouth.View.Aboard && (frame.Hidden == id || (ahead.Clear ?? back.Clear) != null))
+                Rocks.GoThrough();
+            if (ServerRules.Untouched && mouth.View.Aboard && TransitLanes.LaneAt(eye) < 0 && (frame.Hidden == id || RockFace.OutOfSight(eye - mouth.View.Stands, way, mouth.View.Radius, mouth.Cycle.Stage(now - mouth.OpenedAt))))
+                _rocks.Hide(id, mouth.View.Stands, way, frame.Hidden == id ? Math.Max(mouth.View.Radius, _ride?.Wide ?? 0) : mouth.View.Radius, now);
+            else if (mouth.View.Passing && (mouth.View.Backwards ? back : ahead).Closed is { } closed)
+                deep = Math.Min(deep, closed);
+            mouth.View.Room = (deep, wide);
             Trace(now, id, mouth, eye);
             mouth.View.Move(frame.Moved is { } moved && moved.Id == id ? (moved.Centre, moved.Scale) : null);
             if (mouth.Hum != null)
                 mouth.Hum.Place = mouth.View.Centre;
         }
         _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
+        _probe.Settle(_mouths.ContainsKey);
+        _rocks.Settle();
+        if (TransitLanes.LaneAt(eye) >= 0)
+            // (Already from a moment before they come out: not for a single frame may they stand in rock out there as something solid.)
+            _ownPassage.Tick(ServerRules.Untouched && _ride is { Emerging: true } ? _ride.ExitMouth : null, 0, _followed, now);
+        else if (ServerRules.Untouched && _mouths.FirstOrDefault(m => m.Value.View.Aboard) is { Value.View: { } through } own)
+            _ownPassage.Tick(own.Key, Vector3D.Dot(eye - through.Stands, through.Backwards ? -through.Inwards : through.Inwards), _followed, now);
+        else
+            _ownPassage.Tick(null, 0, _followed, now);
         if (frame.Crossed || frame.Cut)
         {
             _sounds.Play("pass", null, 0.9f * _effects.Current.Volume);
@@ -838,6 +868,7 @@ internal sealed class WormholeClient : IDisposable
         Release("the exposure", _tone);
         Release("the view", _screen);
         Release("those who pass", _who);
+        Release("the rock", _rocks);
         Release("the benchmark", _benchmark);
         Release("the ride", _ride);
         Release("the tunnel kept ready", _warm);

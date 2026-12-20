@@ -71,9 +71,35 @@ public class TunnelRouteTests
         Assert.Equal((2u, 63u, 13u), (bits & 3, (bits >> 2) & 63, (bits >> 8) & 15));
     }
 
+    [Fact]
+    public void Only_out_in_the_world_is_the_tunnel_masked()
+    {
+        // As WormholePixel.hlsl reads it.
+        static bool Masked(float size) => (BitConverter.SingleToUInt32Bits(size) & 0x1FC) == 0x100;
+        for (int route = 0; route < 16; route++)
+        {
+            Assert.True(Masked(TunnelRoute.PackSize(105, TunnelAnchor.Entrance, 0, route, true, true, masked: true)));
+            Assert.False(Masked(TunnelRoute.PackSize(105, TunnelAnchor.Exit, 0, route, true, true)));
+            for (int stretches = 1; stretches <= 63; stretches++)
+                Assert.False(Masked(TunnelRoute.PackSize(105, TunnelAnchor.ShipExitAhead, stretches, route, masked: true)));
+        }
+    }
+
+    [Fact]
+    public void It_begins_in_the_colours_of_an_opening_that_still_tears()
+    {
+        // As WormholePixel.hlsl reads it.
+        Assert.Equal(0x200u, BitConverter.SingleToUInt32Bits(TunnelRoute.PackSize(105, TunnelAnchor.Entrance, 0, 13, true, masked: true, tinted: true)) & 0x22FC);
+        Assert.Equal(0u, BitConverter.SingleToUInt32Bits(TunnelRoute.PackSize(105, TunnelAnchor.Entrance, 0, 13, true, masked: true)) & 0x22FC);
+        uint told = TunnelRoute.PackRipple(1.5) | TunnelRoute.PackStage(0.6, 61);
+        Assert.Equal(0.6, (told >> 18 & 255) / 255.0 * 2, 2);
+        Assert.Equal(61u, told >> 26);
+        Assert.Equal(TunnelRoute.PackRipple(1.5), told & 0x3FFFF);
+    }
+
     [Theory]
     [InlineData(0, 1), InlineData(0.5, 1), InlineData(1, 0), InlineData(1.05, 0), InlineData(1.9, 1), InlineData(2.1, 0)]
-    public void It_is_orange_while_unsteady_and_blue_when_it_can_be_entered(double stage, double unsteady) =>
+    public void It_is_orange_while_unsteady_and_blue_when_it_stands_open(double stage, double unsteady) =>
         Assert.Equal(unsteady, MouthCycle.Unsteady(stage), 6);
 
     [Theory]

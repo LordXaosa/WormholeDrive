@@ -55,8 +55,8 @@ internal sealed class MouthWatch(Session session)
         using var hits = Keen.VRage.Library.Memory.Buffer.Inline8<DEntity>("Wormhole.Watch");
         foreach (Mouth mouth in mouths)
         {
-            // Watched from the moment it starts to form, so a fast ship already near it when it opens is still seen crossing.
-            if (!mouth.Enterable || mouth.Cycle.PhaseAt(mouth.Age(now)) == MouthPhase.Closed || mouth.Hole.Closing && !mouth.Cycle.Admits(mouth.Age(now), 0))
+            // Watched from the moment it starts to form, so a fast ship already near it when it rips is still seen crossing.
+            if (!mouth.Enterable || mouth.Cycle.PhaseAt(mouth.Age(now)) == MouthPhase.Closed || mouth.Hole.Closing && !(mouth.Cycle.Formed(mouth.Age(now)) && mouth.Cycle.Admits(mouth.Age(now), 0)))
                 continue;
             if (!AnyoneNear(watchers, mouth.Door.Centre, mouth.Cycle.Radius))
                 continue; // nobody near this opening: don't ask the physics world about it this frame
@@ -78,7 +78,7 @@ internal sealed class MouthWatch(Session session)
                 if (!_seen.Add(key))
                     continue; // the same body once more
                 bool crossed = admitting && _last.TryGetValue(key, out Vector3D before)
-                    && mouth.Door.Test(before, middle, 0, mouth.Cycle.Radius * mouth.Cycle.Aperture(mouth.Age(now))) == Passage.Entered;
+                    && mouth.Door.Test(before, middle, 0, Room(mouth, middle, now)) == Passage.Entered;
                 _last[key] = middle;
                 if (!admitting)
                     continue;
@@ -105,6 +105,10 @@ internal sealed class MouthWatch(Session session)
             _immuneUntil.Remove(body);
     }
 
+    /// <summary>How far from the middle something may go through: within the circle that is clear all round, or, while it still tears open, within the edge on its side.</summary>
+    private static double Room(Mouth mouth, Vector3D middle, double now) =>
+        mouth.Cycle.Formed(mouth.Age(now)) ? mouth.Cycle.Radius * mouth.Cycle.Aperture(mouth.Age(now)) : mouth.EdgeTowards(middle, now);
+
     /// <summary>Notices a ship's nose breaking the surface, once for each approach. Only for looks: nothing depends on it.</summary>
     private void Touch(Mouth mouth, Entity entity, Vector3D middle, double now)
     {
@@ -121,7 +125,7 @@ internal sealed class MouthWatch(Session session)
             return;
         }
         Vector3D off = middle - mouth.Door.Centre;
-        if ((off - mouth.Door.Axis * Vector3D.Dot(off, mouth.Door.Axis)).Length() > mouth.Cycle.Radius || !_through.Add(key))
+        if ((off - mouth.Door.Axis * Vector3D.Dot(off, mouth.Door.Axis)).Length() > (mouth.Cycle.Formed(mouth.Age(now)) ? mouth.Cycle.Radius : Room(mouth, middle, now)) || !_through.Add(key))
             return;
         // A ship is often many grids: the first to touch speaks for them all.
         if (_touchedAt.TryGetValue(mouth.Key, out double last) && now - last < TouchEvery)
