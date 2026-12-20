@@ -561,7 +561,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             ? Flying.Out(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame), axis, trip.Frame) : trip.Frame;
         var velocity = (Vector3)(axis * trip.ExitSpeed);
         // What was blown off it comes out with it and drifts on as it did; only the ship and its crew are flown out.
-        List<Entity> adrift = trip.Storm != null ? trip.Group.Members.Skip(own).ToList() : [];
+        List<Entity> adrift = trip.Group.Members.Skip(own).ToList();
         trip.Group.Move(new WorldTransform(here.Centre, trip.Frame), new WorldTransform(centre, outFrame), velocity, adrift);
         // In the same moment: a single step of the world in there as something solid would cost it most of its speed.
         if (trip.ExitMouth is { } through && Emerges(trip))
@@ -717,7 +717,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             {
                 ExitSpeed = end.ExitSpeed, Gyros = end.GyrosOff is { } off ? Gyros.LogStranded(group, off) : null,
                 Dampers = end.Dampened is { } on ? Dampeners.LogStranded(group, on) : null,
-                Stage = TripStage.Leaving, ComeOut = end.Exit, OutAxis = end.Axis, HalfLength = size.HalfLength, Width = size.Width, Early = true,
+                Stage = TripStage.Leaving, LeavingSince = now, ComeOut = end.Exit, OutAxis = end.Axis, HalfLength = size.HalfLength, Width = size.Width, Early = true,
             };
             trip.Landing = Prepare(trip, ArrivalCentre(trip, end.Exit, end.Axis), end.Axis, now);
             _trips.Add(trip);

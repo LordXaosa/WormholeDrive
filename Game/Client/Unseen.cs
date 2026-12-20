@@ -23,10 +23,13 @@ internal sealed class Unseen : IDisposable
     // ever will. (A planet's trees and bushes hang on the same roots.)
     private static readonly PropertyInfo? Fine = AccessTools.Property(typeof(VoxelRenderComponent), "Clipmap"), Coarse = AccessTools.Property(typeof(VoxelRenderComponent), "LowResClipmap");
     private static readonly FieldInfo? Holder = Fine == null ? null : AccessTools.Field(Fine.PropertyType, "RootEntityProvider");
-    private static readonly FieldInfo? Kept = Holder == null ? null : AccessTools.Field(Holder.FieldType, "_rootEntities");
+    private static readonly FieldInfo? Kept = Holder == null ? null : Typed(AccessTools.Field(Holder.FieldType, "_rootEntities"), typeof(Dictionary<Vector3I, RootEntity>));
     // A planet's sea has a root of its own.
-    private static readonly FieldInfo? Sea = AccessTools.Field(typeof(WaterPlanetRenderComponent), "_rootEntity");
+    private static readonly FieldInfo? Sea = Typed(AccessTools.Field(typeof(WaterPlanetRenderComponent), "_rootEntity"), typeof(RootEntity));
     private static bool _toldRock, _toldSea, _toldFailed;
+
+    /// <summary>A field found by its name, only while it is still of the type it is read as: else nothing would be found in it, and that taken for hidden.</summary>
+    private static FieldInfo? Typed(FieldInfo? field, Type type) => field?.FieldType == type ? field : null;
 
     private readonly HashSet<Entity> _asked = new();
     /// <summary>What was asked for and couldn't all go, as of the last <see cref="Settle"/>: it may still be partly in the picture.</summary>
@@ -93,8 +96,9 @@ internal sealed class Unseen : IDisposable
                 continue;
             if (!_hidden.TryGetValue(e, out Dictionary<RenderId, RootEntity>? off))
                 _hidden[e] = off = new Dictionary<RenderId, RootEntity>(); // (kept even if it fails half way: what did go comes back)
-            // (Asked again every frame: an asteroid's pieces come and go, and each new root has to go off as it comes.)
-            if (!Guarded(() =>
+            // (Asked again every frame: an asteroid's pieces come and go, and each new root has to go off as it comes. What this game
+            // keeps where it can't be reached is refused, whoever asked: finding none of its roots is not having hidden it.)
+            if (!CanHide(e) || !Guarded(() =>
                 {
                     foreach (RootEntity root in Roots(e))
                         if (off.TryAdd(root.Id, root))

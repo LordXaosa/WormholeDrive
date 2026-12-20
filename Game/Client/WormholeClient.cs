@@ -461,7 +461,7 @@ internal sealed class WormholeClient : IDisposable
         }
         var others = _mouths.Where(m => m.Key != id && m.Value.View.Masked).Select(m => (m.Value.View.Centre, m.Value.View.Radius)).ToList();
         (bool on, int level) = _backdrop.Mask(id, eye, mouth.View.Centre, mouth.View.Axis, mouth.View.Radius, mouth.View.Passing, solids,
-            s => !_unseen.Hides(s.Entity) && !_who.GoesThrough(id, s), others, mouth.View.Shielded, seconds);
+            s => !_unseen.Hides(s.Entity) && !_who.GoesThrough(id, s), others, mouth.View.Shielded, !_solids.Complete, seconds);
         (mouth.View.Masked, mouth.View.MaskLevel) = (on, level);
     }
 

@@ -2240,6 +2240,7 @@ void __MaterialPixel(
             // (With nothing along the way and yet "flies": the ship is out in the world again, its box on the exit itself, and the
             // field says how far the exit has cleared since, over ExitFade. Rules/TunnelRoute.cs PackOut.)
             bool landed = (sizeBits & 0x20FCu) == 0x2000u;
+            bool farMask = false;   // (the far sky in the mask, below)
             // (On the way in through an opening that isn't at rest that field is its stage and its seed instead. Rules/TunnelRoute.cs PackStage.)
             bool tinted = (sizeBits & 0x22FCu) == 0x200u;
             float held = landed || tinted ? 0.0f : float(packed >> 18) / 160.0f * (stands < 2u ? -1.0f : 1.0f);
@@ -2314,6 +2315,26 @@ void __MaterialPixel(
             // Wide open space: nothing of the wall that may have been here a moment ago.
             float open1 = 1.0f - result.w;
             Forget = max(0.2f, smoothstep(0.02f, 0.30f, open1));
+#ifdef PASS_UNLIT
+            // Once the ship is out, the sky drawn in the exit's hole lies over what really stands beyond it and fades away (FarCover):
+            // the mask carries it too, on as many of the hole's pixels as it covers, standing where the line of sight crosses the exit's
+            // plane. Else the game's haze lay over the far side's stations and rocks from the first frame out, pale shapes over that sky.
+            // Where the see-through pass takes that mask for something solid out there (nearer than the mist, within the hole) it draws
+            // nothing over it, and the mask is all the picture; elsewhere it is drawn over the mask, which is then only what lies behind.
+            // (This pass has no depth to read: whatever is nearer than the mask keeps it out by the depth test, the ship's bow and those
+            // still in the tunnel with it; what is out there beyond the plane fades in with the far side.)
+            if (landed && farKnown && ray.z > 0.0f && leaves > 0.0f && open1 > 0.01f
+                && look.dither < FarCover(landed, farKnown, look.cleared, frontZ - eye.z, look.clearAt))
+            {
+                bool alone = leaves * 1.005f + 0.5f / entityInstanceCustomData.Scale <= min(far1 * 0.99f, Mist(entityInstanceCustomData.Scale))
+                    && length(eye.xy + ray.xy * leaves) < 0.9f;
+                float3 farLight = min(FarSkyLight(FarSkyWay(eyeRay + across * lean.x + upward * lean.y, across, upward, normal, farBy), farDX, farDY) / max(materialInstance.EmissivityStrength, 0.001f), 4.0f);
+                result.rgb = alone ? result.rgb + farLight * open1 : farLight;
+                result.w = 1.0f;
+                Own = 1.0f;
+                farMask = true;
+            }
+#endif
 #ifndef PASS_UNLIT
             // Through the exit, what is open of its hole shows the sky beyond it (FarSkyWay), the ripples on its surface bending it as they
             // bend what is behind (below). Only here, over the scene: in the mask it would stand in the scene as something solid would.
@@ -2357,7 +2378,7 @@ void __MaterialPixel(
             if (result.w <= 0.0f) NOTHING_HERE;
             // A little behind the wall, or where the mist hides everything, if that is nearer: ships in here are nearer still.
             float mask = min(far1 * 1.005f + 0.5f / entityInstanceCustomData.Scale, Mist(entityInstanceCustomData.Scale) * 1.02f);
-            if (outsideOnly && leaves > 0.0f) mask = min(mask, leaves * 1.005f + 0.5f / entityInstanceCustomData.Scale);
+            if ((outsideOnly || farMask) && leaves > 0.0f) mask = min(mask, leaves * 1.005f + 0.5f / entityInstanceCustomData.Scale);
             further = Further(mask * entityInstanceCustomData.Scale / length(screenRay), input.PositionScreenSpace.w);
         }
         else

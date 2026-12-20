@@ -25,6 +25,7 @@ internal sealed class Backdrop
         public readonly HashSet<SolidKind> Behind = new();
         public int Mouths;
         public bool Shielded { get; set; }
+        public bool Unsure { get; set; }
     }
 
     private readonly Dictionary<long, Watched> _mouths = new();
@@ -34,13 +35,15 @@ internal sealed class Backdrop
     /// <param name="counts">Whether a solid thing counts: it isn't out of the picture, nor going through the opening, where it is meant to be seen.</param>
     /// <param name="others">The other mouths, which have masks of their own that stand somewhere.</param>
     /// <param name="always">It has to be masked whatever stands behind it: a station's shield in front of it is drawn as a copy of what is behind it.</param>
+    /// <param name="unsure">Not everything solid could be counted (<see cref="Solids.Complete"/>): nothing may be taken to be clear behind it.</param>
     public (bool On, int Level) Mask(long id, Vector3D eye, Vector3D centre, Vector3D axis, double radius, bool passing, IReadOnlyList<Solid> solids, Func<Solid, bool> counts,
-        IEnumerable<(Vector3D Centre, double Radius)> others, bool always, double seconds)
+        IEnumerable<(Vector3D Centre, double Radius)> others, bool always, bool unsure, double seconds)
     {
         if (!_mouths.TryGetValue(id, out Watched? watched))
             _mouths[id] = watched = new Watched();
-        bool wanted = always;
+        bool wanted = always || unsure;
         watched.Shielded |= always;
+        watched.Unsure |= unsure;
         foreach (Solid s in solids)
             if (Sight.Behind(eye - centre, axis, Covers * radius, s.Middle - centre, s.Reach) && counts(s))
             {
@@ -53,8 +56,8 @@ internal sealed class Backdrop
                 wanted = true;
                 watched.Mouths++;
             }
-        if (!watched.Begun)
-            watched.Fade.Set(wanted); // (just come into view: nothing to fade from)
+        if (!watched.Begun || always)
+            watched.Fade.Set(wanted); // (just come into view: nothing to fade from; or behind a shield, which shows of it only what the mask has)
         else
             watched.Fade.Step(wanted, seconds);
         watched.Begun = true;
@@ -80,11 +83,12 @@ internal sealed class Backdrop
     private static void Tell(long id, Watched watched, string when)
     {
         IEnumerable<string> what = watched.Behind.OrderBy(k => k).Select(k => k.ToString().ToLowerInvariant())
-            .Concat(watched.Mouths > 0 ? ["another wormhole"] : []).Concat(watched.Shielded ? ["a station's shield in front of it"] : []);
+            .Concat(watched.Mouths > 0 ? ["another wormhole"] : []).Concat(watched.Shielded ? ["a station's shield in front of it"] : [])
+            .Concat(watched.Unsure ? ["something this game wouldn't let be counted"] : []);
         string behind = watched.Masked == 0 ? "nothing solid stood behind it, so it had no mask and no haze"
             : $"its mask was drawn {100.0 * watched.Masked / Math.Max(1, watched.Frames):0}% of the time, for {string.Join(", ", what)}";
         Log.Write($"View: wormhole {id}, {when}: {behind}.");
-        (watched.Frames, watched.Masked, watched.Mouths, watched.Shielded) = (0, 0, 0, false);
+        (watched.Frames, watched.Masked, watched.Mouths, watched.Shielded, watched.Unsure) = (0, 0, 0, false, false);
         watched.Behind.Clear();
     }
 }
