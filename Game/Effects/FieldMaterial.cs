@@ -62,7 +62,8 @@ internal sealed class FieldMaterial : IDisposable
         if (!Plain(settings))
         {
             // What each number means here is at the top of WormholePixel.hlsl.
-            b.DefaultState = CloudState(behindThings: surface is not (Surface.Cards or Surface.Bolt or Surface.Streamer));
+            b.DefaultState = CloudState(behindThings: surface is not (Surface.Cards or Surface.Bolt or Surface.Streamer),
+                masks: settings.HideOutside && surface is (Surface.Mouth or Surface.Tunnel));
             b.AnimationSpeed = new Vector2(3f * Sane(settings.TunnelGlow), Sane(settings.HullLight)); // (it only moves texture coordinates the shader doesn't use)
             // The rim's tint rides in fields the shader doesn't otherwise use (see the top of WormholePixel.hlsl).
             float[] tint = settings.Colour;
@@ -92,20 +93,23 @@ internal sealed class FieldMaterial : IDisposable
     }
 
     /// <summary>Always the same id, so every wormhole material shares one shader state instead of each adding its own.</summary>
-    private static readonly Guid CloudStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a62"), DepthlessStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a63");
+    private static readonly Guid CloudStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a62"), DepthlessStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a63"), MaskStateId = new("9a3c6f1e-2b4d-4e8a-a1c7-5d0e9f3b7a64");
 
     /// <summary>Our pixel shader on the safe zone's vertex shader, parameter block and per-object data.</summary>
     /// <param name="behindThings">Drawn behind solid things too: the shader itself then looks how far off they are, and which of them it must cover.</param>
-    private static MaterialStateDefinition CloudState(bool behindThings)
+    /// <param name="masks">Drawn into the scene itself first, before anything see-through, so that nothing behind it is left in the picture.</param>
+    private static MaterialStateDefinition CloudState(bool behindThings, bool masks)
     {
         var s = DefinitionHelper.CreateObjectBuilder<MaterialStateDefinitionObjectBuilder>();
-        s.Guid = behindThings ? DepthlessStateId : CloudStateId;
-        s.Name = behindThings ? "WormholeFieldOver" : "WormholeField";
+        s.Guid = masks ? MaskStateId : behindThings ? DepthlessStateId : CloudStateId;
+        s.Name = masks ? "WormholeFieldMask" : behindThings ? "WormholeFieldOver" : "WormholeField";
         s.VertexShader = new ShaderFileHandle(@"geometry\materials\safezonevertex.hlsl");
         s.PixelShader = new ShaderFileHandle(WormholeShaders.Project, WormholeShaders.Pixel);
         s.Macros.Add("FLAT_SHADING");
         s.Macros.Add("FSR_MASKS");
         s.Macros.Add("WRITE_MOTION_VECTOR");
+        if (masks)
+            s.Macros.Add("PIXEL_SHADER_DEPTH_OFFSET");
         s.EntityDataType = typeof(SafeZoneMeshData);
         s.InstanceDataType = typeof(InstanceCustomData);
         s.GlobalDataType = typeof(GlobalCustomData);
@@ -114,7 +118,7 @@ internal sealed class FieldMaterial : IDisposable
         s.VertexStream0Type = typeof(VertexFormatPositionUV0Packed);
         s.VertexStream1Type = typeof(VertexFormatNormalTangentPacked);
         s.VertexStream2Type = typeof(VertexFormatNull);
-        s.Flags = RenderSetupFlags.PassTransparent | (behindThings ? 0 : RenderSetupFlags.StateZReadEnabled);
+        s.Flags = RenderSetupFlags.PassTransparent | (behindThings ? 0 : RenderSetupFlags.StateZReadEnabled) | (masks ? RenderSetupFlags.PassUnlit | RenderSetupFlags.StateZWriteEnabled : 0);
         return RuntimeDefinitionHelper.Create<MaterialStateDefinition>(s, null, keepBuilderGuid: true);
     }
 

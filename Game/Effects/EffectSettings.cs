@@ -24,6 +24,8 @@ public sealed class EffectSettings
     public float Rumble { get; set; } = 1f;
     /// <summary>The faint blue light as you pass a mouth, 0 to 1. Lower it if flashes bother you.</summary>
     public float Flash { get; set; } = 1f;
+    /// <summary>Draws wormholes into the scene itself first, so nothing on their far side is left in the picture, not even by a station's shield.</summary>
+    public bool HideOutside { get; set; } = true;
     /// <summary>How long the white light in an exit takes to clear once the ship is back in the world, in seconds. Near the opening it is gone in any case.</summary>
     public float ExitFade { get; set; } = 0.9f;
     /// <summary>Leaves out the markers on the screen (places, signals, ore) while the view is in the tunnel.</summary>

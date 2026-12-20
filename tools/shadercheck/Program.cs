@@ -29,7 +29,19 @@ static class Proof
             var r = DxcCompiler.Compile(stage, code, entry, new DxcCompilerOptions { EnableDebugInfo = true, WarningsAreErrors = true, ShaderModel = DxcShaderModel.Model6_1 }, null, defs, include,
                 ["-I", Path.Combine(project, "Shaders"), "-I", Path.Combine(engine, "Shaders"), "-I", Path.Combine(engine, @"Shaders\Geometry\Materials"), "-HV", "2021"]);
             if (r.GetStatus().Failure) { bad++; Console.WriteLine($"FAIL {stage} {pass}\n{r.GetErrors()[..Math.Min(1200, r.GetErrors().Length)]}"); }
-            else { ok++; Console.WriteLine($"ok   {stage} {pass}: {r.GetResult().BufferSize} bytes of DXIL"); }
+            else
+            {
+                ok++;
+                Console.WriteLine($"ok   {stage} {pass}: {r.GetResult().BufferSize} bytes of DXIL");
+                if (Environment.GetEnvironmentVariable("RESOURCES") == "1" && pass.EndsWith("mask"))
+                {
+                    var code1 = r.GetResult();   // what it reads, and where that must be bound
+                    DxcCompiler.Compiler.Disassemble(new DxcBuffer { Ptr = code1.BufferPointer, Size = code1.BufferSize }, out IDxcResult? listed).CheckError();
+                    string text = DxcCompiler.Utils.GetBlobAsUtf8(listed!.GetOutput(DxcOutKind.Disassembly)).StringPointer;
+                    int at = text.IndexOf("; Resource Bindings:");
+                    Console.WriteLine(text[at..text.IndexOf("target datalayout", at)]);
+                }
+            }
         }
         foreach (var file in Directory.EnumerateFiles(Path.Combine(engine, @"Content\ShaderCache")))
         {
@@ -47,6 +59,10 @@ static class Proof
             if (!defs.Any(d => d.Name == "PASS_TRANSPARENT")) continue;
             Try(DxcShaderStage.Pixel, source, "__PixelShader", With("STAGE_PIXEL", "FLAT_SHADING", "FSR_MASKS", "WRITE_MOTION_VECTOR"), pass + " as ours");
             Try(DxcShaderStage.Vertex, vertex, "__VertexShader", With("STAGE_VERTEX", "FLAT_SHADING", "FSR_MASKS", "WRITE_MOTION_VECTOR"), pass + " as ours");
+            // The mask: the same surface drawn into the scene.
+            DxcDefine[] Mask(string at) => [.. With(at, "PASS_UNLIT", "FLAT_SHADING", "FSR_MASKS", "WRITE_MOTION_VECTOR", "PIXEL_SHADER_DEPTH_OFFSET").Where(d => d.Name is not ("PASS_TRANSPARENT" or "PRECOMPUTED_LIGHT_SHADOW_TRANSFORMS"))];
+            Try(DxcShaderStage.Pixel, source, "__PixelShader", Mask("STAGE_PIXEL"), pass + " as the mask");
+            Try(DxcShaderStage.Vertex, vertex, "__VertexShader", Mask("STAGE_VERTEX"), pass + " as the mask");
         }
         Console.WriteLine($"{ok} compiled, {bad} failed"); return bad;
     }

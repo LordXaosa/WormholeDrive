@@ -23,6 +23,12 @@
 //                                something (2-7) and which route (8-11), whether the viewer is inside a ship (12) and whether the
 //                                ship flies the tunnel itself (13); see Rules/TunnelRoute.cs, Rules/Flight.cs and Rules/TunnelFlight.cs
 //
+// An opening and the tunnel are drawn twice (Game/Effects/FieldMaterial.cs). First into the scene itself (PASS_UNLIT), with a
+// depth, before anything see-through: there only where they cover all there is, and no ship is in front. That is the mask. What
+// lies behind is gone from the picture then, for all that comes after: a station's shield, which is drawn as a copy of the scene
+// behind it and averaged with whatever else is see-through, so that half of a wormhole behind it was the rocks on its far side;
+// and DLSS, which goes by the depth. Then as a see-through surface, over that, as before: its edges, its glow, and ships in it.
+//
 // Mouths and tunnels are built with one normal (the axis, towards the one who looks in) and one tangent for the whole mesh,
 // so those two give the axes of the wormhole.
 
@@ -146,9 +152,10 @@ float2 SkyMotion(float2 pixel)
 #define BARELY 0.004f
 
 // Ships further off than this in the tunnel are lost in the mist, in radii (Course.Mist).
+float Mist(float radius) { return max(350.0f / radius, 5.0f); }
 float Veil(float away, float radius)
 {
-    float mist = max(350.0f / radius, 5.0f);
+    float mist = Mist(radius);
     return smoothstep(0.6f * mist, mist, away);
 }
 
@@ -196,8 +203,18 @@ float3 HullLight(float2 pixel, float3 p, float away, bool indoors, float3 scene,
 // Where the mist inside hides a ship from those who look in, in radii (Doorway.Deep).
 float Deep(float radius) { return min(4.0f, 240.0f / radius); }
 
+// How deep behind an opening a ship that goes in can be, bow and all, in radii. The mask leaves room for it that far, and what
+// stands further off is none of it.
+float Pocket(float radius) { return min(Deep(radius) + 3.5f, SHROUD_LENGTH); }
+
 // Whether a solid thing (a point of it, with the opening at z = 0 and the tunnel along +z) belongs to a ship that has gone in.
 bool GoneIn(float3 p, float side) { p.z *= side; return p.z > 0.0f && p.z < SHROUD_LENGTH && dot(p.xy, p.xy) < SHIP_WIDTH * SHIP_WIDTH; }
+
+#ifdef PASS_UNLIT
+#define NOTHING_HERE { discard; return; }
+#else
+#define NOTHING_HERE return
+#endif
 
 void __MaterialPixel(
     const in StageTransfer input,
@@ -213,6 +230,12 @@ void __MaterialPixel(
     float3 normal = normalize(input.Custom.NormalView);
     float2 at = input.Custom.TexCoordFar;
     int steps = (int)materialInstance.CollisionHighlightDistance;
+    // For the mask: how much further off than this surface it stands, in metres.
+    float further = 0.0f;
+#ifdef PASS_UNLIT
+    if (materialInstance.RefractiveIndex > 2.5f || (materialInstance.RefractiveIndex > 0.5f && materialInstance.RefractiveIndex < 1.5f)) NOTHING_HERE;
+    steps = max(8, steps / 2);   // (seen by itself only through a shield)
+#endif
 
     uint packed = entityInstanceCustomData.PackedColor;
     WormholeLook look;
@@ -385,7 +408,7 @@ void __MaterialPixel(
                 if (!outside) veil = Veil(solidAt, entityInstanceCustomData.Scale);
                 hull = outside ? 0.0f : (1.0f - veil) * smoothstep(0.0f, 0.2f, min(p1.z - backZ, frontZ - p1.z));
                 if ((outside && length(eye.xy + ray.xy * ((endZ - eye.z) / (abs(ray.z) > 1e-5f ? ray.z : 1e-5f))) < 0.9f))
-                    return;
+                    NOTHING_HERE;
             }
             look.ride = 1.0f;
             look.cells = float((sizeBits >> 2) & 63u);
@@ -441,16 +464,22 @@ void __MaterialPixel(
                 Forget = max(Forget * veil, 0.35f * hull);   // it runs, and the hull under it stands
             }
 #endif
-            if (result.w <= 0.0f) return;
+            if (result.w <= 0.0f) NOTHING_HERE;
+            // A little behind the wall, or where the mist hides everything, if that is nearer: ships in here are nearer still.
+            float mask = min(far1 * 1.005f + 0.5f / entityInstanceCustomData.Scale, Mist(entityInstanceCustomData.Scale) * 1.02f);
+            further = (mask - far1) * entityInstanceCustomData.Scale / length(screenRay);
         }
         else
         {
             // A gate opens into its tunnel from either side; on the far side it streams out towards the eye.
             bool gate = abs(way) < 0.5f;
             float3 thing = float3(at, 0.0f) + ray * (solidAt - surfaceAt);
-            bool inside = passing && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1);
+            float pocket = Pocket(entityInstanceCustomData.Scale);
+            bool inside = passing && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1) && abs(thing.z) < pocket;
             if (solidAt < surfaceAt && !inside)
-                return;
+                NOTHING_HERE;
+            // Just behind the opening; while a ship goes through, behind that.
+            further = passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w;
             float front = gate ? 1.0f : step(0.0f, ray.z);
             look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
             float3 seen = float3(ray.xy, abs(ray.z));
@@ -532,6 +561,14 @@ void __MaterialPixel(
         }
     }
 
+#ifdef PASS_UNLIT
+    if (Own < 0.99f) NOTHING_HERE;
+    // (The pass takes the exposure off again: what is see-through is written without it.)
+    output.Color = (ColorLinearPremultiplied)float4(result.rgb * materialInstance.EmissivityStrength * (Post_.EnableExposure == 1 ? GetFrameExposure() : 1.0f), 1.0f);
+    output.ColorOpacity = 1.0f;
+    output.LinearDepthOffset = further;
+    return;
+#endif
 #ifdef WRITE_MOTION_VECTOR
     OwnMotion = SkyMotion(input.PositionScreenSpace.xy);
 #endif
