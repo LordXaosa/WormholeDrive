@@ -61,6 +61,7 @@ internal sealed class WormholeClient : IDisposable
     private Streamers? _streamers;
     private readonly Alarms _alarms;
     private readonly WhoPasses _who;
+    private readonly PassingEffects _passingEffects = new();
     private readonly RockProbe _probe;
     private readonly Rocks _rocks;
     private readonly OwnPassage _ownPassage;
@@ -795,12 +796,17 @@ internal sealed class WormholeClient : IDisposable
             else if (mouth.View.Passing && (mouth.View.Backwards ? back : ahead).Closed is { } closed)
                 deep = Math.Min(deep, closed);
             mouth.View.Room = (deep, wide);
+            // And what burns on the ship (flames, fire, smoke), which the game draws as see-through things the shroud can't cover, goes
+            // in with it, wherever the shroud is drawn.
+            if (mouth.View.Passing && frame.Hidden != id && _benchmark?.Hiding != true && !FieldMaterial.Plain(_effects.Current))
+                _passingEffects.Passes(mouth.View.Stands, way, mouth.View.Radius, mouth.View.Room, eye, mouth.View.Aboard, _who.Passers(id));
             Trace(now, id, mouth, eye);
             mouth.View.Move(frame.Moved is { } moved && moved.Id == id ? (moved.Centre, moved.Scale) : null);
             if (mouth.Hum != null)
                 mouth.Hum.Place = mouth.View.Centre;
         }
         _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
+        _passingEffects.Settle();
         _probe.Settle(_mouths.ContainsKey);
         _rocks.Settle();
         if (TransitLanes.LaneAt(eye) >= 0)
@@ -883,6 +889,7 @@ internal sealed class WormholeClient : IDisposable
         Release("the exposure", _tone);
         Release("the view", _screen);
         Release("those who pass", _who);
+        Release("the flames and smoke of those who pass", _passingEffects);
         Release("the rock", _rocks);
         Release("the benchmark", _benchmark);
         Release("the ride", _ride);

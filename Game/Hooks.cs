@@ -41,6 +41,7 @@ internal static class Hooks
     public static Feature SaveTrips = null!;
     public static Feature NoFastTravel = null!;
     public static Feature NoFastTravelMap = null!;
+    public static Feature EffectsGoIn = null!;
 
     private static readonly ConditionalWeakTable<Session, StrongBox<bool>> Simulates = new();
 
@@ -161,6 +162,16 @@ internal static class Hooks
             f.Postfix(typeof(FastTravelServerSessionComponent), "ValidateOperation", typeof(Hooks), nameof(RefuseFastTravel)));
         NoFastTravelMap = Feature.Define("Station fast travel off (map)", f =>
             f.Prefix("Keen.Game2.Client.GameSystems.FastTravel.FastTravelClientSessionComponent", "IsValidDestination", typeof(Hooks), nameof(NoDestination)));
+        // Where on a ship the game hangs a flame or a fire it tells only its renderer: it is noted here as the game starts one (every
+        // effect it starts comes by this one place), so that those on a ship going through an opening can be hidden with it.
+        EffectsGoIn = Feature.Define("Flames, fire and smoke go into a wormhole with their ship (players)", f =>
+        {
+            const string Particles = "Keen.VRage.Game.Client.Effects.Components.";
+            if (!PluginPaths.DedicatedServer && AccessTools.TypeByName(Particles + "ParticleEffectsSessionComponent") == null)
+                System.Reflection.Assembly.Load("VRage.Game.Client"); // (it may not be loaded yet as the hooks are set)
+            f.Postfix(Particles + "ParticleEffectsSessionComponent", "SpawnEffectWithBudget", typeof(Hooks), nameof(AfterEffectStarted));
+            f.NeedField(Particles + "ParticleEffectHandle", "_ignoreRootOrientation");
+        }, Effects);
     }
 
     /// <summary>After each world session's update. Only the one that simulates (single player, host, dedicated) runs wormholes.</summary>
@@ -220,6 +231,16 @@ internal static class Hooks
     private static void AfterObstructs(Keen.VRage.DCS.Accessors.DEntity entity, ref bool __result) => __result = __result && (RockOpen?.On != true || !ClientHooks.FlownThrough(entity));
 
     private static void AfterSpeedLines(object? ____movementEffectHandle) => SpeedLines.Run(() => ClientHooks.SpeedLines(____movementEffectHandle));
+
+    /// <summary>
+    /// As the game starts a spark, a flame or a puff of smoke, on whichever thread: where it hangs, if it hangs on something
+    /// (<see cref="Client.EffectPlaces"/>). Called very often, so it does next to nothing, and nothing at all for what hangs on nothing.
+    /// </summary>
+    private static void AfterEffectStarted(object? __result, RelativeTransform localTransform, bool isRootless)
+    {
+        if (__result != null && !isRootless && EffectsGoIn?.On == true)
+            ClientHooks.EffectStarted(__result, localTransform);
+    }
 
     private static readonly Func<SessionComponent, Session?>? SessionOf =
         AccessTools.PropertyGetter(typeof(SessionComponent), "Session")?.CreateDelegate<Func<SessionComponent, Session?>>();

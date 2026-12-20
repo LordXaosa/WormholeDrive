@@ -165,6 +165,11 @@ frame, from every seat). How it works round the server's two moves of the ship:
    the opening lets it show through (clear to those aboard, fading for others), the shroud (`FieldMesh.Shroud`) paints the sky
    over it from everywhere else, and from inside the tunnel's walls cover what is outside past the edge. The shader does it by
    the game's depth picture; the surfaces are drawn without a depth test for that reason.
+   The game's flames, fires and smoke are see-through things of their own, with no depth, so the shroud can't cover them: the
+   game only averages them with its sky, and over open sky the shroud draws nothing at all. Each one that hangs on a ship going
+   through and has gone in is hidden on its own (`PassingEffects`, by `Rules/GoneIn.cs`), on that screen only, with its light and
+   glare, and shown again as it comes out or is seen through the opening. Where on the ship each one hangs is noted as the game
+   starts it (`EffectPlaces`, a hook on the game's one place for that), since the game keeps it only in its renderer.
 
 9. **The view.** A mouse-steered cockpit loses its camera mode while no gyro works, and the game then resets the camera's angle
    and distance; with ours off for a trip that happened twice. The mode is held (`CameraMode`). Round each move the view is also

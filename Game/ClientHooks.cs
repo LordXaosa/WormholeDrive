@@ -29,6 +29,10 @@ internal static class ClientHooks
     public static void MarkersDrawn() => Client.Markers.End();
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void EffectStarted(object effect, Keen.VRage.Core.RelativeTransform onIt) =>
+        Client.EffectPlaces.Note((Keen.VRage.Game.Client.Effects.Components.ParticleEffectHandle)effect, onIt);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static bool ThroughRock() => Client.Rocks.Through;
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
