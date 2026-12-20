@@ -52,8 +52,6 @@ internal sealed class EffectsFile
                 File.WriteAllText(_path, read.ToJson(Format));
                 _seen = File.GetLastWriteTimeUtc(_path);
             }
-            if (read.Colour is [0.35f, 0.68f, 1f]) // (what used to be written there, a little paler than the preview's)
-                read.Colour = new EffectSettings().Colour;
             Current = read.Sane();
             return !first;
         }

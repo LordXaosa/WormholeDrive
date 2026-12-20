@@ -123,18 +123,4 @@ public class BalanceTests
         Assert.Null(CoolantPlan.Found(ice: false, hydrogen: false));
         Assert.All(Enum.GetValues<CoolantKind>(), k => Assert.Equal(k, CoolantPlan.Named(CoolantPlan.Name(k))));
     }
-
-    [Fact]
-    public void An_older_file_follows_the_new_balance_but_keeps_what_was_set_by_hand()
-    {
-        WormholeConfig old = WormholeConfig.Parse("""
-            { "FileVersion": 12, "OpenSizeExponent": 0.5, "GateHoldBaseMW": 5, "GateHoldMWPer1000Km": 7.5, "GateOpenCostFactor": 0.5, "IcePerDegree": 5, "HeatBase": 200, "StationCooling": true, "SmallHeatFactor": 1.5,
-              "Recipes": { "Small": { "Needed": { "Ultra-Resistant Plate": 10, "Gravity Core": 2, "Mainframe": 2, "Ion Accelerator": 1, "Advanced Compressor": 1, "Laser": 2, "Superconductor": 4 }, "Finishing": { "Ultra-Resistant Plate": 6 } } } }
-            """, out bool updated);
-        Assert.True(updated);
-        Assert.Equal(Defaults, old);
-        WormholeConfig own = WormholeConfig.Parse("""{ "FileVersion": 12, "GateHoldMWPer1000Km": 2, "IcePerDegree": 9, "Recipes": { "Station": { "Needed": { "Steel Plate": 4 } } } }""");
-        Assert.Equal((2, 9, 4), (own.GateHoldMWPer1000Km, own.IcePerDegree, own.Recipes.Station.Needed["Steel Plate"]));
-        Assert.Equal(5, WormholeConfig.Parse("""{ "FileVersion": 14, "IcePerDegree": 5 }""").IcePerDegree); // set on purpose, since
-    }
 }

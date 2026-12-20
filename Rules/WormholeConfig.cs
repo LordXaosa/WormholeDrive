@@ -8,8 +8,8 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 16;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files, 16: comments
-    /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
+    private const int Newest = 17;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files, 16: comments, 17: values already in a file are never changed
+    /// <summary>Which version wrote the file: from it an update knows that settings may be missing. It adds those, and changes none that are there.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>Whether what each setting does is written into the file, above it (<see cref="SettingNotes"/>).</summary>
     public bool Comments { get; init; } = true;
@@ -244,7 +244,8 @@ public sealed record WormholeConfig
     public static WormholeConfig Parse(string json) => Parse(json, out _);
     public static WormholeConfig Parse(string json, out bool updated) => Parse(json, out updated, out _);
 
-    /// <param name="updated">The file is from an older version: some defaults changed since, and it should be written again.</param>
+    /// <param name="updated">The file is from an older version: it should be written again, with the settings that are new. What is in it stays as it is, also where
+    /// the mod's own default has changed since: nobody can tell whether it was left like that on purpose.</param>
     /// <param name="wrong">Settings whose value makes no sense, and what is wrong with them: those are at their defaults, all the others count.</param>
     /// <exception cref="JsonException">It can't be read at all (a comma or a quote is missing): nothing of it counts.</exception>
     public static WormholeConfig Parse(string json, out bool updated, out IReadOnlyList<string> wrong)
@@ -260,30 +261,6 @@ public sealed record WormholeConfig
         // (What the test buttons used to go by.)
         if (updated && from < 7 && text.RootElement.TryGetProperty("InstantCharge", out JsonElement instant) && instant.ValueKind == JsonValueKind.True)
             read = read with { Debug = true };
-        // Every default is written out, so a file nobody touched would hold on to the old ones for ever.
-        var d = new WormholeConfig();
-        if (updated && from < 2 && read.MinExitSpeed == 10)
-            read = read with { MinExitSpeed = d.MinExitSpeed };
-        if (updated && from == 3 && read.MetresAhead == 50)
-            read = read with { MetresAhead = d.MetresAhead };
-        if (updated && from < 3 && read.MouthScale == 2)
-            read = read with { MouthScale = d.MouthScale };
-        if (updated && from < 6 && read.DarkTimeFactor == 4)
-            read = read with { DarkTimeFactor = d.DarkTimeFactor };
-        if (updated && from < 14) // the balance was gone over against the game's own blocks: whatever nobody had changed follows
-            read = read with
-            {
-                OpenSizeExponent = read.OpenSizeExponent == 0.5 ? d.OpenSizeExponent : read.OpenSizeExponent,
-                GateOpenCostFactor = read.GateOpenCostFactor == 0.5 ? d.GateOpenCostFactor : read.GateOpenCostFactor,
-                GateHoldBaseMW = read.GateHoldBaseMW is 1 or 5 ? d.GateHoldBaseMW : read.GateHoldBaseMW,
-                GateHoldMWPer1000Km = read.GateHoldMWPer1000Km is 3 or 7.5 ? d.GateHoldMWPer1000Km : read.GateHoldMWPer1000Km,
-                HeatBase = read.HeatBase == 200 ? d.HeatBase : read.HeatBase,
-                IcePerDegree = read.IcePerDegree == 5 ? d.IcePerDegree : read.IcePerDegree,
-                SmallHeatFactor = read.SmallHeatFactor == 1.5 ? d.SmallHeatFactor : read.SmallHeatFactor,
-                Recipes = (read.Recipes ?? d.Recipes).Renewed(),
-            };
-        if (updated && from == 14 && read.StationHoldHeatPerMW == 0.02)
-            read = read with { StationHoldHeatPerMW = d.StationHoldHeatPerMW };
         // (A world whose gates stand already isn't made to cool them from one day to the next: that is for its admin to switch on.)
         if (updated && from < 15 && !text.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(StationCooling), StringComparison.OrdinalIgnoreCase)) && text.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(FileVersion), StringComparison.OrdinalIgnoreCase)))
             read = read with { StationCooling = false };

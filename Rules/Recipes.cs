@@ -33,16 +33,6 @@ public sealed record Recipes
     public DriveRecipe Station { get; init; } = new() { Needed = new() { ["Ultra-Resistant Plate"] = 36, ["Gravity Core"] = 12, ["Mainframe"] = 10, ["Ion Accelerator"] = 6, ["Advanced Compressor"] = 8, ["Laser"] = 10, ["Superconductor"] = 32, ["Titanium Blades"] = 6, ["Radiation Shielding"] = 10, ["Enriched Uranium"] = 12, ["Reactor Core"] = 4 },
         Finishing = new() { ["Ultra-Resistant Plate"] = 20 } };
 
-    /// <summary>With today's amounts where a file still holds what used to be the default (before 0.8.0).</summary>
-    public Recipes Renewed()
-    {
-        static int Plates(Dictionary<string, int>? list) => list?.GetValueOrDefault("Ultra-Resistant Plate") ?? 0;
-        var d = new Recipes();
-        bool oldSmall = Small is { } s && s.Needed?.GetValueOrDefault("Gravity Core") == 2 && (Plates(s.Needed), Plates(s.Finishing)) == (10, 6);
-        bool oldStation = Station is { } t && t.Needed?.GetValueOrDefault("Gravity Core") == 12 && (Plates(t.Needed), Plates(t.Finishing)) == (50, 30);
-        return this with { Small = oldSmall ? d.Small : Small!, Station = oldStation ? d.Station : Station! };
-    }
-
     public DriveRecipe For(DriveSize size) => size switch { DriveSize.Small => Small, DriveSize.Station => Station, _ => Large };
 
     public Recipes Sane()

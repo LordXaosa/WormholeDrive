@@ -112,7 +112,7 @@ internal sealed class ConfigFile
             {
                 File.WriteAllText(path, rules.ToJson());
                 stamp = File.GetLastWriteTimeUtc(path);
-                notes.Add("The rules file was from an older version: written again with the new settings, yours kept.");
+                notes.Add("The rules file was from an older version: the new settings were added, and nothing in it was changed.");
             }
             return new Reading(generation, stamp, rules, notes, problem);
         }

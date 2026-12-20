@@ -56,8 +56,6 @@ public class GateThriftTests
     {
         Assert.True(Defaults.StationCooling);
         Assert.True(WormholeConfig.Parse("{}").StationCooling);
-        Assert.False(WormholeConfig.Parse("""{ "FileVersion": 14, "StationCooling": false, "StationHoldHeatPerMW": 0.02 }""") is var old && old.StationCooling);
-        Assert.Equal(Defaults.StationHoldHeatPerMW, old.StationHoldHeatPerMW);
         Assert.False(WormholeConfig.Parse("""{ "FileVersion": 4 }""").StationCooling);
         Assert.True(WormholeConfig.Parse("""{ "FileVersion": 15, "StationCooling": true }""").StationCooling);
     }

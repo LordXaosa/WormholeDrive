@@ -15,7 +15,7 @@ public static class SettingNotes
     public static readonly IReadOnlyList<SettingGroup> Config =
     [
         Group("General", "The file itself, and tools for testing.",
-            ("FileVersion", "Which version wrote this file. Leave it alone: it lets updates bring settings you never changed up to date."),
+            ("FileVersion", "Which version wrote this file. Leave it alone. Updates add new settings here and never change the ones you have."),
             ("Comments", "Write these explanations into this file. false = settings only."),
             ("CheckForUpdates", "Look for a new version twice a day and say so in the server console."),
             ("PanelCheckSeconds", "How often an open drive panel checks again what you need and what you have, in seconds (0.5 to 60)."),

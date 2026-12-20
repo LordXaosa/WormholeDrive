@@ -34,17 +34,6 @@ public class PriceTests
     }
 
     [Fact]
-    public void An_older_file_gets_the_new_travel_times_unless_it_had_its_own()
-    {
-        WormholeConfig old = WormholeConfig.Parse("""{ "FileVersion": 3, "SecondsPer1000Km": 10, "DarkTimeFactor": 4 }""", out bool updated);
-        Assert.True(updated);
-        Assert.Equal((10, 1), (old.SecondsPer1000Km, old.DarkTimeFactor));
-        WormholeConfig own = WormholeConfig.Parse("""{ "FileVersion": 3, "SecondsPer1000Km": 45, "DarkTimeFactor": 2 }""");
-        Assert.Equal((45, 2), (own.SecondsPer1000Km, own.DarkTimeFactor));
-        Assert.Equal(4, WormholeConfig.Parse("""{ "FileVersion": 6, "DarkTimeFactor": 4 }""").DarkTimeFactor);
-    }
-
-    [Fact]
     public void A_server_can_change_what_a_drive_costs()
     {
         WormholeConfig c = WormholeConfig.Parse("""{ "Recipes": { "Small": { "Needed": { "steel plate": 30, "Unobtainium": 5, "Motor": -2 } }, "Large": { "Needed": {} } } }""");
@@ -121,24 +110,6 @@ public class PriceTests
         Assert.False(Behind.SeenThrough(new Vector3D(200, 0, 40), ship, way, 50, aboard: false));      // past the edge
         Assert.False(Behind.SeenThrough(new Vector3D(0, 0, -200), ship, way, 50, aboard: false));      // from behind, as ever
         Assert.True(Behind.SeenThrough(new Vector3D(0, 0, -20), ship, way, 50, aboard: true));         // in the tunnel already
-    }
-
-    [Fact]
-    public void A_file_from_the_first_version_gets_the_new_exit_speed_but_keeps_what_was_changed()
-    {
-        WormholeConfig old = WormholeConfig.Parse("""{ "MinExitSpeed": 10, "ShipMaxKm": 900 }""", out bool updated);
-        Assert.True(updated);
-        Assert.Equal((Defaults.MinExitSpeed, 900), (old.MinExitSpeed, old.ShipMaxKm));
-        Assert.Equal(25, WormholeConfig.Parse("""{ "MinExitSpeed": 25 }""").MinExitSpeed);
-        // What was never changed follows the new defaults; what someone chose stays.
-        WormholeConfig second = WormholeConfig.Parse("""{ "FileVersion": 2, "MetresAhead": 100, "MouthScale": 2, "MinExitSpeed": 10 }""", out updated);
-        Assert.True(updated);
-        Assert.Equal((100, 2.5, 10), (second.MetresAhead, second.MouthScale, second.MinExitSpeed));
-        Assert.Equal((140, 3), WormholeConfig.Parse("""{ "FileVersion": 2, "MetresAhead": 140, "MouthScale": 3 }""") is var kept ? (kept.MetresAhead, kept.MouthScale) : default);
-        Assert.Equal((100, 2), WormholeConfig.Parse("""{ "FileVersion": 3, "MetresAhead": 50, "MouthScale": 2 }""") is var third ? (third.MetresAhead, third.MouthScale) : default);
-        WormholeConfig again = WormholeConfig.Parse((old with { MinExitSpeed = 10 }).ToJson(), out updated); // set on purpose, later
-        Assert.False(updated);
-        Assert.Equal(10, again.MinExitSpeed);
     }
 
     [Theory]
