@@ -324,6 +324,8 @@ internal sealed class RideView : IDisposable
         if (shape.Anchor == TunnelAnchor.Entrance)
             shape = shape with { Along = shape.Along - slip };
         int stretches = _ride == null ? 0 : TunnelRoute.Stretches(_ride.Seconds + _pathOn);
+        if (_ride is { Wide: true })
+            stretches = Math.Min(1, stretches); // (the first stretch is always empty)
         if (shape.Anchor is TunnelAnchor.ShipEntranceBehind or TunnelAnchor.ShipExitAhead)
         {
             double gas = along - shape.Along;
@@ -335,16 +337,19 @@ internal sealed class RideView : IDisposable
         }
         _changed = false;
         Vector3D at = middle + _axis * shape.Along;
+        double flown = t + _pathOn;
         if (_ride is { Flies: true } && stretches > 0)
         {
             // The ship flies the tunnel's bends itself (TunnelFlight), along the lane's line. The shader's bends start from
             // where the box stands, which may be a few radii off the ship: the box goes aside so their middle is where the ship is.
-            double zShip = Vector3D.Dot((_ship?.At ?? eye) - at, _axis) / _radius;
-            Vec2 bent = TunnelFlight.Axis(zShip, t + _pathOn, TunnelFlight.ShaderBend(shape.Held) * TunnelFlight.Lasting((t + _pathOn) * TunnelRoute.Speed));
+            double zShip = -shape.Along / _radius;
+            // And so are its bridges, which the ship goes over or under: told from where the box stands, they are where the ship has them.
+            flown = Math.Max(0, flown - zShip / TunnelRoute.Speed);
+            Vec2 bent = TunnelFlight.Axis(zShip, flown, TunnelFlight.ShaderBend(shape.Held) * TunnelFlight.Lasting(flown * TunnelRoute.Speed));
             Quaternion box = Flying.Frame(_axis); // (the box faces as TunnelView.Facing has it)
             at -= (Vector3D.Transform(new Vector3D(1, 0, 0), box) * bent.X + Vector3D.Transform(new Vector3D(0, 1, 0), box) * bent.Y) * _radius;
         }
-        Draw(at, shape.Anchor, shape.Held, null, stretches, t + _pathOn);
+        Draw(at, shape.Anchor, shape.Held, null, stretches, flown);
         return new RideFrame(way_in != null ? _ride?.Entrance ?? _boarding?.Mouth : null, null, crossed, false);
     }
 

@@ -1566,6 +1566,41 @@ float4 Mouth(float2 xy, float3 ray, float front, WormholeLook look, int steps)
     float edge = 1.0 - smoothstep(SURFACE_OUTER * 0.7, SURFACE_OUTER * 0.98, length(xy));
     return MouthCore(xy, ray, front, look, steps) * edge;
 }
+
+// ---- The streamers off a ship in the tunnel (Game/Effects/Streamers.cs) ----
+// Where the middle of one is across its card, at s along it: on the block where it begins, swinging wider the further it trails.
+float StreamerAt(float s, float t, float seed)
+{
+    return 0.40 * pow(s, 1.3) * (0.62 * sin(s * 5.5 - t * 2.1 + seed) + 0.28 * sin(s * 10.5 - t * 3.3 + seed * 1.7) + 0.10 * sin(s * 18.0 - t * 4.7 + seed * 2.3));
+}
+
+#define STREAMER_MOTES 22
+
+// s: how far along, 0..1; y: across, -1..1 (a quarter of its length); strength: 1 as made. Returns light, and how much it covers.
+float4 Streamer(float s, float y, float t, float seed, float strength)
+{
+    // Clear at both ends and to both sides, whatever runs along it.
+    float ends = smoothstep(0.0, 0.07, s) * pow(saturate(1.0 - s), 1.7), sides = smoothstep(1.0, 0.55, abs(y));
+    float off = y - StreamerAt(s, t, seed), wide = 0.030 + 0.15 * s;
+    float breath = 0.65 + 0.35 * sin(s * 9.0 - t * 2.6 + seed * 3.1);
+    float haze = (exp(-off * off / (wide * wide)) * 0.65 + exp(-off * off / (wide * wide * 7.0)) * 0.35) * breath;
+    float3 light = float3(0.10, 0.34, 1.0) * haze * 0.15;
+    float cover = haze * 0.035;
+    for (int k = 0; k < STREAMER_MOTES; k++)
+    {
+        float id = float(k) + seed * 7.0;
+        float own = Hash(float2(id, 3.7)), aside = Hash(float2(id, 9.1)) - 0.5;
+        float u = frac(t * (0.30 + 0.16 * own) + float(k) / float(STREAMER_MOTES) + own * 0.7);
+        // Round on the card: along it a length is four times what it is across. A little drawn out the way it goes.
+        float2 d = float2((s - u) * 0.62, (y - StreamerAt(u, t, seed) - aside * (0.05 + 0.26 * u)) * 0.25);
+        float size = 0.0026 + 0.0030 * Hash(float2(id, 5.3));
+        float q = dot(d, d) / (size * size);
+        float mote = (exp(-q) + 0.16 * exp(-q * 0.13)) * smoothstep(0.0, 0.10, u) * pow(saturate(1.0 - u), 0.8) * (0.55 + 0.45 * sin(t * (3.0 + 4.0 * own) + id));
+        light += lerp(float3(0.14, 0.42, 1.0), float3(0.55, 0.80, 1.0), exp(-q * 1.5)) * mote * 0.85;
+        cover += mote * 0.22;
+    }
+    return float4(light, saturate(cover)) * ends * sides * strength;
+}
 // ---- end of Wormhole/WormholeField.hlsli ----
 
 // ---- Solid things ----
@@ -1730,28 +1765,14 @@ void __MaterialPixel(
     output.ColorOpacity = 0.0f;
     if (materialInstance.RefractiveIndex > 4.5f)
     {
-        // A streamer: a faint ribbon of the tunnel's wind off a corner of the ship, fluttering, with a few brighter puffs
-        // running down it and starting again. Drawn on the first card only, which is kept turned to face the eye (Streamers.cs).
+        // A streamer off a block at the back of the ship: a breath of blue haze that starts on the block, flutters and is gone
+        // before it ends, with small points of light running down it and starting again. Drawn on the first card only, which is
+        // kept turned to face the eye (Streamers.cs). x: how far along it, 0 to 1; y: across it, a quarter of its length to 1.
         result = float4(0.0f, 0.0f, 0.0f, 0.0f);
         if (at.x < 1.5f)
-        {
-            float fade = float(packed & 0xFFu) / 255.0f * 3.0f, seed2 = float((packed >> 8) & 0xFFu);
-            float s2 = saturate(at.x), tm = look.time;
-            float wave = (0.08f + 0.50f * s2) * (0.55f * sin(s2 * 7.0f - tm * 3.1f + seed2) + 0.30f * sin(s2 * 13.0f - tm * 5.3f + seed2 * 1.7f)
-                                               + 0.15f * sin(s2 * 23.0f - tm * 8.9f + seed2 * 2.3f));
-            float off2 = abs(at.y - wave * 0.5f), width2 = 0.03f + 0.15f * s2;
-            float band = exp(-off2 * off2 / (width2 * width2));
-            float along2 = smoothstep(0.0f, 0.04f, s2) * pow(1.0f - s2, 1.6f);
-            float puffs = 0.0f;
-            for (int k2 = 0; k2 < 4; k2++)
-            {
-                float u2 = frac(tm * 0.9f + float(k2) * 0.25f + seed2 * 0.13f), d2 = (s2 - u2) / 0.05f;
-                puffs += exp(-d2 * d2) * (1.0f - u2);
-            }
-            float glow2 = band * along2 * (0.35f + 1.6f * puffs) * fade * smoothstep(1.0f, 0.75f, abs(at.y));
-            Forget = saturate(glow2 * 0.5f);
-            result = float4(AsMade(float3(0.78f, 0.86f, 1.0f) * glow2 * 0.6f), saturate(glow2 * 0.18f));
-        }
+            result = Streamer(saturate(at.x), at.y, look.time, float((packed >> 8) & 0xFFu), float(packed & 0xFFu) / 255.0f * 3.0f);
+        result.rgb = AsMade(result.rgb);
+        Forget = smoothstep(0.0f, 0.06f, result.w);   // (it moves in ways the game can't follow: remembered, it would smear and stutter)
     }
     else if (materialInstance.RefractiveIndex > 3.5f)
     {

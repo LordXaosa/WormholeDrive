@@ -134,7 +134,7 @@ internal sealed class WormholeClient : IDisposable
         if (moved)
         {
             (_lockTold, _movedWithShip, _carried, _timing) = (false, true, 0, "");
-            Carry(ship, Quaternion.Normalize(at.Orientation * Quaternion.Inverse(was)));
+            Carry(ship, Quaternion.Normalize(at.Orientation * Quaternion.Inverse(was)), at.Orientation);
         }
         else if (!_lockTold && now - _lock.MovedAt > 2)
         {
@@ -155,17 +155,22 @@ internal sealed class WormholeClient : IDisposable
     /// <summary>
     /// The ship came out turned, as its exit faces another way than its entrance did. A pilot who steers by looking has their aim
     /// kept as a direction in the world, not on the ship: left alone it would point back where they came from, the view would
-    /// swing round to it and, once the gyros are back, so would the ship. So the aim is turned with the ship. It is this player's
-    /// to say (the game sends it to the server).
+    /// swing round to it and, once the gyros are back, so would the ship. So the aim is turned with the ship, and levelled with it
+    /// (<see cref="Flying.Aim"/>). It is this player's to say (the game sends it to the server).
     /// </summary>
-    private static void Carry(Entity ship, Quaternion turn)
+    private static void Carry(Entity ship, Quaternion turn, Quaternion now)
     {
-        if (Math.Abs(turn.W) > 0.99999f || !ship.Data.TryGet<TargetControlData>(out TargetControlData aim))
+        if (!ship.Data.TryGet<TargetControlData>(out TargetControlData aim))
             return;
-        aim.TargetOrientation = Quaternion.Normalize(turn * aim.TargetOrientation);
+        Quaternion carried = Quaternion.Normalize(turn * aim.TargetOrientation), level = Flying.Aim(aim.TargetOrientation, turn, now);
+        aim.TargetOrientation = level;
         ship.Data.Set(aim);
-        Log.Write($"View: the ship came out turned {2 * Math.Acos(Math.Min(1, Math.Abs(turn.W))) * 180 / Math.PI:0}°, and the pilot's aim with it.");
+        double turned = Degrees(turn), rolled = Degrees(level * Quaternion.Inverse(carried));
+        if (turned > 1 || rolled > 1)
+            Log.Write($"View: the ship was turned {turned:0}° as it was moved, and the pilot's aim with it ({rolled:0}° of tilt taken off it).");
     }
+
+    private static double Degrees(Quaternion turn) => 2 * Math.Acos(Math.Min(1, Math.Abs(turn.W))) * 180 / Math.PI;
 
     private Quaternion? _shipTurned; // how the followed ship was turned last frame
 
@@ -521,14 +526,13 @@ internal sealed class WormholeClient : IDisposable
         _bolts?.Tick(now, _leading is { } led && !led.Gone() ? led.Data.GetWorldTransform() : null);
     }
 
-    /// <summary>The streamers off the ship's back corners: deep in the tunnel, gone near its ends and out of it.</summary>
+    /// <summary>The streamers off the ship's furthest blocks at the back: deep in the tunnel, gone near its ends and out of it.</summary>
     private void Stream(double now, Vector3D eye, bool riding)
     {
         EffectSettings settings = _effects.Current;
         if (_streamers == null && (!riding || settings.Streamers <= 0 || settings.SimpleMaterial || !WormholeShaders.Available))
             return;
-        (WorldTransform, BoundingBox)? ship = riding && _leading is { } led && !led.Gone() && led.Data.TryGet<BoundingBoxData>(out var box) && box.BoundingBox.IsValid
-            ? (led.Data.GetWorldTransform(), box.BoundingBox) : null;
+        Entity? ship = riding && _leading is { } led && !led.Gone() ? led : null;
         double wanted = riding && _ride is { } ride ? 1 - (ride.Lit ?? 1) : 0;
         try
         {

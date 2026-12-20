@@ -163,6 +163,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         {
             Middle = Vector3D.Transform(to.Position - led.Position, Quaternion.Inverse(led.Orientation)), Start = start, Dark = dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
             Flies = rules.TunnelFlight && !wreck && group.Root.TryGet<CubeGridComponent>() != null && TunnelFlight.Flies(voyage.Seconds),
+            Wide = TunnelFlight.TooWide(Math.Min(mouth.Cycle.Radius, exit.Cycle.Radius), profile.Width / 2),
         };
         var trip = new Trip(id, group, lane, frame) { News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, TunnelRadius = mouth.Cycle.Radius, Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * profile.HalfLength, voyage.Seconds, rules.DarkDamage) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since, Turned = led.Orientation, FromMiddle = led.Position - to.Position, ExitSpeed = speed, Gyros = gyros, Voyage = voyage, Hole = mouth.Hole, ExitMouth = exit, HalfLength = profile.HalfLength, Width = profile.Width };
         _trips.Add(trip);
@@ -314,8 +315,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             return trip.Plan;
         double depthIn = n.From is var f ? -Vector3D.Dot(f, Vector3D.Normalize(n.Axis)) : 0;   // as the player's game has it (RideView)
         var flight = new Flight(n.Seconds, n.Radius, depthIn, n.Ahead, n.SpeedIn, n.SpeedOut);
-        trip.Plan = new TunnelFlight(flight, n.Radius, n.ExitRadius, (int)(n.Id & 15), TunnelFlight.Room(Math.Min(n.Radius, n.ExitRadius), trip.Width / 2));
-        Log.Write($"Trip {trip.Id}: flies the tunnel itself (room {TunnelFlight.Room(Math.Min(n.Radius, n.ExitRadius), trip.Width / 2):0.00}).");
+        trip.Plan = new TunnelFlight(flight, n.Radius, n.ExitRadius, (int)(n.Id & 15), trip.Width / 2, trip.HalfLength);
+        Log.Write($"Trip {trip.Id}: flies the tunnel itself ({trip.Width:0} m wide, {2 * trip.HalfLength:0} m long, in one {2 * Math.Min(n.Radius, n.ExitRadius):0} m wide{(n.Wide ? ": too wide for bridges, so there are none" : "")}).");
         return trip.Plan;
     }
 
@@ -707,6 +708,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 {
                     Middle = Vector3D.Transform(size.Centre - led.Position, Quaternion.Inverse(led.Orientation)), Start = note.Along(note.Entered), Dark = note.Dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
                     Flies = rules.TunnelFlight && group.Root.TryGet<CubeGridComponent>() != null && TunnelFlight.Flies(note.Seconds),
+                    Wide = TunnelFlight.TooWide(note.Radius, size.Width / 2),
                 };
                 var crew = new Crew(group);
                 var trip = new Trip(ride.Id, group, lane, Frame(axis, group.Root))

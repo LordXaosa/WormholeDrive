@@ -43,4 +43,25 @@ public class WayOutTests
         Assert.InRange(Doorway.Deep(radius), Doorway.Shallow(radius), 240);
         Assert.True(Doorway.Deep(radius) >= Math.Min(4 * radius, 240) - 1e-9);
     }
+
+    [Theory, MemberData(nameof(Ways))]
+    public void Facing_forward_it_has_nothing_to_turn_or_roll_to(Vector3D entered, Vector3D leaves)
+    {
+        // Went in tilted by 40 degrees and aiming straight ahead; the tunnel has levelled the ship since, but not the aim.
+        Quaternion level = Flying.Frame(entered), aim = Quaternion.Normalize(level * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.7f));
+        Quaternion outside = Flying.Out(entered, leaves, level), turn = Quaternion.Normalize(outside * Quaternion.Inverse(level));
+        Quaternion after = Flying.Aim(aim, turn, outside);
+        Assert.True(Math.Abs(Quaternion.Dot(after, outside)) > 0.9999f, $"it would turn from {outside} to {after}");
+    }
+
+    [Theory, MemberData(nameof(Ways))]
+    public void Looking_aside_stays_looking_as_far_aside(Vector3D entered, Vector3D leaves)
+    {
+        Quaternion ship = Flying.Frame(entered), aim = Quaternion.Normalize(ship * Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.5f));
+        Quaternion outside = Flying.Out(entered, leaves, ship);
+        Quaternion after = Flying.Aim(aim, Quaternion.Normalize(outside * Quaternion.Inverse(ship)), outside);
+        double off = Vector3D.Dot(Vector3D.Transform(new Vector3D(0, 0, -1), after), leaves);
+        Assert.Equal(Math.Cos(0.5), off, 3);
+        Assert.True(Vector3.Dot(Vector3.Transform(Vector3.Up, after), Vector3.Transform(Vector3.Up, outside)) > 0.999f);
+    }
 }

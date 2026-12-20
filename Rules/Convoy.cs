@@ -102,6 +102,19 @@ public static class Flying
     public static Quaternion Out(Vector3D entered, Vector3D leaves, Quaternion turned) =>
         Quaternion.Normalize(Frame(leaves) * Quaternion.Inverse(Frame(entered)) * turned);
 
+    /// <summary>
+    /// Where a pilot aims once their ship has been moved: the same way off its nose as before, and level with the ship. The tunnel
+    /// rights a ship that went in tilted, but not the pilot's aim, and a ship rolls to its aim as soon as its gyros are back.
+    /// </summary>
+    /// <param name="turn">How the move turned the ship.</param>
+    /// <param name="ship">How the ship is turned now.</param>
+    public static Quaternion Aim(Quaternion aim, Quaternion turn, Quaternion ship)
+    {
+        Quaternion carried = Quaternion.Normalize(turn * aim);
+        Vector3 ahead = Vector3.Transform(Vector3.Forward, carried), up = Vector3.Transform(Vector3.Up, ship);
+        return MathF.Abs(Vector3.Dot(ahead, up)) > 0.95f ? carried : Quaternion.Normalize(Quaternion.CreateFromForwardUp(ahead, Vector3.Normalize(up - ahead * Vector3.Dot(up, ahead))));
+    }
+
     /// <summary>Where a ship is at a moment, from the middle of its lane, and how it is turned.</summary>
     /// <param name="along">How far along the lane.</param>
     /// <param name="ship">Where its leading part is from the middle of it all, and how it was turned as it went in.</param>

@@ -7,7 +7,7 @@ namespace WormholeDrive.Tests;
 
 public class TunnelFlightTests(ITestOutputHelper output)
 {
-    private static TunnelFlight Long(double room = 1) => new(new Flight(120, 60, 20, 0, 80, 80), 60, 60, 5, room);
+    private static TunnelFlight Long(double halfWidth = 0) => new(new Flight(120, 60, 20, 0, 80, 80), 60, 60, 5, halfWidth);
 
     /// <summary>The shader's Steer, as it turns a line of sight (x across, y up, z ahead).</summary>
     private static Vector3D SteerRay(Vector3D r, double lean, double yaw, double pitch)
@@ -69,7 +69,7 @@ public class TunnelFlightTests(ITestOutputHelper output)
     [Fact]
     public void With_no_room_to_spare_it_keeps_to_the_middle()
     {
-        TunnelFlight f = Long(room: 0);
+        TunnelFlight f = Long(halfWidth: 59);
         for (double t = 0; t < 120; t += 0.25)
         {
             var (across, up, _) = f.At(t);
@@ -83,10 +83,69 @@ public class TunnelFlightTests(ITestOutputHelper output)
     public void It_goes_aside_for_a_bridge_where_the_shader_draws_one()
     {
         // The first stretch always holds a bridge (TunnelRoute.WhatLies), at 1.5 stretches along.
-        var (now, _) = TunnelFlight.Drift(1.5 * TunnelRoute.Stretch, 5, 10);
-        Assert.InRange(Math.Sqrt(now.X * now.X + now.Y * now.Y), 0.4, 0.5);
-        var (none, _) = TunnelFlight.Drift(1.5 * TunnelRoute.Stretch, 5, 1);   // a trip too short to reach it
-        Assert.Equal(0, none.X);
+        var (by, held) = TunnelFlight.Aside(1.5 * TunnelRoute.Stretch, 5, 10, 0.1, 0.2);
+        Assert.InRange(Math.Sqrt(by.X * by.X + by.Y * by.Y), 0.4, 0.5);
+        Assert.Equal(1, held, 6);
+        Assert.Equal((default, 0.0), TunnelFlight.Aside(1.5 * TunnelRoute.Stretch, 5, 1, 0.1, 0.2));   // too wide, or too short a trip: none
+    }
+
+    /// <summary>How far a point is from the nearest bridge, as WormholeField.hlsli (Bridges) has it; x across, y up, z ahead of the ship, in radii.</summary>
+    private static double ToBridge(double x, double y, double z, double path, double t, double bend, int route, int cells)
+    {
+        double along1 = z + path;
+        int i = (int)Math.Floor(along1 / TunnelRoute.Stretch);
+        Landmark what = i < cells ? TunnelRoute.WhatLies(i, route) : Landmark.Nothing;
+        if (what is not (Landmark.Bridge or Landmark.Crossed))
+            return 4;
+        double tilt = (MouthCycle.KnotHash(route, i, 203) - 0.5) * 0.7, side = MouthCycle.KnotHash(route, i, 201) < 0.5 ? -1 : 1;
+        double dz = along1 - (i + 0.5) * TunnelRoute.Stretch;
+        bool second = what == Landmark.Crossed && dz > 2.1;
+        if (second)
+            (dz, tilt) = (dz - 4.2, tilt + 0.52);
+        if (Math.Abs(dz) > 3.4)
+            return Math.Abs(dz) - 2.2;
+        Vec2 q = new Vec2(x, y) - TunnelFlight.Axis(z, t, bend);
+        double along = q.X * Math.Cos(tilt) + q.Y * Math.Sin(tilt), up = -q.X * Math.Sin(tilt) + q.Y * Math.Cos(tilt), out1 = Math.Min(Math.Abs(along) / 1.39, 1.15);
+        up += side * (0.32 - 0.20 * out1 * out1);
+        dz += (second ? -0.40 : 0.45) * along;
+        return (Math.Sqrt(up * up + dz * dz * 0.62 * 0.62) - (0.115 + 0.46 * Math.Pow(out1, 4))) * 0.80;
+    }
+
+    [Theory]
+    [InlineData(50, 8, 12), InlineData(50, 15, 30), InlineData(50, 22, 45), InlineData(60, 10, 90), InlineData(25, 6, 10), InlineData(100, 40, 80)]
+    public void No_part_of_the_ship_touches_a_bridge(double radius, double halfWidth, double halfLength)
+    {
+        double nearest = 9;
+        string where = "";
+        for (int route = 0; route < 16; route++)
+        {
+            var f = new TunnelFlight(new Flight(60, radius, halfLength + Doorway.Deep(radius), halfLength + Doorway.Deep(radius), 60, 60), radius, radius, route, halfWidth, halfLength);
+            int cells = TunnelFlight.Stretches(60, radius, halfWidth);
+            for (double t = 2; t < 58; t += 0.05)
+            {
+                var (across, up, turn) = f.At(t);
+                double bend = f.Bend(t);
+                for (int s = -4; s <= 4; s++)
+                    for (int a = 0; a < 8; a++)
+                    {
+                        Vector3D p = Vector3D.Transform(new Vector3D(halfWidth * Math.Cos(a * Math.PI / 4), halfWidth * Math.Sin(a * Math.PI / 4), halfLength * s / 4.0), turn) + new Vector3D(across, up, 0);
+                        double d = ToBridge(p.X / radius, p.Y / radius, -p.Z / radius, t * TunnelRoute.Speed, t, bend, route, cells);
+                        if (d < nearest)
+                            (nearest, where) = (d, $"route {route} at {t:0.00} s");
+                    }
+            }
+        }
+        output.WriteLine($"a ship {2 * halfWidth:0} m wide and {2 * halfLength:0} m long in a tunnel {2 * radius:0} m wide keeps {nearest * radius:0.0} m from every bridge ({where})");
+        Assert.True(nearest > 0.02, $"it comes within {nearest * radius:0.0} m of a bridge, {where}");
+    }
+
+    [Fact]
+    public void A_ship_as_wide_as_the_tunnel_meets_no_bridges()
+    {
+        Assert.True(TunnelFlight.TooWide(50, 30));
+        Assert.Equal(1, TunnelFlight.Stretches(120, 50, 30));
+        for (int route = 0; route < 16; route++)
+            Assert.Equal(Landmark.Nothing, TunnelRoute.WhatLies(0, route));
     }
 
     [Fact]

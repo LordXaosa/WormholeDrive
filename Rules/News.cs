@@ -100,6 +100,8 @@ public sealed record RideNews(long Id, int Lane, Spot Axis, long Entrance, long 
     public bool Alone { get; init; }
     /// <summary>The server flies the ship through the tunnel itself (<see cref="TunnelFlight"/>): the view isn't turned as well.</summary>
     public bool Flies { get; init; }
+    /// <summary>The ship is too wide to pass a bridge: there are none in its tunnel.</summary>
+    public bool Wide { get; init; }
 }
 
 /// <summary>A drive's core is running away, and where it is. Sent again and again while it does; <paramref name="Left"/> null: it is over.</summary>
