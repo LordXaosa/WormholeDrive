@@ -210,6 +210,16 @@ float Pocket(float radius) { return min(Deep(radius) + 3.5f, SHROUD_LENGTH); }
 // Whether a solid thing (a point of it, with the opening at z = 0 and the tunnel along +z) belongs to a ship that has gone in.
 bool GoneIn(float3 p, float side) { p.z *= side; return p.z > 0.0f && p.z < SHROUD_LENGTH && dot(p.xy, p.xy) < SHIP_WIDTH * SHIP_WIDTH; }
 
+// What to ask of the game for the mask to stand this far off (linear depth, in metres), at a pixel whose own surface is at w.
+// The game's OffsetDepth turns a distance into a depth with the far plane's share the wrong way round (HWDepth in
+// Common/Math/Projection.hlsli adds what LinearizeDepth adds too), so everything lands nearer, and the more the further off it
+// is: the mask stood before the tunnel's own wall, and was lit as if it were a ship. Here that is taken off beforehand.
+float Further(float wanted, float w)
+{
+    float share = 2.0f * Camera_.ProjectionMatrix._33 / Camera_.ProjectionMatrix._43;
+    return 1.0f / max(1.0f / wanted - share, 1e-7f) - w;
+}
+
 #ifdef PASS_UNLIT
 #define NOTHING_HERE { discard; return; }
 #else
@@ -397,6 +407,8 @@ void __MaterialPixel(
             if ((stands & 1u) == 0u) eye.z += held;
             bool far2 = !landed && (packed >> 18) >= 16383u;
             float backZ = stands < 2u && !far2 ? held : -1e4f, frontZ = stands >= 2u && !far2 ? held : 1e4f;
+            // Our own mask is nothing solid (it is drawn without the jitter this pass has, so it is never to the hair where it should be).
+            if (solidAt > min(far1 * 0.99f, Mist(entityInstanceCustomData.Scale))) solidAt = NOTHING_THERE;
             float veil = 1.0f, hull = 0.0f;
             float3 p1 = eye + ray * solidAt;
             if (solidAt < far1)
@@ -467,19 +479,21 @@ void __MaterialPixel(
             if (result.w <= 0.0f) NOTHING_HERE;
             // A little behind the wall, or where the mist hides everything, if that is nearer: ships in here are nearer still.
             float mask = min(far1 * 1.005f + 0.5f / entityInstanceCustomData.Scale, Mist(entityInstanceCustomData.Scale) * 1.02f);
-            further = (mask - far1) * entityInstanceCustomData.Scale / length(screenRay);
+            further = Further(mask * entityInstanceCustomData.Scale / length(screenRay), input.PositionScreenSpace.w);
         }
         else
         {
             // A gate opens into its tunnel from either side; on the far side it streams out towards the eye.
             bool gate = abs(way) < 0.5f;
+            // (Our own mask, as above. While a ship goes through it stands far behind, and the ship is to be told to the hair.)
+            if (!passing && solidAt < surfaceAt && solidAt > surfaceAt * 0.99f) solidAt = surfaceAt * 1.005f;
             float3 thing = float3(at, 0.0f) + ray * (solidAt - surfaceAt);
             float pocket = Pocket(entityInstanceCustomData.Scale);
             bool inside = passing && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1) && abs(thing.z) < pocket;
             if (solidAt < surfaceAt && !inside)
                 NOTHING_HERE;
             // Just behind the opening; while a ship goes through, behind that.
-            further = passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w;
+            further = Further(input.PositionScreenSpace.w + (passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w), input.PositionScreenSpace.w);
             float front = gate ? 1.0f : step(0.0f, ray.z);
             look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
             float3 seen = float3(ray.xy, abs(ray.z));
@@ -536,11 +550,15 @@ void __MaterialPixel(
                 float2 fromUV = ComputeUV(from / -from.z);
                 float sound = ComputeRefractionFalloff(fromUV, input.PositionScreenSpace.w, 0.1f);
                 float3 scene = ApplyRefractionFalloff(screenUV, LBuffer.SampleLevel(LinearSampler, fromUV, 0).rgb, sound);
+                float3 fromRay = float3(dot(from, across), dot(from, upward), -dot(from, normal));
+                // Not the opening itself, which stands in the scene as well: it would be seen a second time, beside itself.
+                float3 eye1 = float3(at, 0.0f) - ray * surfaceAt;
+                float2 hits = eye1.xy - fromRay.xy * (eye1.z / (abs(fromRay.z) > 1e-4f ? fromRay.z : 1e-4f));
+                scene = lerp(scene, min(SampleSkyboxColor(fromUV), 4.0f), eye1.z * fromRay.z < 0.0f ? smoothstep(R + 0.22f, R + 0.12f, length(hits)) : 0.0f);
                 if (passing)
                 {
                     // Not the ship that has gone in: it isn't there for those outside.
                     float there = SolidAt(UVToScreen(saturate(fromUV)), ComputeScreenRay(fromUV), entityInstanceCustomData.Scale);
-                    float3 fromRay = float3(dot(from, across), dot(from, upward), -dot(from, normal));
                     if (there < NOTHING_THERE * 0.5f && GoneIn(float3(at, 0.0f) - ray * surfaceAt + fromRay * there, side1))
                         scene = min(SampleSkyboxColor(fromUV), 4.0f);
                 }
