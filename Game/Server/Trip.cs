@@ -47,7 +47,6 @@ internal sealed class Trip(long id, Travellers group, int lane, Quaternion frame
     public Vector3D FromMiddle { get; init; }
     /// <summary>As it begins to leave: whether nobody is ahead, so it may run on. Decided once.</summary>
     public bool? Runs { get; set; }
-    public Vector3D Flying { get; set; }
     /// <summary>Keeps those who stand aboard in their places. Null for a stranded ship.</summary>
     public Crew? Crew { get; init; }
     /// <summary>Everyone has been told that it is about to come out of its exit.</summary>

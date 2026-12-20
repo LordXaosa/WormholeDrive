@@ -295,7 +295,7 @@ internal sealed class Escorts(Session session, Func<WormholeConfig> config, Serv
         if (turn.Length() > 1.2f)
             turn *= 1.2f / turn.Length();
         e.Speed = Formation.Towards(e.Speed ?? group.Velocity, wanted, Math.Max(seconds, 1 / 60.0));
-        group.Fly(Formation.AtOrigin(e.Speed.Value, turn, at.Position - own.Centre), turn, Vector3D.Zero);
+        group.Fly(Formation.AtOrigin(e.Speed.Value, turn, at.Position - own.Centre), turn);
     }
 
     /// <summary>The opening it should go into now, if it is its turn.</summary>

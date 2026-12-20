@@ -108,7 +108,8 @@ never opens. (`ExitOpensLate`)
   aboard goes with it: seated, standing, in mid-jump, floating in a corridor, flying alongside with dampeners locked to the
   ship; docked craft too, and a rover parked loose in the hangar.
 - **You can let go of the controls, get up and walk about.** The tunnel is round you, not round your seat. The ship is held
-  where it is in the tunnel, whatever the throttle does.
+  where it is in the tunnel, whatever the throttle does. Whoever stands aboard comes out exactly where they stood on the
+  deck, to the centimetre, however the exit faces; whoever walks keeps their walk.
 - Keeping the throttle open all the way through is fine. **To leave early**, let go of it and then hold it for a second and a
   half: you come out where you had got to. In the last 3 seconds it does nothing. A notification counts the distance down.
 - **The wormhole flies the ship.** As a ship goes in, every gyro on it, its subgrids and anything docked is noted and

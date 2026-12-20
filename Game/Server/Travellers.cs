@@ -401,9 +401,10 @@ internal sealed class Travellers
     /// <summary>
     /// Flies everything together as one rigid thing: the leading ship at <paramref name="velocity"/> and turning at
     /// <paramref name="turning"/>, what is docked or hinged to it round it. What turns on a rotor goes on turning. Whoever stands
-    /// or floats aboard gets the same push as the ship, so nobody is thrown against a wall.
+    /// or floats aboard gets the push the floor where they are gets, its turning too, so nobody is thrown against a wall or left
+    /// to drift across a room as the ship sways.
     /// </summary>
-    public void Fly(Vector3D velocity, Vector3 turning, Vector3D change)
+    public void Fly(Vector3D velocity, Vector3 turning)
     {
         if (Root.Gone() || !Root.Data.TryGet<WorldTransform>(out WorldTransform at))
             return;
@@ -412,24 +413,46 @@ internal sealed class Travellers
             Root.Data.TryWrite(new RigidBodyData((Vector3)velocity, Vector3.Zero)); // a person on their own
             return;
         }
-        Vector3 before = Root.Data.TryGet<RigidBodyData>(out RigidBodyData led) ? led.AngularVelocity : Vector3.Zero;
+        // (How the leading ship went until now, before anything is written: the push is the change from that.)
+        RigidBodyData led = Root.Data.TryGet<RigidBodyData>(out RigidBodyData was) ? was : default;
+        Vector3D centre = CentreOf(Root, at), speed = velocity + Vector3D.Cross((Vector3D)turning, centre - at.Position);
         foreach (Entity e in _members)
         {
             if (e.Gone() || e.Data.Has<EntityParentData>() || !e.Data.TryGet<RigidBodyData>(out RigidBodyData body))
                 continue;
             if (e.TryGet<CubeGridComponent>() == null)
             {
-                if (change.LengthSquared() > 1e-8 && !Afloat.Contains(e))
-                    e.Data.TryWrite(new RigidBodyData(body.LinearVelocity + (Vector3)change, body.AngularVelocity));
+                if (!Afloat.Contains(e))
+                    Carry(e, body, led, centre, speed, turning);
                 continue;
             }
             WorldTransform here = e.Data.GetWorldTransform();
-            Vector3 heavy = e.Data.TryGet<RigidBodyMassProperties>(out var mass) ? mass.CenterOfMass : Vector3.Zero;
-            Vector3D arm = here.Position + Vector3D.Transform((Vector3D)heavy, here.Orientation) - at.Position;
-            Vector3 spin = e == Root ? turning : body.AngularVelocity - before + turning;
+            Vector3D arm = CentreOf(e, here) - at.Position;
+            Vector3 spin = e == Root ? turning : body.AngularVelocity - led.AngularVelocity + turning;
             e.Data.TryWrite(new RigidBodyData((Vector3)(velocity + Vector3D.Cross((Vector3D)turning, arm)), spin));
         }
     }
+
+    /// <summary>One step of the world, in seconds.</summary>
+    private const double Step = 1 / 60.0;
+
+    /// <summary>Someone aboard gets what the floor where they are gets (<see cref="Footing.Carry"/>); what they do themselves they keep.</summary>
+    /// <param name="led">How the leading ship went until now.</param>
+    /// <param name="centre">Where its centre of mass is.</param>
+    /// <param name="speed">How fast that centre goes from now on.</param>
+    private static void Carry(Entity person, in RigidBodyData body, in RigidBodyData led, Vector3D centre, Vector3D speed, Vector3 turning)
+    {
+        if (!person.Data.TryGet<WorldTransform>(out WorldTransform here))
+            return;
+        Vector3D at = CentreOf(person, here);
+        Vector3D push = Footing.Carry(Footing.FloorSpeed((Vector3D)led.LinearVelocity, (Vector3D)led.AngularVelocity, centre, at), speed, (Vector3D)turning, centre, at, Step);
+        if (push.LengthSquared() > 1e-8)
+            person.Data.TryWrite(new RigidBodyData(body.LinearVelocity + (Vector3)push, body.AngularVelocity));
+    }
+
+    /// <summary>Where something's centre of mass is in the world.</summary>
+    private static Vector3D CentreOf(Entity e, in WorldTransform at) =>
+        at.Position + Vector3D.Transform(e.Data.TryGet<RigidBodyMassProperties>(out var mass) ? (Vector3D)mass.CenterOfMass : Vector3D.Zero, at.Orientation);
 
     /// <summary>Its hull, block by block, for its <see cref="Bubble"/>: seen from <paramref name="middle"/>, with the way of travel as z.</summary>
     /// <param name="turn">As if it had been turned so about its middle.</param>

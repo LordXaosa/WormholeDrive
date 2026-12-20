@@ -251,7 +251,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 continue;
             _landing.Remove(item);
             if (item.Crew.PutBack > 0)
-                Log.Write($"Trip {item.Trip}: someone aboard was thrown about {item.Crew.PutBack} times (up to {item.Crew.Furthest:0.0} m a step) and put back in their place.");
+                Log.Write($"Trip {item.Trip}: after the exit, someone aboard was put back in their place {item.Crew.PutBack} times (the furthest from {item.Crew.Furthest:0.00} m).");
         }
         foreach (var item in _releasing.Where(r => r.Until <= now).ToList())
         {
@@ -346,8 +346,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             Vector3D velocity = (next - at) / soon + (far is > 0.01 and < 1000 ? off * Math.Min(3, 20 / far) : Vector3D.Zero);
             Vector3 turning = trip.Wreck ? (Vector3)(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame) * 0.3) // (round the way it goes, so it still fits through its exit)
                 : Flying.Turn(turn, turnNext) * (float)(1 / soon) + Flying.Turn(here.Orientation, turn) * 4f;
-            trip.Group.Fly(velocity, turning, trip.Flying == default ? Vector3D.Zero : velocity - trip.Flying);
-            trip.Flying = velocity;
+            trip.Group.Fly(velocity, turning);
         }
         catch (Exception ex)
         {
@@ -583,9 +582,9 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         {
             var crew = new Crew(trip.Group);
             crew.Moved(now);
-            _landing.Add((crew, trip.Id, now + 4));
+            _landing.Add((crew, trip.Id, now + Foothold.Holding));
             if (trip.Crew is { PutBack: > 0 } thrown)
-                Log.Write($"Trip {trip.Id}: on the way someone aboard was thrown about {thrown.PutBack} times (up to {thrown.Furthest:0.0} m a step) and put back in their place.");
+                Log.Write($"Trip {trip.Id}: on the way someone aboard was put back in their place {thrown.PutBack} times (the furthest from {thrown.Furthest:0.00} m).");
         }
         if (trip.Early)
             news.ToAll(new News { Mouth = new MouthNews(-trip.Id, centre - axis * (here.HalfLength + 5), axis, Math.Max(10, here.Width * 0.8), MouthKind.Exit, 0, 0.5) });
