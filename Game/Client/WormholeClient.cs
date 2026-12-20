@@ -336,6 +336,9 @@ internal sealed class WormholeClient : IDisposable
             _mouthMaterials ??= MouthMaterials.Create(_effects.Current);
             _tunnelMaterial ??= FieldMaterial.Tunnel(_effects.Current);
             _warm ??= new TunnelView(_tunnelMaterial);
+            // And what is drawn behind solid things (lightning, the sparks) has a state of its own, which has to be ready when lightning strikes.
+            if (!FieldMaterial.Plain(_effects.Current))
+                _bolts ??= new Bolts(_effects.Current);
         }
         if (!_answered && _asked < 12 && now - _askedAt > 5)
         {
@@ -563,9 +566,16 @@ internal sealed class WormholeClient : IDisposable
             lines.SetParameter((float)Math.Clamp(0.25 + 0.75 * _rushing, 0, 1));
     }
 
+    private double _struckAt = double.NegativeInfinity;
+
     /// <summary>Lightning in the dark passage: the bolt, its crack, and the blow.</summary>
     private void Strikes(CameraComponent camera, double now)
     {
+        if (_strikes.Count > 0 && _leading == null && now - _struckAt > 10)
+        {
+            _struckAt = now;
+            Log.Write("View: lightning strikes, but no ship is known to hang it on.");
+        }
         if (_strikes.Count > 0 && _leading is { } ship && !ship.Gone())
         {
             WorldTransform at = ship.Data.GetWorldTransform();
@@ -574,6 +584,9 @@ internal sealed class WormholeClient : IDisposable
             {
                 (_bolts ??= new Bolts(_effects.Current)).Strike(now, Vector3D.Transform((Vector3D)strike.From - at.Position, back), Vector3D.Transform((Vector3D)strike.At - at.Position, back));
                 double distance = ((Vector3D)strike.At - camera.Entity.Data.GetWorldTransform().Position).Length();
+                if (now - _struckAt > 10)
+                    Log.Write($"View: lightning, {((Vector3D)strike.From - (Vector3D)strike.At).Length():0} m long, strikes {distance:0} m from the view, {((Vector3D)strike.At - at.Position).Length():0} m from the ship's middle.");
+                _struckAt = now;
                 _screen.Blast(camera, distance, strike.Force, _effects.Current);
                 _sounds.Play(ArcSounds[_random.Next(ArcSounds.Length)], strike.At, _effects.Current.Volume, near: 60, reach: 900);
                 _sounds.Play(ThunderSounds[_random.Next(ThunderSounds.Length)], null, (0.45f + 0.35f * (float)_random.NextDouble()) * _effects.Current.Volume);

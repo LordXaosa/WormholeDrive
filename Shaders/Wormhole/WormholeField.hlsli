@@ -532,8 +532,8 @@ float3 WallStars(float2 u, float flow, float t)
 
 // The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
 // none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
-// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much gets
-// through the clouds as far as the wall, or the end.
+// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much of the
+// end's own ring is seen along it: what gets through the clouds, and nothing of it where the wall is in the way, round a bend.
 float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
 {
     float endZ = ray.z < 0.0 ? backZ : frontZ;
@@ -614,6 +614,7 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
     if (tEnd > tOut)
     {
         float3 p = origin + ray * tOut;
+        if (tEnd < 1e5) seen *= exp(-3.0 * max((tEnd - tOut) * abs(ray.z) - lip, 0.0));   // (its glow lies on the wall close by it)
         float toEnd = min(p.z - backZ, frontZ - p.z);
         // Which way out: from the middle of our own tunnel, on over the web and into the other, and only well inside that from
         // its own middle, so nothing on the web between them comes to a point.

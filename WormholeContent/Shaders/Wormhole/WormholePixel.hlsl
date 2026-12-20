@@ -640,8 +640,8 @@ float3 WallStars(float2 u, float flow, float t)
 
 // The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
 // none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
-// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much gets
-// through the clouds as far as the wall, or the end.
+// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much of the
+// end's own ring is seen along it: what gets through the clouds, and nothing of it where the wall is in the way, round a bend.
 float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
 {
     float endZ = ray.z < 0.0 ? backZ : frontZ;
@@ -722,6 +722,7 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
     if (tEnd > tOut)
     {
         float3 p = origin + ray * tOut;
+        if (tEnd < 1e5) seen *= exp(-3.0 * max((tEnd - tOut) * abs(ray.z) - lip, 0.0));   // (its glow lies on the wall close by it)
         float toEnd = min(p.z - backZ, frontZ - p.z);
         // Which way out: from the middle of our own tunnel, on over the web and into the other, and only well inside that from
         // its own middle, so nothing on the web between them comes to a point.
@@ -1682,6 +1683,7 @@ static bool Shielded = false;               // a station's shield is in front of
 // where a rock stood behind the tunnel, its outline was left in it: the tunnel there was carried along with the rock, and all
 // round it with the sky. Whatever is behind, what we cover moves as it does where there is nothing but sky.
 static float Own = 0.0f;
+static float Counts = 1.0f;                 // how much more than other see-through things at the same pixel (OverSky)
 static float2 OwnMotion = float2(0.0f, 0.0f);
 #ifdef WRITE_MOTION_VECTOR
 // As PostProcess/SkyboxMotionVectorsPixel.hlsl has it: only the turning of the view moves the sky.
@@ -1766,14 +1768,39 @@ float Further(float wanted, float w)
     return 1.0f / max(1.0f / wanted - share, 1e-7f) - w;
 }
 
+// How well a ship inside is seen through the opening: not at all when that is seen so near edge on that it is a sliver.
+float Open(float rayZ) { return smoothstep(0.12f, 0.30f, abs(rayZ)); }
+
+// Whether a line of sight goes through the opening on its way to something: within its torn edge, as that runs just now, and
+// a little more. (Held against a true circle, the cloud had a step in it all round, just inside the edge.)
+bool Through(float3 eye, float3 ray, float solidAt, float more, WormholeLook look)
+{
+    float plane = -eye.z / (abs(ray.z) > 1e-4f ? ray.z : 1e-4f);
+    if (plane <= 0.0f || plane >= solidAt) return false;
+    float2 hit = eye.xy + ray.xy * plane;
+    float r = length(hit), stir;
+    return r < 1.3f && r < EdgeRadius(hit / max(r, 1e-4f), look, stir) + more;
+}
+
 // How far the cloud round the ring is seen, along a line of sight from where it meets our surface (look.sees.y): up to the first
 // solid thing, unless that isn't there for who looks. While a ship passes, what has gone in is hidden but through the opening
 // (the shroud); else what stands behind the opening is, our own mask first of all.
-float SeenUpTo(float3 eye, float3 ray, float solidAt, float surfaceAt, bool passing, float side)
+float SeenUpTo(float3 eye, float3 ray, float solidAt, float surfaceAt, bool passing, float side, WormholeLook look)
 {
-    float plane = -eye.z / (abs(ray.z) > 1e-4f ? ray.z : 1e-4f);
-    bool through = plane > 0.0f && plane < solidAt && length(eye.xy + ray.xy * plane) < 0.93f;
+    bool through = Through(eye, ray, solidAt, 0.03f, look);
+    if (passing) through = through && Open(ray.z) > 0.5f;
     return (passing ? GoneIn(eye + ray * solidAt, side) && !through : through) ? 1e5f : solidAt - surfaceAt;
+}
+
+// What has gone in and is hidden, behind the cloud round the ring: there the cloud is drawn over the sky by itself, and counts
+// for all there is. The shroud's sky and the cloud would only be averaged (the game sorts nothing), and the ship would stand
+// in the cloud as its own pale shadow.
+void OverSky(inout float4 cloud, float2 uv, float emissivity)
+{
+    cloud.rgb += min(SampleSkyboxColor(uv) / emissivity, 4.0f) * (1.0f - cloud.w);
+    cloud.w = 1.0f;
+    Own = 1.0f;
+    Counts = 100.0f;
 }
 
 #ifdef PASS_UNLIT
@@ -1944,9 +1971,12 @@ void __MaterialPixel(
         bool mine = second ? abs(ray.y) > abs(ray.x) : abs(ray.x) >= abs(ray.y);
         bool gate = abs(way) < 0.5f;
         look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
-        look.sees.y = SeenUpTo(p - ray * surfaceAt, ray, solidAt, surfaceAt, passing, side1);
+        float3 eye = p - ray * surfaceAt;
+        look.sees.y = SeenUpTo(eye, ray, solidAt, surfaceAt, passing, side1, look);
         result = mine ? CardVolume(p, ray, look) : float4(0.0f, 0.0f, 0.0f, 0.0f);
         result.rgb = AsMade(result.rgb);
+        if (passing && result.w > 0.002f && FromSurface(ray.z) < 0.5f && solidAt < NOTHING_THERE * 0.5f && GoneIn(eye + ray * solidAt, side1) && !Through(eye, ray, solidAt, 0.0f, look))
+            OverSky(result, screenUV, max(materialInstance.EmissivityStrength, 0.001f));
     }
     else
     {
@@ -2057,7 +2087,7 @@ void __MaterialPixel(
                 NOTHING_HERE;
             // Just behind the opening; while a ship goes through, behind that.
             further = Further(input.PositionScreenSpace.w + (passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w), input.PositionScreenSpace.w);
-            look.sees.y = SeenUpTo(float3(at, 0.0f) - ray * surfaceAt, ray, solidAt, surfaceAt, passing, side1);
+            look.sees.y = SeenUpTo(float3(at, 0.0f) - ray * surfaceAt, ray, solidAt, surfaceAt, passing, side1, look);
             float front = gate ? 1.0f : step(0.0f, ray.z);
             look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
             float3 seen = float3(ray.xy, abs(ray.z));
@@ -2082,7 +2112,7 @@ void __MaterialPixel(
             {
                 // A ship in there: clear to those aboard, fading into the mist for those who look in.
                 float seen1 = aboard ? 1.0f : 1.0f - smoothstep(0.30f * Deep(entityInstanceCustomData.Scale), Deep(entityInstanceCustomData.Scale), abs(thing.z));
-                float clear1 = seen1 * smoothstep(R, R - 0.06f, r);
+                float clear1 = seen1 * smoothstep(R, R - 0.06f, r) * Open(ray.z);
                 result *= 1.0f - clear1;
 #ifdef USES_LBUFFER
                 if (clear1 > 0.0f && materialInstance.AnimationSpeed.y > 0.0f)
@@ -2130,6 +2160,10 @@ void __MaterialPixel(
                 result.w = saturate(result.w + bends);
             }
 #endif
+#ifndef PASS_UNLIT
+            if (passing && r > R && result.w > 0.002f && FromSurface(ray.z) >= 0.5f && solidAt < NOTHING_THERE * 0.5f && GoneIn(thing, side1))
+                OverSky(result, screenUV, max(materialInstance.EmissivityStrength, 0.001f));
+#endif
             // The rim is where the opening's picture ends and space begins: the same there.
             float band = smoothstep(0.85f, 0.97f, r / max(R, 0.05f)) * (1.0f - smoothstep(1.25f, 1.5f, r / max(R, 0.05f)));
             Forget = max(0.35f * result.w, 0.7f * band);   // (it has no motion of its own to go by, and the view flies past it)
@@ -2173,9 +2207,9 @@ void WormholeTBufferWrite(out TBufferOutput output, float3 color, float3 addColo
     )
 {
 #ifdef WRITE_MOTION_VECTOR
-    TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor, motion);
+    TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor * Counts, motion);
 #else
-    TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor);
+    TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor * Counts);
 #endif
 #ifdef WRITE_MOTION_VECTOR
     output.MotionVector = float4(OwnMotion, 0.0f, Own >= 0.5f ? 1.0f : 0.0f);

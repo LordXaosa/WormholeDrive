@@ -585,8 +585,8 @@ float3 WallStars(float2 u, float flow, float t)
 
 // The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
 // none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
-// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much gets
-// through the clouds as far as the wall, or the end.
+// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much of the
+// end's own ring is seen along it: what gets through the clouds, and nothing of it where the wall is in the way, round a bend.
 float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
 {
     float endZ = ray.z < 0.0 ? backZ : frontZ;
@@ -667,6 +667,7 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
     if (tEnd > tOut)
     {
         float3 p = origin + ray * tOut;
+        if (tEnd < 1e5) seen *= exp(-3.0 * max((tEnd - tOut) * abs(ray.z) - lip, 0.0));   // (its glow lies on the wall close by it)
         float toEnd = min(p.z - backZ, frontZ - p.z);
         // Which way out: from the middle of our own tunnel, on over the web and into the other, and only well inside that from
         // its own middle, so nothing on the web between them comes to a point.
@@ -1385,7 +1386,7 @@ float4 CardVolume(float3 p, float3 ray, WormholeLook look)
     float3 o = p; float3 r = ray;
     if (abs(look.way) < 0.5 && ray.z < 0.0) { o.z = -o.z; r.z = -r.z; }   // a gate is the same from either side
     float4 v = CloudRing3(o, r, look, Stood(look) * mine, side);
-    if (look.stage > 2.0) v.rgb += ShockVolume3(o, r, saturate((look.stage - 2.0) / SHOCK_SPAN), look, side) * mine;
+    if (look.stage > 2.0 && look.sees.y > 0.0) v.rgb += ShockVolume3(o, r, saturate((look.stage - 2.0) / SHOCK_SPAN), look, side) * mine;
     return v;
 }
 
@@ -1566,30 +1567,33 @@ float StreamerAt(float s, float t, float seed)
     return 0.40 * pow(s, 1.3) * (0.62 * sin(s * 5.5 - t * 2.1 + seed) + 0.28 * sin(s * 10.5 - t * 3.3 + seed * 1.7) + 0.10 * sin(s * 18.0 - t * 4.7 + seed * 2.3));
 }
 
-#define STREAMER_MOTES 22
+#define STREAMER_MOTES 72
 
-// s: how far along, 0..1; y: across, -1..1 (a quarter of its length); strength: 1 as made. Returns light, and how much it covers.
-float4 Streamer(float s, float y, float t, float seed, float strength)
+// s: how far along, 0..1; y: across, -1..1 (a quarter of its length); strength: 1 as made; burnt: 0 in the tunnel, 1 in
+// the dark passage, where it is embers. Returns light, and how much it covers.
+float4 Streamer(float s, float y, float t, float seed, float strength, float burnt)
 {
     // Clear at both ends and to both sides, whatever runs along it.
     float ends = smoothstep(0.0, 0.07, s) * pow(saturate(1.0 - s), 1.7), sides = smoothstep(1.0, 0.55, abs(y));
     float off = y - StreamerAt(s, t, seed), wide = 0.030 + 0.15 * s;
     float breath = 0.65 + 0.35 * sin(s * 9.0 - t * 2.6 + seed * 3.1);
     float haze = (exp(-off * off / (wide * wide)) * 0.65 + exp(-off * off / (wide * wide * 7.0)) * 0.35) * breath;
-    float3 light = float3(0.10, 0.34, 1.0) * haze * 0.15;
+    float3 light = lerp(float3(0.10, 0.34, 1.0), float3(1.0, 0.16, 0.03), burnt) * haze * 0.13;
+    float3 glow = lerp(float3(0.14, 0.42, 1.0), float3(1.0, 0.20, 0.03), burnt), heart = lerp(float3(0.60, 0.84, 1.0), float3(1.0, 0.66, 0.30), burnt);
     float cover = haze * 0.035;
     for (int k = 0; k < STREAMER_MOTES; k++)
     {
         float id = float(k) + seed * 7.0;
         float own = Hash(float2(id, 3.7)), aside = Hash(float2(id, 9.1)) - 0.5;
-        float u = frac(t * (0.30 + 0.16 * own) + float(k) / float(STREAMER_MOTES) + own * 0.7);
+        // A spray of tiny sparks: thick where it leaves the block, flung wider and thinning out as it trails.
+        float u = frac(t * (0.34 + 0.34 * own) + float(k) / float(STREAMER_MOTES) + own * 0.7);
         // Round on the card: along it a length is four times what it is across. A little drawn out the way it goes.
-        float2 d = float2((s - u) * 0.62, (y - StreamerAt(u, t, seed) - aside * (0.05 + 0.26 * u)) * 0.25);
-        float size = 0.0026 + 0.0030 * Hash(float2(id, 5.3));
+        float2 d = float2((s - u) * 0.62, (y - StreamerAt(u, t, seed) - aside * (0.05 + 0.46 * u)) * 0.25);
+        float big = Hash(float2(id, 5.3)), size = 0.0011 + 0.0017 * big * big;
         float q = dot(d, d) / (size * size);
         float mote = (exp(-q) + 0.16 * exp(-q * 0.13)) * smoothstep(0.0, 0.10, u) * pow(saturate(1.0 - u), 0.8) * (0.55 + 0.45 * sin(t * (3.0 + 4.0 * own) + id));
-        light += lerp(float3(0.14, 0.42, 1.0), float3(0.55, 0.80, 1.0), exp(-q * 1.5)) * mote * 0.85;
-        cover += mote * 0.22;
+        light += lerp(glow, heart, exp(-q * 1.5)) * mote * 1.05;
+        cover += mote * 0.16;
     }
     return float4(light, saturate(cover)) * ends * sides * strength;
 }

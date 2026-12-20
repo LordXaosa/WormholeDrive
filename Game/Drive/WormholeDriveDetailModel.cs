@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Keen.Game2.Simulation.StreamedUI.Terminal.ControlPanel.BlockDetails;
+using Keen.VRage.Library.Serialization;
 using Keen.VRage.Library.UI;
 using Keen.VRage.Library.UI.PropertyInspector;
 using Keen.VRage.Library.UI.PropertyInspector.Visibility;
@@ -19,7 +20,143 @@ namespace WormholeDrive.Game.Drive;
 [NoTextKeyValidation]
 public partial class WormholeDriveDetailModel : BlockDetailModel
 {
-    [Notify, InheritAllToProperty, Label("Wormhole drive"), Multiline, ReadOnlyInInspector]
+    // ---- What the panel shows, in this order ----
+    // The game lists members as the compiler has them: what is written out here, buttons with it, and what is made from [Notify]
+    // fields after all of that. So what is shown is written out here, in groups, and passes everything on to the settings below,
+    // which the server and the players' games exchange. Those are known to each other by their place in the list: what is below
+    // keeps its order, and what is here is marked [NoReplicate], or a game and a server of two versions would misread each other.
+    private const string Main = "Wormhole", Gate = "Gate", Cool = "Cooling", Warn = "Alarm", Test = "Testing (debug)";
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Label("Status"), Multiline, ReadOnlyInInspector]
+    public string StatusNow => Status;
+
+    [NoSerialize, NoReplicate, NoCopyPaste, Group(Main), Label("Link to station"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: true),
+     ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public ObservableCollection<PanelChoice> LinkList => _linkList ??= PanelChoice.Mirror(Destinations);
+    private ObservableCollection<PanelChoice>? _linkList;
+
+    [NoSerialize, NoReplicate, NoCopyPaste, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(LinkList))]
+    public PanelChoice? LinkPicked
+    {
+        get => PanelChoice.Named(LinkList, Destination);
+        // (No station is a choice too. But a list that has just lost its choice says the same, and then the drive's stays.)
+        set { if (value != null || LinkPicked != null) Destination = value?.Name; }
+    }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Jump distance (km)"), Slider, Range(1f, nameof(MaxJumpKm)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    public float JumpKmShown { get => JumpKm; set => JumpKm = value; }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Stays open (s)"), Slider, Range(5f, nameof(MaxOpenSeconds)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    public float OpenSecondsShown { get => OpenSeconds; set => OpenSeconds = value; }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Close behind the first ship"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    public bool CloseBehindShown { get => CloseBehind; set => CloseBehind = value; }
+
+    // Runs in the player's game: the press travels to the server as a counter that went up.
+    [Group(Main), Button("Open wormhole"), Label("Open wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanOpen), WritableWhen.True)]
+    public void Open() => OpenPresses++;
+
+    [Group(Main), Button("Close wormhole"), Label("Close wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanClose), WritableWhen.True)]
+    public void Close() => ClosePresses++;
+
+    // Where the gate stands, against the drive. All at 0: ahead of the station, where there is room.
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Size (m)"), Slider, Range(10f, nameof(MaxGateMetres)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public float GateMetresShown { get => GateMetres; set => GateMetres = value; }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Right / left (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public float GateRightShown { get => GateRight; set => GateRight = value; }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Up / down (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public float GateUpShown { get => GateUp; set => GateUp = value; }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Ahead / behind (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public float GateAheadShown { get => GateAhead; set => GateAhead = value; }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Gate), Label("Turned (degrees)"), Slider, Range(-180f, 180f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public float GateTurnShown { get => GateTurn; set => GateTurn = value; }
+
+    [Group(Gate), Button("Show where the gate opens"), Label("Show where the gate opens"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    public void ShowGate() => ShowPresses++;
+
+    [NoSerialize, NoReplicate, NoCopyPaste, Group(Cool), Label("Cool with"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
+     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+    public ObservableCollection<PanelChoice> CoolantList => _coolantList ??= PanelChoice.Mirror(CoolantChoices);
+    private ObservableCollection<PanelChoice>? _coolantList;
+
+    [NoSerialize, NoReplicate, NoCopyPaste, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(CoolantList))]
+    public PanelChoice? CoolantPicked { get => PanelChoice.Named(CoolantList, Coolant); set { if (value != null) Coolant = value.Name; } }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, Group(Cool), Label("If that runs out"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
+     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+    public ObservableCollection<PanelChoice> BackupList => _backupList ??= PanelChoice.Mirror(BackupChoices);
+    private ObservableCollection<PanelChoice>? _backupList;
+
+    [NoSerialize, NoReplicate, NoCopyPaste, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(BackupList))]
+    public PanelChoice? BackupPicked { get => PanelChoice.Named(BackupList, BackupCoolant); set { if (value != null) BackupCoolant = value.Name; } }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, Group(Warn), Label("Sound when the core overheats"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false)]
+    public ObservableCollection<PanelChoice> AlarmList => _alarmList ??= PanelChoice.Mirror(AlarmChoices);
+    private ObservableCollection<PanelChoice>? _alarmList;
+
+    [NoSerialize, NoReplicate, NoCopyPaste, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(AlarmList))]
+    public PanelChoice? AlarmPicked { get => PanelChoice.Named(AlarmList, Alarm); set { if (value != null) Alarm = value.Name; } }
+
+    [Group(Warn), Button("Try the alarm"), Label("Try the alarm"), ActionIcon("ActionIconButton")]
+    public void TryAlarm() => AlarmPresses++;
+
+    [Group(Test), Button("Charge now (debug)"), Label("Charge now (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void ChargeNow() => ChargePresses++;
+
+    [Group(Test), Button("Open backwards (debug)"), Label("Open backwards (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), WritableInInspectorWhen(nameof(CanOpenBackwards), WritableWhen.True)]
+    public void OpenBackwards() => BackwardsPresses++;
+
+    [Group(Test), Button("Escort ships (debug)"), Label("Escort ships (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void CallEscorts() => EscortPresses++;
+
+    [Group(Test), Button("Block my way (debug)"), Label("Block my way (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void BlockTheWay() => BlockPresses++;
+
+    [Group(Test), Button("Heat the core (debug)"), Label("Heat the core (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void HeatUp() => HeatPresses++;
+
+    [Group(Test), Button("Put ice in the container (debug)"), Label("Put ice in the container (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void StockIce() => IcePresses++;
+
+    [Group(Test), Button("Fill the hydrogen tanks (debug)"), Label("Fill the hydrogen tanks (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void StockHydrogen() => HydrogenPresses++;
+
+    [Group(Test), Button("Empty ice and hydrogen (debug)"), Label("Empty ice and hydrogen (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
+    public void Drain() => DrainPresses++;
+
+    /// <summary>What is shown of a setting changes with it.</summary>
+    protected override void OnPropertyChanged([System.Runtime.CompilerServices.CallerMemberName] string propertyName = null!)
+    {
+        InvokePropertyChanged(propertyName);
+        if (ShownAs(propertyName) is { } shown)
+            InvokePropertyChanged(shown);
+    }
+
+    private static string? ShownAs(string setting) => setting switch
+    {
+        nameof(Status) => nameof(StatusNow),
+        nameof(Destination) => nameof(LinkPicked),
+        nameof(JumpKm) => nameof(JumpKmShown),
+        nameof(OpenSeconds) => nameof(OpenSecondsShown),
+        nameof(CloseBehind) => nameof(CloseBehindShown),
+        nameof(GateMetres) => nameof(GateMetresShown),
+        nameof(GateRight) => nameof(GateRightShown),
+        nameof(GateUp) => nameof(GateUpShown),
+        nameof(GateAhead) => nameof(GateAheadShown),
+        nameof(GateTurn) => nameof(GateTurnShown),
+        nameof(Coolant) => nameof(CoolantPicked),
+        nameof(BackupCoolant) => nameof(BackupPicked),
+        nameof(Alarm) => nameof(AlarmPicked),
+        _ => null,
+    };
+
+    // ---- What the server and the players' games exchange ----
+    // (Add to the end only. The sliders and switches also go on cockpit hotbars by these names.)
+    [Notify, InheritAllToProperty, HideInInspector]
     private string _status = "";
 
     // The details beside the panel (Game/Client/DriveStatusView.cs): what it needs and what there is, each with how it stands (Rules/Need.cs).
@@ -51,96 +188,93 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     [Notify, InheritAllToProperty, HideInInspector]
     private float _maxGateMetres = 200f;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Jump distance (km)"), Slider, Range(1f, nameof(MaxJumpKm)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Jump distance (km)"), Slider, Range(1f, nameof(MaxJumpKm))]
     private float _jumpKm = 500f;
 
     [Notify, InheritAllToProperty, HideInInspector]
     private float _maxOpenSeconds = 120f;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Stays open (s)"), Slider, Range(5f, nameof(MaxOpenSeconds)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Stays open (s)"), Slider, Range(5f, nameof(MaxOpenSeconds))]
     private float _openSeconds = 20f;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Close behind the first ship"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Close behind the first ship")]
     private bool _closeBehind;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Gate size (m)"), Slider, Range(10f, nameof(MaxGateMetres)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Gate size (m)"), Slider, Range(10f, nameof(MaxGateMetres))]
     private float _gateMetres = 25f;
 
     // Where the gate stands, against the drive. All at 0: ahead of the station, where there is room.
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Gate: right / left (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Gate: right / left (m)"), Slider, Range(-100f, 100f)]
     private float _gateRight;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Gate: up / down (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Gate: up / down (m)"), Slider, Range(-100f, 100f)]
     private float _gateUp;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Gate: ahead / behind (m)"), Slider, Range(-100f, 100f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Gate: ahead / behind (m)"), Slider, Range(-100f, 100f)]
     private float _gateAhead;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Gate: turned (degrees)"), Slider, Range(-180f, 180f), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Gate: turned (degrees)"), Slider, Range(-180f, 180f)]
     private float _gateTurn;
 
-    [Label("Link to station"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: true),
-     ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
+    [HideInInspector]
     public ObservableCollection<string> Destinations { get; } = [];
 
-    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(Destinations))]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction]
     private string? _destination;
 
     /// <summary>Whether the drive's own choice of coolant counts: the server allows either, and this drive needs cooling at all.</summary>
     [Notify, InheritAllToProperty, HideInInspector]
     private bool _picksCoolant;
 
-    [Label("Cool with"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
-     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+    [HideInInspector]
     public ObservableCollection<string> CoolantChoices { get; } = [];
 
-    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(CoolantChoices))]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction]
     private string? _coolant;
 
-    [Label("If that runs out"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
-     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+    [HideInInspector]
     public ObservableCollection<string> BackupChoices { get; } = [];
 
-    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(BackupChoices))]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction]
     private string? _backupCoolant;
 
-    [Label("Alarm of the core"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false)]
+    [HideInInspector]
     public ObservableCollection<string> AlarmChoices { get; } = [];
 
-    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(AlarmChoices))]
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction]
     private string? _alarm;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Critical core explodes"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Critical core explodes"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _criticalExplodes;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Drives need cooling"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Drives need cooling"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _cooling;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Station drives need cooling"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Station drives need cooling"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _stationCooling;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Closing ring sets off blasts"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Closing ring sets off blasts"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _ringBlast;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Closing ring cuts ships"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Closing ring cuts ships"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _ringCuts;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Warheads collapse wormholes"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Warheads collapse wormholes"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _warheadsCollapse;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Pass through ships behind"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Pass through ships behind"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _passThroughBystanders;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Wormhole waits for ships"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Wormhole waits for ships"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _waitsForShips;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Dark passage from behind"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Dark passage from behind"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _darkPassage;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Only one drive per ship"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Only one drive per ship"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _oneDrivePerShip;
 
-    [Notify, SyncFromClients, InheritAllToProperty, Label("Debug: Quick trips (12 s per 1,000 km)"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
+    [Notify, SyncFromClients, InheritAllToProperty, Group(Test), Label("Quick trips (12 s per 1,000 km)"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), NoToolbarAction]
     private bool _quickTrips;
 
     [Notify, InheritAllToProperty, HideInInspector]
@@ -190,41 +324,4 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
 
     [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction]
     private int _alarmPresses;
-
-    // Runs in the player's game: the press travels to the server as a counter that went up.
-    [Button("Open wormhole"), Label("Open wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanOpen), WritableWhen.True)]
-    public void Open() => OpenPresses++;
-
-    [Button("Close wormhole"), Label("Close wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanClose), WritableWhen.True)]
-    public void Close() => ClosePresses++;
-
-    [Button("Show where the gate opens"), Label("Show where the gate opens"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
-    public void ShowGate() => ShowPresses++;
-
-    [Button("Try the alarm"), Label("Try the alarm"), ActionIcon("ActionIconButton")]
-    public void TryAlarm() => AlarmPresses++;
-
-    [Button("Charge now (debug)"), Label("Charge now (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void ChargeNow() => ChargePresses++;
-
-    [Button("Open backwards (debug)"), Label("Open backwards (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), WritableInInspectorWhen(nameof(CanOpenBackwards), WritableWhen.True)]
-    public void OpenBackwards() => BackwardsPresses++;
-
-    [Button("Escort ships (debug)"), Label("Escort ships (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void CallEscorts() => EscortPresses++;
-
-    [Button("Block my way (debug)"), Label("Block my way (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void BlockTheWay() => BlockPresses++;
-
-    [Button("Heat the core (debug)"), Label("Heat the core (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void HeatUp() => HeatPresses++;
-
-    [Button("Put ice in the container (debug)"), Label("Put ice in the container (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void StockIce() => IcePresses++;
-
-    [Button("Fill the hydrogen tanks (debug)"), Label("Fill the hydrogen tanks (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void StockHydrogen() => HydrogenPresses++;
-
-    [Button("Empty ice and hydrogen (debug)"), Label("Empty ice and hydrogen (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
-    public void Drain() => DrainPresses++;
 }
