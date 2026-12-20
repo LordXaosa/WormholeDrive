@@ -40,17 +40,19 @@ internal sealed class FarSkyMaterial : IDisposable
             tunnel.Use(otherwise);
             return;
         }
-        // The old one only now: the tunnel was still drawn with it until a moment ago.
-        _made?.Dispose();
+        // The old one only now: the tunnel was still drawn with it until a moment ago. (The new one is noted first: should putting the
+        // old one away fail, that is said once, and nothing is made again next frame.)
+        FieldMaterial? old = _made;
         (_made, _madeFor) = (made, (dark, wanted));
+        old?.Dispose();
     }
 
     /// <summary>The settings changed and the tunnel was made again without it: the next is made with the new ones.</summary>
     public void Forget()
     {
-        _made?.Dispose();
-        _made = null;
-        _failed = false;
+        FieldMaterial? old = _made;
+        (_made, _failed) = (null, false);
+        old?.Dispose();
     }
 
     private static bool Same(Quaternion a, Quaternion b) => Math.Abs(Quaternion.Dot(a, b)) > 0.9999999f;
