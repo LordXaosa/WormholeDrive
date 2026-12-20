@@ -203,7 +203,7 @@ internal sealed class RideView : IDisposable
         _radius = Math.Max(mouth.Radius, off / Roomy);
         Drone();
         Lit = Daylight(depth, _radius);
-        Draw(mouth.Stands, TunnelAnchor.Entrance, 0, TunnelRoute.PackRipple(mouth.TouchedFor), 0, 0);
+        Draw(mouth.Stands, TunnelAnchor.Entrance, 0, TunnelRoute.PackRipple(mouth.TouchedFor is { } touched ? Wake.Lasting(touched) : null), 0, 0);
         frame = new RideFrame(going.Mouth, null, crossed, false);
         return true;
     }

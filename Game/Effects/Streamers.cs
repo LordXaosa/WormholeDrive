@@ -31,10 +31,13 @@ internal sealed class Streamers : IDisposable
     private double _shown, _at = double.NaN;
     private bool _visible;
 
-    public Streamers(EffectSettings settings)
+    /// <summary>Whether they are the dark passage's: embers, not blue.</summary>
+    public bool Dark { get; }
+
+    public Streamers(EffectSettings settings, bool dark)
     {
         _brightness = float.IsFinite(settings.Streamers) ? Math.Clamp(settings.Streamers, 0f, 3f) : 1f;
-        _material = FieldMaterial.Streamer(settings);
+        (Dark, _material) = (dark, FieldMaterial.Streamer(settings, dark));
         RenderContracts render = RenderEngineComponent.Instance.RenderContracts;
         _mesh = FieldMesh.Bolt(_material.Definition);   // (the shader draws on its first card only)
         _model = render.CreateRuntimeModel(_mesh, RenderRuntimeDataType.Unknown);

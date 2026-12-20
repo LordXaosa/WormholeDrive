@@ -1440,7 +1440,7 @@ float4 CardVolume(float3 p, float3 ray, WormholeLook look)
     float3 o = p; float3 r = ray;
     if (abs(look.way) < 0.5 && ray.z < 0.0) { o.z = -o.z; r.z = -r.z; }   // a gate is the same from either side
     float4 v = CloudRing3(o, r, look, Stood(look) * mine, side);
-    if (look.stage > 2.0) v.rgb += ShockVolume3(o, r, saturate((look.stage - 2.0) / SHOCK_SPAN), look, side) * mine;
+    if (look.stage > 2.0 && look.sees.y > 0.0) v.rgb += ShockVolume3(o, r, saturate((look.stage - 2.0) / SHOCK_SPAN), look, side) * mine;
     return v;
 }
 
@@ -1621,30 +1621,33 @@ float StreamerAt(float s, float t, float seed)
     return 0.40 * pow(s, 1.3) * (0.62 * sin(s * 5.5 - t * 2.1 + seed) + 0.28 * sin(s * 10.5 - t * 3.3 + seed * 1.7) + 0.10 * sin(s * 18.0 - t * 4.7 + seed * 2.3));
 }
 
-#define STREAMER_MOTES 22
+#define STREAMER_MOTES 72
 
-// s: how far along, 0..1; y: across, -1..1 (a quarter of its length); strength: 1 as made. Returns light, and how much it covers.
-float4 Streamer(float s, float y, float t, float seed, float strength)
+// s: how far along, 0..1; y: across, -1..1 (a quarter of its length); strength: 1 as made; burnt: 0 in the tunnel, 1 in
+// the dark passage, where it is embers. Returns light, and how much it covers.
+float4 Streamer(float s, float y, float t, float seed, float strength, float burnt)
 {
     // Clear at both ends and to both sides, whatever runs along it.
     float ends = smoothstep(0.0, 0.07, s) * pow(saturate(1.0 - s), 1.7), sides = smoothstep(1.0, 0.55, abs(y));
     float off = y - StreamerAt(s, t, seed), wide = 0.030 + 0.15 * s;
     float breath = 0.65 + 0.35 * sin(s * 9.0 - t * 2.6 + seed * 3.1);
     float haze = (exp(-off * off / (wide * wide)) * 0.65 + exp(-off * off / (wide * wide * 7.0)) * 0.35) * breath;
-    float3 light = float3(0.10, 0.34, 1.0) * haze * 0.15;
+    float3 light = lerp(float3(0.10, 0.34, 1.0), float3(1.0, 0.16, 0.03), burnt) * haze * 0.13;
+    float3 glow = lerp(float3(0.14, 0.42, 1.0), float3(1.0, 0.20, 0.03), burnt), heart = lerp(float3(0.60, 0.84, 1.0), float3(1.0, 0.66, 0.30), burnt);
     float cover = haze * 0.035;
     for (int k = 0; k < STREAMER_MOTES; k++)
     {
         float id = float(k) + seed * 7.0;
         float own = Hash(float2(id, 3.7)), aside = Hash(float2(id, 9.1)) - 0.5;
-        float u = frac(t * (0.30 + 0.16 * own) + float(k) / float(STREAMER_MOTES) + own * 0.7);
+        // A spray of tiny sparks: thick where it leaves the block, flung wider and thinning out as it trails.
+        float u = frac(t * (0.34 + 0.34 * own) + float(k) / float(STREAMER_MOTES) + own * 0.7);
         // Round on the card: along it a length is four times what it is across. A little drawn out the way it goes.
-        float2 d = float2((s - u) * 0.62, (y - StreamerAt(u, t, seed) - aside * (0.05 + 0.26 * u)) * 0.25);
-        float size = 0.0026 + 0.0030 * Hash(float2(id, 5.3));
+        float2 d = float2((s - u) * 0.62, (y - StreamerAt(u, t, seed) - aside * (0.05 + 0.46 * u)) * 0.25);
+        float big = Hash(float2(id, 5.3)), size = 0.0011 + 0.0017 * big * big;
         float q = dot(d, d) / (size * size);
         float mote = (exp(-q) + 0.16 * exp(-q * 0.13)) * smoothstep(0.0, 0.10, u) * pow(saturate(1.0 - u), 0.8) * (0.55 + 0.45 * sin(t * (3.0 + 4.0 * own) + id));
-        light += lerp(float3(0.14, 0.42, 1.0), float3(0.55, 0.80, 1.0), exp(-q * 1.5)) * mote * 0.85;
-        cover += mote * 0.22;
+        light += lerp(glow, heart, exp(-q * 1.5)) * mote * 1.05;
+        cover += mote * 0.16;
     }
     return float4(light, saturate(cover)) * ends * sides * strength;
 }
@@ -1763,6 +1766,16 @@ float Further(float wanted, float w)
     return 1.0f / max(1.0f / wanted - share, 1e-7f) - w;
 }
 
+// How far the cloud round the ring is seen, along a line of sight from where it meets our surface (look.sees.y): up to the first
+// solid thing, unless that isn't there for who looks. While a ship passes, what has gone in is hidden but through the opening
+// (the shroud); else what stands behind the opening is, our own mask first of all.
+float SeenUpTo(float3 eye, float3 ray, float solidAt, float surfaceAt, bool passing, float side)
+{
+    float plane = -eye.z / (abs(ray.z) > 1e-4f ? ray.z : 1e-4f);
+    bool through = plane > 0.0f && plane < solidAt && length(eye.xy + ray.xy * plane) < 0.93f;
+    return (passing ? GoneIn(eye + ray * solidAt, side) && !through : through) ? 1e5f : solidAt - surfaceAt;
+}
+
 #ifdef PASS_UNLIT
 #define NOTHING_HERE { discard; return; }
 #else
@@ -1814,6 +1827,9 @@ void __MaterialPixel(
     bool passing = !isTunnel && (sizeBits & 0x200u) != 0u, aboard = !isTunnel && (sizeBits & 0x400u) != 0u;
     float side1 = !isTunnel && (sizeBits & 0x800u) != 0u ? -1.0f : 1.0f;   // which side of the opening they are on once in
     Shielded = !isTunnel && (sizeBits & 0x1000u) != 0u;
+    // In the tunnel those bits say how far along it is; its ends stand open. (Taken for a mouth only just forming, the waves on
+    // the entrance's surface were gone from one frame to the next as the ship was moved.)
+    if (isTunnel) look.stage = 1.0f;
     if (isTunnel && way > 2.0f)
     {
         StormNow = 1.0f;
@@ -1863,7 +1879,7 @@ void __MaterialPixel(
         // kept turned to face the eye (Streamers.cs). x: how far along it, 0 to 1; y: across it, a quarter of its length to 1.
         result = float4(0.0f, 0.0f, 0.0f, 0.0f);
         if (at.x < 1.5f)
-            result = Streamer(saturate(at.x), at.y, look.time, float((packed >> 8) & 0xFFu), float(packed & 0xFFu) / 255.0f * 3.0f);
+            result = Streamer(saturate(at.x), at.y, look.time, float((packed >> 8) & 0xFFu), float(packed & 0xFFu) / 255.0f * 3.0f, way > 2.0f ? 1.0f : 0.0f);
         result.rgb = AsMade(result.rgb);
         Forget = smoothstep(0.0f, 0.06f, result.w);   // (it moves in ways the game can't follow: remembered, it would smear and stutter)
     }
@@ -1905,9 +1921,9 @@ void __MaterialPixel(
         // Only the ship that goes through, as deep and as wide as it is (Wake.PackRoom): whoever else is about there is seen.
         float3 solid = eye + ray * solidAt;
         float roomDeep = float((packed >> 20) & 63u) / 7.875f, roomWide = float(packed >> 26) / 50.0f;
-        // Masked from everyone outside, on whichever side of the opening they are; never from the ship's own crew (aboard), so
-        // flying in through the back, you see your own ship the whole way.
-        bool hide = passing && !aboard && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
+        // Masked from everyone outside, on whichever side of the opening they are, its own crew as well when their view is out there:
+        // through the opening they see all of it, and nothing of it past the edge.
+        bool hide = passing && leaves > 0.0f && solidAt < surfaceAt && GoneIn(solid, side1) && solid.z * side1 < roomDeep && length(solid.xy) < roomWide;
         if (hide && eye.z * ray.z < 0.0f)
         {
             // Through the opening it is seen, and the opening draws it; and where the opening is behind it, the opening covers it.
@@ -1928,6 +1944,7 @@ void __MaterialPixel(
         bool mine = second ? abs(ray.y) > abs(ray.x) : abs(ray.x) >= abs(ray.y);
         bool gate = abs(way) < 0.5f;
         look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
+        look.sees.y = SeenUpTo(p - ray * surfaceAt, ray, solidAt, surfaceAt, passing, side1);
         result = mine ? CardVolume(p, ray, look) : float4(0.0f, 0.0f, 0.0f, 0.0f);
         result.rgb = AsMade(result.rgb);
     }
@@ -1973,6 +1990,8 @@ void __MaterialPixel(
             look.flies = (sizeBits & 0x2000u) != 0u && !landed ? 1.0f : 0.0f;
             if (landed) look.cleared = float(packed >> 18) / 16383.0f;
             look.clearAt = Deep(entityInstanceCustomData.Scale);
+            // The ripple the ship sent over the entrance as it went in runs on behind it (Wake.Lasting: some 2.7 s old by now, as shown).
+            if (look.cells > 0.5f && stands == 0u) look.wakeAge = 2.7f + look.path * 0.1f;
             if (look.cells < 0.5f)
             {
                 // At a mouth's plane nothing lies ahead, and the field says how long ago a ship broke the surface.
@@ -2038,8 +2057,7 @@ void __MaterialPixel(
                 NOTHING_HERE;
             // Just behind the opening; while a ship goes through, behind that.
             further = Further(input.PositionScreenSpace.w + (passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w), input.PositionScreenSpace.w);
-            // (What stands behind the opening is covered, our own mask first of all, and hides nothing of the ring; but for a ship in it.)
-            if (!passing) look.sees.y = 1e5f;
+            look.sees.y = SeenUpTo(float3(at, 0.0f) - ray * surfaceAt, ray, solidAt, surfaceAt, passing, side1);
             float front = gate ? 1.0f : step(0.0f, ray.z);
             look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
             float3 seen = float3(ray.xy, abs(ray.z));

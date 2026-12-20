@@ -97,7 +97,7 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     {
         _going.Remove(b);
         if (!_going.Any(o => o.Mouth == b.Mouth))
-            news.ToAll(new News { Passing = new MouthPassing(b.Mouth.Id, On: false) });
+            news.ToAll(new News { Passing = new MouthPassing(b.Mouth.Id, On: false, b.Mouth.Dark) });
     }
 
     /// <summary>The wormhole takes hold: faster and faster along its axis until it goes as fast as the rules say, and straight.</summary>

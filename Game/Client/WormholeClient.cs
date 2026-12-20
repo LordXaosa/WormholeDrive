@@ -13,6 +13,7 @@ using Keen.VRage.Core.Game.GameSystems.GameTimes;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Physics.Data;
 using SE2Core;
 using WormholeDrive.Game.Effects;
 using WormholeDrive.Game.Network;
@@ -36,6 +37,10 @@ internal sealed class WormholeClient : IDisposable
         public double NextThunder { get; set; } = double.NaN;
         /// <summary>When (in its age) a ship last broke its surface, and where (MouthView.Local).</summary>
         public (double At, double X, double Y)? Touched { get; set; }
+        /// <summary>While the player's own ship goes through it: whether on the other side than most (<see cref="MouthView.Backwards"/>). For the log.</summary>
+        public bool? OwnSide { get; set; }
+        /// <summary>Whether the player's own ship flew against its axis as it began to go in: from behind. Null while it doesn't.</summary>
+        public bool? FliesBack { get; set; }
     }
 
     private static readonly string[] ThunderSounds = { "thunder1", "thunder2", "thunder3" };
@@ -461,7 +466,7 @@ internal sealed class WormholeClient : IDisposable
             if (passing.On)
                 _passing[passing.Id] = (_now + 90, passing.Dark, passing.Out);
             else
-                _passing[passing.Id] = (_now + 0.7, passing.Dark, passing.Out || _passing.TryGetValue(passing.Id, out var last) && last.Out); // (the ship itself may still be seen there a moment longer)
+                _passing[passing.Id] = (_now + 0.7, passing.Dark || _passing.TryGetValue(passing.Id, out var from) && from.Dark, passing.Out || _passing.TryGetValue(passing.Id, out var last) && last.Out); // (the ship itself may still be seen there a moment longer)
         }
         if (news.Gate is { } gate)
             GateOutline.Show(gate);
@@ -588,7 +593,12 @@ internal sealed class WormholeClient : IDisposable
         double wanted = riding && _ride is { } ride ? 1 - (ride.Lit ?? 1) : 0;
         try
         {
-            (_streamers ??= new Streamers(settings)).Tick(now, ship, _ride?.Way ?? new Vector3D(0, 0, -1), eye, wanted, _benchmark?.Hiding == true);
+            if (_streamers != null && _ride != null && _streamers.Dark != _ride.Dark)
+            {
+                _streamers.Dispose();
+                _streamers = null;
+            }
+            (_streamers ??= new Streamers(settings, _ride?.Dark == true)).Tick(now, ship, _ride?.Way ?? new Vector3D(0, 0, -1), eye, wanted, _benchmark?.Hiding == true);
         }
         catch (Exception ex)
         {
@@ -602,6 +612,33 @@ internal sealed class WormholeClient : IDisposable
     private Entity? _leading;
     private int _leadingLane = -1;
     private bool _alone;
+
+    private double _tracedAt = double.NegativeInfinity;
+
+    /// <summary>A line in the log twice a second while the player's own ship goes through a mouth, in front of it or behind: where it and
+    /// the view are, and what is drawn. So a ship that isn't seen there can be explained afterwards.</summary>
+    private void Trace(double now, long id, ShownMouth mouth, Vector3D eye)
+    {
+        if (!mouth.View.Aboard || now - _tracedAt < 0.5 || _who.OwnReach is not { } ship)
+            return;
+        _tracedAt = now;
+        Vector3D way = mouth.View.Axis * (mouth.View.Kind == MouthKind.Exit != mouth.View.Backwards ? -1 : 1);
+        Log.Write($"View: wormhole {id}, {(mouth.View.Backwards ? "back" : "front")}: the ship from {ship.Stern:0} to {ship.Bow:0} m in, the view {Vector3D.Dot(eye - mouth.View.Stands, way):0} m in, room {mouth.View.Room.Deep:0.0} radii, tunnel {(_ride?.InTunnel == true ? "shown" : "not shown")}.");
+    }
+
+    /// <summary>The player's own ship with all that is joined to it, and what they steer or are.</summary>
+    private HashSet<Entity> Own()
+    {
+        _own.Clear();
+        if (_followed is not { } mine || mine.Gone() || !_mouths.Values.Any(m => m.View.Passing))
+            return _own;
+        _own.Add(mine);
+        if (mine.TryGet<CubeGridComponent>() is { } grid)
+            _own.UnionWith(grid.GetAllGridsInShip());
+        return _own;
+    }
+
+    private readonly HashSet<Entity> _own = new();
 
     /// <summary>
     /// The ship the trip goes by, in this player's game: the biggest of those joined to the one they are in (the server goes by
@@ -701,6 +738,7 @@ internal sealed class WormholeClient : IDisposable
             loaded.Place.Dispose();
             _ahead = null;
         }
+        _who.Own = Own();
         foreach ((long id, ShownMouth mouth) in _mouths)
         {
             mouth.View.Shown = frame.Hidden != id && _benchmark?.Hiding != true;
@@ -709,9 +747,22 @@ internal sealed class WormholeClient : IDisposable
             mouth.View.Passing = mouth.View.Aboard || _passing.TryGetValue(id, out var until) && now < until.Until;
             // Out of a station gate it comes the way others go in, and is hidden before the opening, not behind it.
             bool comesOut = mouth.View.Kind == MouthKind.Gate && (_passing.TryGetValue(id, out var how) && now < how.Until ? how.Out : id == _ride?.ExitMouth);
-            mouth.View.Backwards = comesOut || _ride is { Dark: true } && _ride.ExitMouth != id && _ride.Uses(id) || _passing.TryGetValue(id, out var which) && now < which.Until && which.Dark;
+            // And the player's own ship tells by the way it flies, as it begins: were the side ever told wrong, it would be hidden before
+            // the opening and covered behind it.
+            if (!mouth.View.Aboard)
+                mouth.FliesBack = null;
+            else
+                mouth.FliesBack ??= mouth.View.Kind != MouthKind.Exit && !comesOut && id != _ownExit && _followed is { } mine && !mine.Gone()
+                    && mine.Data.TryGet<RigidBodyData>(out RigidBodyData flies) && Vector3D.Dot((Vector3D)flies.LinearVelocity, mouth.View.Axis) < -1;
+            mouth.View.Backwards = comesOut || mouth.FliesBack == true || _ride is { Dark: true } && _ride.ExitMouth != id && _ride.Uses(id) || _passing.TryGetValue(id, out var which) && now < which.Until && which.Dark;
+            if ((mouth.View.Aboard ? mouth.View.Backwards : (bool?)null) is var side && side != mouth.OwnSide)
+            {
+                mouth.OwnSide = side;
+                Log.Write(side == null ? $"View: the player's ship is done with wormhole {id}." : $"View: the player's ship goes through wormhole {id}, hidden {(side.Value ? "before" : "behind")} it.");
+            }
             mouth.View.Room = mouth.View.Passing ? _who.Room(id, mouth.View.Stands, mouth.View.Axis * (mouth.View.Kind == MouthKind.Exit != mouth.View.Backwards ? -1 : 1), mouth.View.Radius,
                 !comesOut && (mouth.View.Kind != MouthKind.Exit || mouth.View.Backwards), eye, mouth.View.Aboard) : default;
+            Trace(now, id, mouth, eye);
             mouth.View.Move(frame.Moved is { } moved && moved.Id == id ? (moved.Centre, moved.Scale) : null);
             if (mouth.Hum != null)
                 mouth.Hum.Place = mouth.View.Centre;

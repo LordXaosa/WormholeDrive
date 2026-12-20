@@ -23,21 +23,38 @@ internal sealed class WhoPasses(Session session) : IDisposable
     /// <summary>All that was met at each mouth since the passing began, and whether it only stands behind it.</summary>
     private readonly Dictionary<long, Dictionary<Entity, bool>> _met = new();
     private readonly HashSet<Entity> _hidden = new(), _toHide = new();
+    /// <summary>The way it was looked at, at each mouth: it goes in from the front or from behind, and what stands beyond is another each time.</summary>
+    private readonly Dictionary<long, Vector3D> _ways = new();
+
+    /// <summary>The player's own ship and all that is joined to it, and the player: never taken for someone who only stands about.
+    /// What of it has gone in is the shroud's to hide, bit by bit; it is never gone as a whole.</summary>
+    public IReadOnlySet<Entity> Own { get; set; } = new HashSet<Entity>();
+
+    /// <summary>How far into the mouth last asked about the player's own ship reaches, stern and bow, in metres; null if it isn't near. For the log.</summary>
+    public (double Stern, double Bow)? OwnReach { get; private set; }
 
     /// <param name="way">From the opening to where the ship is hidden.</param>
     /// <param name="enters">It goes in here. (At an exit the ship itself is suddenly there, behind the opening.)</param>
     /// <returns>How deep and how wide the hidden room has to be, in radii; nothing of it while nobody is in there.</returns>
     public (double Deep, double Wide) Room(long mouth, Vector3D centre, Vector3D way, double radius, bool enters, Vector3D eye, bool aboard)
     {
-        bool begins = !_met.TryGetValue(mouth, out Dictionary<Entity, bool>? met);
+        bool begins = !_met.TryGetValue(mouth, out Dictionary<Entity, bool>? met) || _ways.TryGetValue(mouth, out Vector3D was) && Vector3D.Dot(was, way) < 0;
+        _ways[mouth] = way;
         if (begins)
             _met[mouth] = met = new Dictionary<Entity, bool>();
         double deep = 0, wide = 0;
+        OwnReach = null;
         foreach (Entity e in session.GetEntitiesOfType<CubeGridComponent>().Concat(session.GetEntitiesOfType<CharacterComponent>()))
         {
             if (e.Gone() || !e.Data.TryGet<WorldTransform>(out WorldTransform at) || (at.Position - centre).LengthSquared() > 144 * radius * radius + 1e6)
                 continue;
             (double low, double high, double side, Vector3D middle) = Span(e, at, centre, way);
+            bool own = Own.Contains(e);
+            if (own)
+            {
+                met![e] = false;
+                OwnReach = OwnReach is { } r ? (Math.Min(r.Stern, low), Math.Max(r.Bow, high)) : (low, high);
+            }
             if (!met!.TryGetValue(e, out bool stands))
                 met[e] = stands = low > 0 && (begins || enters);
             if (stands)
@@ -50,7 +67,7 @@ internal sealed class WhoPasses(Session session) : IDisposable
                 continue;
             // All of it is in there: nobody outside sees it at all, from either side, but through the opening. (While part of it is
             // still, or already, out, the shroud hides the rest.)
-            if (!aboard && low > 0 && high < Deepest * radius && !Behind.SeenThrough(eye - centre, middle - centre, way, 1.2 * radius + (high - low) / 2, false))
+            if (!aboard && !own && low > 0 && high < Deepest * radius && !Behind.SeenThrough(eye - centre, middle - centre, way, 1.2 * radius + (high - low) / 2, false))
                 _toHide.Add(e);
             (deep, wide) = (Math.Max(deep, high / radius), Math.Max(wide, side / radius));
         }
@@ -61,7 +78,10 @@ internal sealed class WhoPasses(Session session) : IDisposable
     public void Settle(Func<long, bool> passing)
     {
         foreach (long id in _met.Keys.Where(id => !passing(id)).ToList())
+        {
             _met.Remove(id);
+            _ways.Remove(id);
+        }
         foreach (Entity e in _hidden.Where(e => !_toHide.Contains(e)).ToList())
         {
             _hidden.Remove(e);
