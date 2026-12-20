@@ -1,6 +1,7 @@
 WORMHOLEDRIVE - wormhole jump drives for Space Engineers 2
 ==========================================================
 Website and full install guide: https://skyehosting.github.io/WormholeDrive/
+Wiki, with every setting explained: https://skyehosting.github.io/WormholeDrive/wiki.html
 
 ONE package for players and servers: the plugin works out by itself whether it is
 running the world (dedicated server or host) or is just a player.

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<!-- Made by tools/wiki from tools/wiki/wiki.template.html. Change that, not this. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WormholeDrive wiki</title>
+<meta name="description" content="How to use WormholeDrive in Space Engineers 2: first jump, power, cooling, station gates, dangers, and every server and player setting explained.">
+<meta property="og:title" content="WormholeDrive wiki">
+<meta property="og:description" content="First jump, power, cooling, station gates, and every setting explained.">
+<meta property="og:image" content="https://skyehosting.github.io/WormholeDrive/clips/flyin.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#07080b; --ink:#dde3ea; --dim:#a3adb9; --faint:#7d8894; --rule:rgba(160,180,200,.16);
+    --tone:#6cc8ff; --tone-soft:rgba(108,200,255,.10); --orange:#ffa532; --red:#ff6a5e;
+    --head:"Barlow Condensed",system-ui,sans-serif; --body:"Barlow",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+    --maxw:1180px; --side:15rem; --gap:clamp(24px,4vw,64px); --edge:clamp(16px,3vw,36px); --bar:56px; --name:18.5rem;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:calc(var(--bar) + 20px)}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:clamp(16px,1.05vw,18px);line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:var(--tone);text-decoration:none} a:hover{text-decoration:underline}
+  :focus-visible{outline:2px solid var(--tone);outline-offset:3px}
+
+  .bar{position:sticky;top:0;z-index:30;height:var(--bar);display:flex;align-items:center;gap:22px;padding:0 var(--edge);background:var(--bg);border-bottom:1px solid var(--rule)}
+  .bar .name{font-family:var(--head);font-weight:700;font-size:1.15rem;letter-spacing:.06em;color:var(--ink)}
+  .bar .name:hover{text-decoration:none} .bar .name span{color:var(--tone)}
+  .bar nav{margin-left:auto;display:flex;gap:22px;font-family:var(--mono);font-size:.78rem}
+  .bar nav a{color:var(--dim);padding:12px 0} .bar nav a:hover{color:var(--ink);text-decoration:none}
+  .bar nav a.here{color:var(--ink)} .bar nav a.get{color:var(--tone)}
+
+  .page{max-width:var(--maxw);margin:0 auto;padding:0 var(--edge);display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:0 var(--gap);align-items:start}
+  .contents{position:sticky;top:var(--bar);max-height:calc(100vh - var(--bar));overflow-y:auto;margin-left:-12px;padding:32px 0 24px 12px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .contents ul{list-style:none;margin:0;padding:0;border-left:1px solid var(--rule)}
+  .contents a{display:block;position:relative;padding:5px 0 5px 18px;color:var(--faint);font-size:.95rem;line-height:1.35}
+  .contents a:hover{color:var(--ink);text-decoration:none}
+  .contents a.on{color:var(--tone)}
+  .contents a.on::before{content:"";position:absolute;left:-5px;top:calc(50% - 4.5px);width:9px;height:9px;border-radius:50%;background:var(--tone);box-shadow:0 0 14px var(--tone)}
+  .contents .sub a{padding-left:32px;font-size:.88rem}
+  .contents .sub{border:0}
+  .contents summary{display:none}
+
+  main{padding:40px 0 96px;min-width:0}
+  main>header h1{font-family:var(--head);font-weight:700;font-size:clamp(2.4rem,5vw,4rem);line-height:.95;margin:0;text-transform:uppercase}
+  main>header p{margin:14px 0 0;color:var(--dim);max-width:62ch}
+  main>header .ver{font-family:var(--mono);font-size:.78rem;color:var(--faint)}
+  section{border-top:1px solid var(--rule);margin-top:56px;padding-top:40px}
+  h2{font-family:var(--head);font-weight:600;font-size:clamp(1.8rem,3.2vw,2.6rem);line-height:1;margin:0 0 18px}
+  h3{font-family:var(--head);font-weight:600;font-size:1.4rem;line-height:1.15;margin:34px 0 10px}
+  p{margin:0 0 14px;max-width:68ch;color:var(--dim)} p strong,li strong,dd strong{color:var(--ink);font-weight:500}
+  ul.plain,ol.plain{margin:0 0 16px;padding-left:1.3em;max-width:66ch;color:var(--dim)} .plain li{margin:6px 0} .plain li::marker{color:var(--tone)}
+  code{font-family:var(--mono);font-size:.84em;color:var(--ink);background:rgba(255,255,255,.06);padding:1px 5px;overflow-wrap:anywhere}
+  .note{margin:0 0 18px;padding:13px 16px;border-left:2px solid var(--tone);background:var(--tone-soft);max-width:70ch;color:var(--dim)}
+  .orange{color:var(--orange)} .red{color:var(--red)}
+
+  table{width:100%;border-collapse:collapse;margin:0 0 20px;font-size:.96em}
+  th,td{padding:10px 14px 10px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:baseline}
+  th{font-weight:500;font-size:.86em;color:var(--faint)}
+  td{color:var(--dim)} td:first-child{color:var(--ink)}
+  table.pair,table.num{table-layout:fixed}
+  table.pair th:first-child{width:var(--name)} table.num th:first-child{width:30%}
+  table.drives th:nth-child(2){width:8.5rem}
+  table small{font-size:.86em;color:var(--dim)}
+  table.num td:not(:first-child),table.num th:not(:first-child){text-align:right;padding-right:0;padding-left:14px;font-variant-numeric:tabular-nums}
+  table.num td:not(:first-child){color:var(--ink)}
+  caption{caption-side:top;text-align:left;color:var(--dim);padding:0 0 6px}
+
+  .find{display:flex;align-items:center;gap:14px;margin:0 0 8px;padding:10px 0;position:sticky;top:var(--bar);background:var(--bg);z-index:10;border-bottom:1px solid var(--rule)}
+  .find input{flex:1;min-width:0;font:400 1rem var(--body);color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--rule);border-radius:0;padding:10px 12px;min-height:44px}
+  .find input::placeholder{color:var(--faint)}
+  .find output{color:var(--faint);font-size:.88rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .group{scroll-margin-top:64px}
+  .group>p{margin-bottom:8px}
+  dl.settings{margin:0}
+  .setting{display:grid;grid-template-columns:calc(var(--name) - 24px) minmax(0,1fr);gap:2px 24px;align-items:baseline;padding:12px 0;border-top:1px solid var(--rule)}
+  .setting dt{font-family:var(--mono);font-size:.84rem;color:var(--ink);overflow-wrap:anywhere;line-height:1.5}
+  .setting dt span{display:block;color:var(--tone);font-size:.95em}
+  .setting dd{margin:0;color:var(--dim)}
+  .none{padding:18px 0}
+  [hidden]{display:none!important}
+
+  .qa dt{font-weight:500;color:var(--ink);margin-top:20px} .qa dd{margin:4px 0 0;color:var(--dim);max-width:68ch} .qa{margin:0}
+  footer{border-top:1px solid var(--rule);padding:36px var(--edge) 48px;max-width:var(--maxw);margin:0 auto;display:flex;flex-wrap:wrap;gap:12px 32px;color:var(--faint);font-size:.9em} footer a{color:var(--dim)}
+
+  @media (max-width:900px){
+    .page{grid-template-columns:minmax(0,1fr)}
+    .contents{position:static;max-height:none;margin:0;padding:20px 0 0;overflow:visible}
+    .contents summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 14px;border:1px solid var(--rule);font-weight:500;cursor:pointer;list-style:none}
+    .contents summary::-webkit-details-marker{display:none}
+    .contents summary::after{content:"+";font-family:var(--mono);color:var(--tone)} .contents details[open] summary::after{content:"\2212"}
+    .contents ul{margin:8px 0 0 5px} .contents .sub{margin:0}
+    .contents a{padding-top:11px;padding-bottom:11px;font-size:1rem} .contents .sub a{font-size:.95rem}
+    main{padding-top:28px}
+    section{margin-top:44px;padding-top:32px}
+  }
+  @media (max-width:640px){
+    .bar{gap:14px} .bar nav{gap:16px} .bar nav .wide{display:none}
+    .setting{grid-template-columns:minmax(0,1fr)}
+    table.pair th:first-child{width:40%} table.drives th:nth-child(2){width:24%}
+    .setting dt span{display:inline;margin-left:10px}
+    table.num{font-size:.84em} table.num td:not(:first-child),table.num th:not(:first-child){padding-left:8px}
+    th,td{padding-right:10px}
+    .find output{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="name" href="./">WORMHOLE<span>DRIVE</span></a>
+  <nav aria-label="Site">
+    <a class="wide" href="./">Home</a><a class="here" href="wiki.html" aria-current="page">Wiki</a>
+    <a class="wide" href="https://github.com/skyehosting/WormholeDrive">Source</a>
+    <a class="get" href="https://github.com/skyehosting/WormholeDrive/releases">Download</a>
+  </nav>
+</header>
+
+<div class="page">
+<nav class="contents" aria-label="Contents">
+  <details open>
+    <summary>Contents</summary>
+    <ul id="toc">
+      <li><a href="#start">Getting started</a></li>
+      <li><a href="#jump">Your first jump</a></li>
+      <li><a href="#tunnel">In the tunnel</a></li>
+      <li><a href="#panel">The control panel</a></li>
+      <li><a href="#power">Power</a></li>
+      <li><a href="#cooling">Cooling</a></li>
+      <li><a href="#gates">Station gates</a></li>
+      <li><a href="#dark">The dark passage</a></li>
+      <li><a href="#dangers">Dangers</a></li>
+      <li><a href="#parts">Building costs</a></li>
+      <li><a href="#server">Running a server</a></li>
+      <li><a href="#config">Server settings</a>
+        <ul class="sub"><li><a href="#config-general">General</a></li><li><a href="#config-distance-and-travel-time">Distance and travel time</a></li><li><a href="#config-going-in-and-coming-out">Going in and coming out</a></li><li><a href="#config-ship-wormholes">Ship wormholes</a></li><li><a href="#config-station-gates-built-by-players">Station gates built by players</a></li><li><a href="#config-gates-the-server-creates">Gates the server creates</a></li><li><a href="#config-cooling">Cooling</a></li><li><a href="#config-power">Power</a></li><li><a href="#config-dangers">Dangers</a></li><li><a href="#config-the-dark-passage">The dark passage</a></li><li><a href="#config-building-costs">Building costs</a></li></ul></li>
+      <li><a href="#effects">Player settings</a></li>
+      <li><a href="#help">Problems and answers</a></li>
+    </ul>
+  </details>
+</nav>
+
+<main>
+  <header>
+    <h1>Wiki</h1>
+    <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
+    <p class="ver">For version 0.8.3</p>
+  </header>
+
+  <section id="start">
+    <h2>Getting started</h2>
+    <p>WormholeDrive adds a block that opens a wormhole. You fly in, travel through a tunnel with your whole crew, and come out far away. It works alone, with friends, and on dedicated servers.</p>
+    <ul class="plain">
+      <li><strong>Install it:</strong> follow the <a href="./#preflight">install steps</a>. Everyone on the same world needs the same version.</li>
+      <li><strong>Build it:</strong> open the G menu and search for <code>wormhole</code>. There are three drives.</li>
+      <li><strong>Open its panel:</strong> look at the block and press <code>K</code>.</li>
+    </ul>
+    <table class="pair drives"><tr><th scope="col">Drive</th><th scope="col">Size</th><th scope="col">Reach</th></tr>
+<tr><td>Wormhole Jump Drive</td><td>7.5 m, ship</td><td>2,000 km, for ships up to 400 m wide</td></tr>
+<tr><td>Wormhole Jump Drive (small)</td><td>2.5 m, ship</td><td>500 km, for ships up to 40 m wide</td></tr>
+<tr><td>Wormhole Station Drive</td><td>5 m, station</td><td>4,000 km, from one station to another</td></tr></table>
+  </section>
+
+  <section id="jump">
+    <h2>Your first jump</h2>
+    <ol class="plain">
+      <li>Build a ship drive, give it power and let it charge.</li>
+      <li>Bring something to cool it: hydrogen in your tanks, or a container with ice touching the drive.</li>
+      <li>Leave the planet. Wormholes cannot open inside gravity, and no planet may be in the way.</li>
+      <li>Point the ship where you want to go. Set the <strong>jump distance</strong> in the drive's panel.</li>
+      <li>Check the details area. If anything is <span class="red">red</span>, you do not have enough of it yet.</li>
+      <li>Press <strong>Open wormhole</strong>. It takes about 10 seconds to form in front of you.</li>
+      <li>Fly in. The wormhole pulls you through once your nose is inside.</li>
+    </ol>
+    <p class="note">You can put <strong>Open wormhole</strong> and <strong>Close wormhole</strong> on your cockpit hotbar.</p>
+  </section>
+
+  <section id="tunnel">
+    <h2>In the tunnel</h2>
+    <ul class="plain">
+      <li>You can leave your seat and walk around the ship. The wormhole flies it for you.</li>
+      <li>Your gyros and dampeners are off during the trip and come back as they were.</li>
+      <li><strong>To leave early,</strong> let go of the throttle, then hold it for 1.5 seconds. You come out where you had got to.</li>
+      <li>Ships that take the same wormhole share the tunnel. They keep their distance and come out one after the other.</li>
+      <li>The exit opens shortly before the first ship reaches it. If nobody goes in, it never opens.</li>
+      <li>On a short jump the first ship may stay a few seconds longer, so its exit is ready.</li>
+      <li>You come out as fast as you went in, and never slower than 50 m/s.</li>
+    </ul>
+    <p>If the server saves or restarts during a trip, your ship carries on when the world is back.</p>
+  </section>
+
+  <section id="panel">
+    <h2>The control panel</h2>
+    <table class="pair">
+      <tr><th scope="col">On a ship</th><th scope="col">What it does</th></tr>
+      <tr><td>Jump distance</td><td>How far the wormhole reaches.</td></tr>
+      <tr><td>Stays open</td><td>How long it stays open, in seconds. Longer costs more power and coolant.</td></tr>
+      <tr><td>Close behind the first ship</td><td>It starts to close when a ship is through. Unused power comes back.</td></tr>
+      <tr><td>Cool with</td><td>Ice or hydrogen. A new drive picks what it finds first, ice before hydrogen.</td></tr>
+      <tr><td>If that runs out</td><td>Use the other one, or nothing.</td></tr>
+      <tr><td>Alarm of the core</td><td>The sound it makes when it overheats.</td></tr>
+    </table>
+    <table class="pair">
+      <tr><th scope="col">On a station</th><th scope="col">What it does</th></tr>
+      <tr><td>Gate size</td><td>Width of the gate.</td></tr>
+      <tr><td>Gate position and turn</td><td>Where the gate stands, up to 100 m from the drive. An outline shows it while you move it.</td></tr>
+      <tr><td>Link to station</td><td>The station to connect to.</td></tr>
+    </table>
+    <h3>The details area</h3>
+    <p>Next to the panel you see what your settings need and what you have. It updates when you change something, and checks again every second.</p>
+    <ul class="plain">
+      <li><span class="orange">Orange</span>: only just enough, or only with your backup coolant.</li>
+      <li><span class="red">Red</span>: not enough. It shows how much is missing.</li>
+    </ul>
+  </section>
+
+  <section id="power">
+    <h2>Power</h2>
+    <p>The price depends on three things: <strong>how far</strong> you go, <strong>how wide</strong> the wormhole must be for your ship, and <strong>how long</strong> it stays open. Weight does not matter.</p>
+    <p>The wormhole is 2.5 times as wide as your ship. A ship 24 m wide needs a 60 m wormhole.</p>
+    <table class="num"><caption>Power to open a wormhole and keep it open for 20 seconds, in MWh</caption><tr><th scope="col">Wormhole width</th><th scope="col">30 m</th><th scope="col">60 m</th><th scope="col">120 m</th><th scope="col">240 m</th></tr><tr><td>100 km</td><td>0.23</td><td>0.40</td><td>0.69</td><td>1.20</td></tr><tr><td>500 km</td><td>0.53</td><td>0.91</td><td>1.56</td><td>2.69</td></tr><tr><td>1,000 km</td><td>0.98</td><td>1.67</td><td>2.86</td><td>4.91</td></tr><tr><td>2,000 km</td><td>2.00</td><td>3.40</td><td>5.81</td><td>9.94</td></tr></table>
+    <table class="num"><caption>Each extra minute it stays open, in MWh</caption><tr><th scope="col">Wormhole width</th><th scope="col">30 m</th><th scope="col">60 m</th><th scope="col">120 m</th><th scope="col">240 m</th></tr><tr><td>500 km</td><td>0.17</td><td>0.33</td><td>0.67</td><td>1.33</td></tr><tr><td>1,000 km</td><td>0.25</td><td>0.50</td><td>1.00</td><td>2.00</td></tr><tr><td>2,000 km</td><td>0.42</td><td>0.83</td><td>1.67</td><td>3.33</td></tr></table>
+    <p>A drive uses its own charge first, then your batteries. For comparison: the game's 2.5 m battery holds 4 MWh, the small reactor makes 20 MW and the large one 160 MW.</p>
+  </section>
+
+  <section id="cooling">
+    <h2>Cooling</h2>
+    <p>A drive heats up when it opens a wormhole, and keeps heating while the wormhole is open. Coolant is used bit by bit the whole time. When the drive is cold again, you can open the next one.</p>
+    <ul class="plain">
+      <li><strong>Ice:</strong> in a container that touches the drive, or in any container its conveyors reach.</li>
+      <li><strong>Hydrogen:</strong> from your ship's tanks. Tanks set to stockpile are left alone.</li>
+    </ul>
+    <table class="num"><caption>Coolant for one jump: ice in tonnes, or below it the litres of hydrogen you can use instead</caption><tr><th scope="col">Wormhole width</th><th scope="col">30 m</th><th scope="col">60 m</th><th scope="col">120 m</th><th scope="col">240 m</th></tr><tr><td>500 km</td><td>2.2<br><small>7,800</small></td><td>3.1<br><small>11,000</small></td><td>4.4<br><small>15,600</small></td><td>6.2<br><small>22,000</small></td></tr><tr><td>1,000 km</td><td>3.5<br><small>12,600</small></td><td>5.0<br><small>17,800</small></td><td>7.0<br><small>25,100</small></td><td>9.9<br><small>35,500</small></td></tr><tr><td>2,000 km</td><td>6.2<br><small>22,100</small></td><td>8.8<br><small>31,200</small></td><td>12.4<br><small>44,200</small></td><td>17.5<br><small>62,500</small></td></tr></table>
+    <p class="note"><strong>Not enough coolant?</strong> The drive warns you first. Press open again within 15 seconds to go anyway.</p>
+    <p>Without coolant an alarm sounds. After at least 60 seconds the drive goes critical and explodes. Coolant that arrives in time stops it.</p>
+  </section>
+
+  <section id="gates">
+    <h2>Station gates</h2>
+    <p>Two stations with a station drive each can be linked by a gate that stays open and works both ways.</p>
+    <ol class="plain">
+      <li>Build a <strong>Wormhole Station Drive</strong> on both stations.</li>
+      <li>In each panel, set the size and place of the gate.</li>
+      <li>Pick the other station under <strong>Link to station</strong> and press <strong>Open wormhole</strong>.</li>
+    </ol>
+    <h3>Who can link</h3>
+    <p>You see stations you own, stations of your faction, and stations whose drive is shared with everyone. If two stations stop sharing, their gate closes after 30 seconds.</p>
+    <h3>Two stations share the load</h3>
+    <p>The prices below are for the whole gate. Each station pays half. If one runs short, is switched off or has no coolant left, the other takes over. The gate closes only when both together cannot keep it open, or one of the drives is gone.</p>
+    <table class="num"><caption>Power to open a gate, in MWh</caption><tr><th scope="col">Gate width</th><th scope="col">25 m</th><th scope="col">50 m</th><th scope="col">100 m</th></tr><tr><td>500 km</td><td>1.2</td><td>2.1</td><td>3.5</td></tr><tr><td>1,000 km</td><td>2.3</td><td>3.9</td><td>6.6</td></tr><tr><td>4,000 km</td><td>10.7</td><td>17.9</td><td>30.1</td></tr></table>
+    <table class="num"><caption>Power to keep it open, in MW</caption><tr><th scope="col">Gate width</th><th scope="col">25 m</th><th scope="col">50 m</th><th scope="col">100 m</th></tr><tr><td>500 km</td><td>21</td><td>59</td><td>168</td></tr><tr><td>1,000 km</td><td>30</td><td>85</td><td>240</td></tr><tr><td>4,000 km</td><td>84</td><td>238</td><td>672</td></tr></table>
+    <table class="num"><caption>Coolant for every hour: ice in tonnes, or below it the litres of hydrogen you can use instead</caption><tr><th scope="col">Gate width</th><th scope="col">25 m</th><th scope="col">50 m</th><th scope="col">100 m</th></tr><tr><td>500 km</td><td>1.7<br><small>6,100</small></td><td>2.4<br><small>8,600</small></td><td>3.4<br><small>12,200</small></td></tr><tr><td>1,000 km</td><td>2.4<br><small>8,700</small></td><td>3.5<br><small>12,300</small></td><td>4.9<br><small>17,400</small></td></tr><tr><td>4,000 km</td><td>6.8<br><small>24,400</small></td><td>9.7<br><small>34,500</small></td><td>13.7<br><small>48,800</small></td></tr></table>
+    <p>A gate with no coolant at either end shuts itself down before anything explodes.</p>
+    <h3>Gates the server creates</h3>
+    <p>A server can stand gates between its own stations. They have no drive and never need power or coolant.</p>
+  </section>
+
+  <section id="dark">
+    <h2>The dark passage</h2>
+    <p>The back of a wormhole glows orange, and you can fly into it. That tunnel is dark and full of lightning, and takes about half of your ship with it.</p>
+    <ul class="plain">
+      <li>You cannot choose where it ends. It may be beside a station gate or out in space.</li>
+      <li>You can break out early like in any tunnel, but not exactly where you aim.</li>
+      <li>Nobody can follow you. Only those on your own ship come along.</li>
+    </ul>
+  </section>
+
+  <section id="dangers">
+    <h2>Dangers</h2>
+    <ul class="plain">
+      <li><strong>A closing wormhole</strong> sets off small explosions where its edge touches a ship. If it closes on a ship halfway through, it cuts the ship in two.</li>
+      <li><strong>Warheads</strong> that go off inside collapse the wormhole. Everyone in the tunnel drops out where they are. If the drive survives, the wormhole opens again after 6 seconds.</li>
+      <li><strong>An overheated drive</strong> explodes like a large warhead.</li>
+      <li><strong>Waiting behind an opening</strong> is safe. Ships going in pass through yours.</li>
+    </ul>
+  </section>
+
+  <section id="parts">
+    <h2>Building costs</h2>
+    <p>Some parts need a Fabricator. The second number completes the block and is not needed for it to work.</p>
+    <table class="num"><tr><th scope="col">Part</th><th scope="col">Small</th><th scope="col">Large</th><th scope="col">Station</th></tr><tr><td>Ultra-Resistant Plate</td><td>8 + 4</td><td>36 + 18</td><td>36 + 20</td></tr><tr><td>Gravity Core</td><td>1</td><td>7</td><td>12</td></tr><tr><td>Mainframe</td><td>2</td><td>6</td><td>10</td></tr><tr><td>Ion Accelerator</td><td>1</td><td>3</td><td>6</td></tr><tr><td>Advanced Compressor</td><td>1</td><td>4</td><td>8</td></tr><tr><td>Laser</td><td>2</td><td>6</td><td>10</td></tr><tr><td>Superconductor</td><td>4</td><td>20</td><td>32</td></tr><tr><td>Titanium Blades</td><td></td><td>4</td><td>6</td></tr><tr><td>Radiation Shielding</td><td></td><td>6</td><td>10</td></tr><tr><td>Enriched Uranium</td><td></td><td>6</td><td>12</td></tr><tr><td>Reactor Core</td><td></td><td></td><td>4</td></tr></table>
+  </section>
+
+  <section id="server">
+    <h2>Running a server</h2>
+    <p>The <a href="./#preflight">install steps</a> cover dedicated servers. Once it runs, the log says <code>Wormholes running in this world.</code></p>
+    <h3>Where the settings are</h3>
+    <table class="pair">
+      <tr><th scope="col">Where you play</th><th scope="col">Folder</th></tr>
+      <tr><td>Dedicated server</td><td><code>profile/WormholeDrive/config.json</code></td></tr>
+      <tr><td>Your own PC</td><td><code>%APPDATA%\SpaceEngineers2\WormholeDrive\config.json</code></td></tr>
+      <tr><td>Look and sound, each player</td><td><code>%APPDATA%\SpaceEngineers2\WormholeDrive\effects.json</code></td></tr>
+    </table>
+    <ul class="plain">
+      <li>Every setting has a short explanation above it in the file.</li>
+      <li>Save the file and it is read again within 5 seconds. No restart needed.</li>
+      <li>On a server only the server's <code>config.json</code> counts, not the players'.</li>
+      <li>If you make a typing mistake, the server console shows <code>PROBLEM:</code> with the line. All other settings still work.</li>
+    </ul>
+    <h3>Updating</h3>
+    <p>Stop the server, replace the <code>WormholeDrive</code> folder, and start it again. Update the server and all players together. Settings you changed are kept. Settings you never touched follow the new defaults.</p>
+  </section>
+
+  <section id="config">
+    <h2>Server settings</h2>
+    <p>Everything in <code>config.json</code>, with its default value.</p>
+    <div class="find">
+      <input type="search" id="find" placeholder="Search settings, for example: gate or ice" aria-label="Search settings" autocomplete="off">
+      <output id="count" for="find"></output>
+    </div>
+    <p class="none" id="none" hidden>No setting matches that. Try a shorter word.</p>
+    <div class="group" id="config-general"><h3>General</h3><p>The file itself, and tools for testing.</p><dl class="settings">
+<div class="setting"><dt>FileVersion<span>16</span></dt><dd>Which version wrote this file. Leave it alone: it lets updates bring settings you never changed up to date.</dd></div>
+<div class="setting"><dt>Comments<span>true</span></dt><dd>Write these explanations into this file. false = settings only.</dd></div>
+<div class="setting"><dt>CheckForUpdates<span>true</span></dt><dd>Look for a new version twice a day and say so in the server console.</dd></div>
+<div class="setting"><dt>PanelCheckSeconds<span>1</span></dt><dd>How often an open drive panel checks again what you need and what you have, in seconds (0.5 to 60).</dd></div>
+<div class="setting"><dt>Debug<span>false</span></dt><dd>Show testing buttons in every drive&#39;s panel. Anyone who can use a drive can press them, so keep it false on a public server.</dd></div>
+<div class="setting"><dt>Benchmark<span>false</span></dt><dd>Once a minute, write to the log how much server time the mod uses.</dd></div>
+<div class="setting"><dt>EscortShip<span>&quot;&quot;</span></dt><dd>The ship the debug button &quot;Escort ships&quot; calls: a workshop number or a blueprint name. Empty = one you have installed.</dd></div>
+</dl></div>
+<div class="group" id="config-distance-and-travel-time"><h3>Distance and travel time</h3><p>How far wormholes reach and how long the trip takes.</p><dl class="settings">
+<div class="setting"><dt>ShipMaxKm<span>2000</span></dt><dd>Longest jump of the large ship drive, in km.</dd></div>
+<div class="setting"><dt>ShipMinKm<span>10</span></dt><dd>Shortest jump of any ship drive, in km.</dd></div>
+<div class="setting"><dt>SmallMaxKm<span>500</span></dt><dd>Longest jump of the small ship drive, in km.</dd></div>
+<div class="setting"><dt>StationMaxKm<span>4000</span></dt><dd>Greatest distance between two linked stations, in km.</dd></div>
+<div class="setting"><dt>SecondsPer1000Km<span>10</span></dt><dd>Travel time for every 1,000 km, in seconds.</dd></div>
+<div class="setting"><dt>MinTripSeconds<span>6</span></dt><dd>Shortest time any trip takes, in seconds.</dd></div>
+<div class="setting"><dt>CruiseSpeed<span>100</span></dt><dd>How fast ships fly inside the tunnel, in m/s (0 to 110). Only for looks: it does not change how long a trip takes.</dd></div>
+<div class="setting"><dt>TunnelFlight<span>false</span></dt><dd>true = ships really turn and lean through the bends of the tunnel. false = they fly straight and only the view moves.</dd></div>
+<div class="setting"><dt>PlanetMarginKm<span>1</span></dt><dd>Extra distance a wormhole keeps from the edge of a planet&#39;s gravity, in km.</dd></div>
+</dl></div>
+<div class="group" id="config-going-in-and-coming-out"><h3>Going in and coming out</h3><p>Speeds, and leaving the tunnel early.</p><dl class="settings">
+<div class="setting"><dt>PullSpeed<span>50</span></dt><dd>The wormhole pulls a ship in to at least this speed once its nose is through, in m/s. 0 = no pull.</dd></div>
+<div class="setting"><dt>ShipExitSpeed<span>0</span></dt><dd>Speed at which everything leaves a ship&#39;s wormhole, in m/s. 0 = as fast as it went in.</dd></div>
+<div class="setting"><dt>StationExitSpeed<span>0</span></dt><dd>Speed at which everything leaves a station gate, in m/s. 0 = as fast as it went in.</dd></div>
+<div class="setting"><dt>MinExitSpeed<span>50</span></dt><dd>Slowest exit speed, in m/s, so nobody stops in the opening. Not used where an exit speed above is set.</dd></div>
+<div class="setting"><dt>ExitHoldSeconds<span>5</span></dt><dd>How long a ship keeps its exit speed before its dampeners come back on. Touching the throttle ends it at once.</dd></div>
+<div class="setting"><dt>GraceSeconds<span>2</span></dt><dd>For this long after going in, the throttle cannot take you out early.</dd></div>
+<div class="setting"><dt>SteerHoldSeconds<span>1.5</span></dt><dd>To leave early: let go of the throttle, then hold it for this many seconds.</dd></div>
+<div class="setting"><dt>PeopleAlone<span>true</span></dt><dd>Players on a jetpack may go through without a ship.</dd></div>
+<div class="setting"><dt>TunnelSharing<span>&quot;everyone&quot;</span></dt><dd>Who flies in the same tunnel: &quot;everyone&quot;, only your &quot;faction&quot;, or &quot;private&quot; (each ship alone). All come out at the same exit.</dd></div>
+</dl></div>
+<div class="group" id="config-ship-wormholes"><h3>Ship wormholes</h3><p>How they open, how wide they are and how long they stay.</p><dl class="settings">
+<div class="setting"><dt>OpenSeconds<span>20</span></dt><dd>How long a wormhole stays open if the pilot does not set a time, in seconds.</dd></div>
+<div class="setting"><dt>MaxOpenSeconds<span>120</span></dt><dd>Longest time a pilot can set in the panel. 0 = pilots cannot choose and OpenSeconds is always used.</dd></div>
+<div class="setting"><dt>ExitOpensLate<span>true</span></dt><dd>true = the exit opens only when a ship gets near it. false = both ends open together.</dd></div>
+<div class="setting"><dt>ExitSpareSeconds<span>2</span></dt><dd>How long the exit must be fully open before the first ship comes out, in seconds.</dd></div>
+<div class="setting"><dt>MetresAhead<span>100</span></dt><dd>How far in front of the ship the wormhole opens, in metres.</dd></div>
+<div class="setting"><dt>MouthScale<span>2.5</span></dt><dd>Width of the wormhole compared to the ship. 2.5 = two and a half times as wide.</dd></div>
+<div class="setting"><dt>MinMouthMetres<span>20</span></dt><dd>Smallest width of a ship&#39;s wormhole, in metres.</dd></div>
+<div class="setting"><dt>MaxMouthMetres<span>1000</span></dt><dd>Largest width, in metres. A ship that needs more cannot jump.</dd></div>
+<div class="setting"><dt>SmallMaxShipMetres<span>40</span></dt><dd>Widest ship the small drive can open a wormhole for, in metres.</dd></div>
+<div class="setting"><dt>WaitsForShips<span>false</span></dt><dd>true = a wormhole stays open while a ship is on its way through.</dd></div>
+<div class="setting"><dt>OneDrivePerShip<span>true</span></dt><dd>Only one wormhole drive works on a ship, however many are built.</dd></div>
+<div class="setting"><dt>CooldownSeconds<span>120</span></dt><dd>Wait between two wormholes when a drive needs no cooling, in seconds.</dd></div>
+</dl></div>
+<div class="group" id="config-station-gates-built-by-players"><h3>Station gates built by players</h3><p>Two stations, each with a station drive, linked for as long as both can keep it up.</p><dl class="settings">
+<div class="setting"><dt>GateDefaultMetres<span>25</span></dt><dd>Width of a new gate, in metres.</dd></div>
+<div class="setting"><dt>GateMaxMetres<span>200</span></dt><dd>Largest width a player can set, in metres.</dd></div>
+<div class="setting"><dt>ShipDrivesMakeGates<span>false</span></dt><dd>true = a ship drive built on a station can open a gate too.</dd></div>
+<div class="setting"><dt>GatePowerReduction<span>0</span></dt><dd>Makes player gates cheaper to run, in percent. 0 = full price, 50 = half, 100 = free.</dd></div>
+<div class="setting"><dt>GateCoolantReduction<span>0</span></dt><dd>The same for the ice or hydrogen they use, in percent.</dd></div>
+<div class="setting"><dt>GateIdleSaving<span>false</span></dt><dd>true = a gate nobody is using takes less power and coolant.</dd></div>
+<div class="setting"><dt>GateIdleReduction<span>75</span></dt><dd>How much less an idle gate takes, in percent.</dd></div>
+<div class="setting"><dt>GateIdleSeconds<span>30</span></dt><dd>How long a gate must be unused to count as idle, in seconds.</dd></div>
+<div class="setting"><dt>GateFailsafe<span>true</span></dt><dd>true = a gate that runs out of coolant at both ends shuts down safely. false = the drive can overheat and explode.</dd></div>
+<div class="setting"><dt>KeepPausedGates<span>false</span></dt><dd>Only for servers with a mod that pauses stations far from players. true = a paused station still counts as giving its share of the power.</dd></div>
+</dl></div>
+<div class="group" id="config-gates-the-server-creates"><h3>Gates the server creates</h3><p>Gates between stations that the game&#39;s own fast travel links. They need no drive, no power and no cooling.</p><dl class="settings">
+<div class="setting"><dt>StationGateNetwork<span>false</span></dt><dd>true = create these gates when the world starts (stations in neighbouring sectors only).</dd></div>
+<div class="setting"><dt>StationGateMetres<span>50</span></dt><dd>Width of these gates, in metres.</dd></div>
+<div class="setting"><dt>StationGateFromCentreMetres<span>1000</span></dt><dd>Distance of each gate from the middle of its station, in metres. 0 = just outside the station&#39;s shield.</dd></div>
+<div class="setting"><dt>StationGateMarginMetres<span>30</span></dt><dd>Distance from the station&#39;s shield, in metres. Only used when the setting above is 0.</dd></div>
+<div class="setting"><dt>ReplaceFastTravel<span>true</span></dt><dd>true = turns off the game&#39;s own station fast travel.</dd></div>
+</dl></div>
+<div class="group" id="config-cooling"><h3>Cooling</h3><p>A drive heats up when it opens a wormhole and for as long as it holds it. Ice or hydrogen keeps it cool.</p><dl class="settings">
+<div class="setting"><dt>Cooling<span>&quot;either&quot;</span></dt><dd>What cools a drive: &quot;either&quot; (players choose in the panel), &quot;ice&quot;, &quot;hydrogen&quot;, or &quot;off&quot; for no heat at all.</dd></div>
+<div class="setting"><dt>StationCooling<span>true</span></dt><dd>true = station drives built by players need cooling too, while their gate is open.</dd></div>
+<div class="setting"><dt>CoolantWarning<span>true</span></dt><dd>true = a drive warns when there is not enough coolant and opens only if you press again.</dd></div>
+<div class="setting"><dt>CoolingPerSecond<span>10</span></dt><dd>How fast coolant cools a drive, in degrees per second.</dd></div>
+<div class="setting"><dt>HydrogenPerDegree<span>25</span></dt><dd>Hydrogen used for each degree, in litres. 0 = free.</dd></div>
+<div class="setting"><dt>IcePerDegree<span>7</span></dt><dd>Ice used for each degree, in kg. 0 = free. 1 kg of ice makes 4 litres of hydrogen in the game&#39;s generators.</dd></div>
+<div class="setting"><dt>CoolantSizeExponent<span>0.5</span></dt><dd>How much a wider wormhole raises the coolant needed. 0 = width does not matter, 1 = twice as wide needs twice as much.</dd></div>
+<div class="setting"><dt>HeatBase<span>150</span></dt><dd>Heat from opening any wormhole, in degrees.</dd></div>
+<div class="setting"><dt>HeatPer1000Km<span>500</span></dt><dd>Extra opening heat for every 1,000 km, in degrees.</dd></div>
+<div class="setting"><dt>HoldHeatPerMW<span>0.1</span></dt><dd>Heat while a ship&#39;s wormhole is open: degrees per second for each MW it uses.</dd></div>
+<div class="setting"><dt>StationHoldHeatPerMW<span>0.005</span></dt><dd>The same for player station gates.</dd></div>
+<div class="setting"><dt>SmallHeatFactor<span>1.1</span></dt><dd>Heat of the small drive compared to the large one. 1 = the same.</dd></div>
+<div class="setting"><dt>CriticalHeat<span>2000</span></dt><dd>Temperature at which a drive goes critical, in degrees.</dd></div>
+<div class="setting"><dt>OverloadSeconds<span>60</span></dt><dd>Least time a drive without coolant takes to go critical, in seconds.</dd></div>
+<div class="setting"><dt>CriticalExplodes<span>true</span></dt><dd>true = a critical drive blows up. false = it only shuts down until it has cooled.</dd></div>
+<div class="setting"><dt>CriticalBlast<span>1.5</span></dt><dd>Size of that explosion compared to the game&#39;s largest warhead. 1 = the same.</dd></div>
+</dl></div>
+<div class="group" id="config-power"><h3>Power</h3><p>What it costs to open a wormhole and to keep it open. Ship weight never matters.</p><dl class="settings">
+<div class="setting"><dt>PowerFactor<span>1</span></dt><dd>Multiplies every power cost in this file. 1 = normal, 0.5 = half, 0 = free.</dd></div>
+<div class="setting"><dt>DrainBatteries<span>true</span></dt><dd>true = a drive takes what it is missing from the grid&#39;s batteries.</dd></div>
+<div class="setting"><dt>CapacitorMWh<span>4</span></dt><dd>Power a large ship drive can store, in MWh. It stores more if the jump needs more.</dd></div>
+<div class="setting"><dt>ChargeMW<span>20</span></dt><dd>How fast a large ship drive charges, in MW.</dd></div>
+<div class="setting"><dt>SmallCapacitorMWh<span>0.75</span></dt><dd>Power the small drive can store, in MWh.</dd></div>
+<div class="setting"><dt>SmallChargeMW<span>5</span></dt><dd>How fast the small drive charges, in MW.</dd></div>
+<div class="setting"><dt>StationCapacitorMWh<span>12</span></dt><dd>Power a station drive can store, in MWh.</dd></div>
+<div class="setting"><dt>StationChargeMW<span>80</span></dt><dd>How fast a station drive charges, in MW.</dd></div>
+<div class="setting"><dt>OpenBaseMWh<span>0.25</span></dt><dd>Power to open any ship wormhole, in MWh.</dd></div>
+<div class="setting"><dt>OpenMWhPer1000Km<span>1.25</span></dt><dd>Extra power to open for the first 1,000 km, in MWh.</dd></div>
+<div class="setting"><dt>OpenDistanceExponent<span>1.2</span></dt><dd>How steeply the cost rises with distance. 1 = evenly, higher = long jumps cost extra.</dd></div>
+<div class="setting"><dt>OpenReferenceMetres<span>60</span></dt><dd>The wormhole width the prices here are meant for, in metres.</dd></div>
+<div class="setting"><dt>OpenSizeExponent<span>0.75</span></dt><dd>How much width raises the cost to open. 0 = width does not matter, 1 = twice as wide costs twice as much.</dd></div>
+<div class="setting"><dt>ShipHoldBaseMW<span>10</span></dt><dd>Power to keep any ship wormhole open, in MW.</dd></div>
+<div class="setting"><dt>ShipHoldMWPer1000Km<span>20</span></dt><dd>Extra power to keep it open for every 1,000 km, in MW.</dd></div>
+<div class="setting"><dt>ShipHoldSizeExponent<span>1</span></dt><dd>How much width raises the power to keep it open. 0 = width does not matter.</dd></div>
+<div class="setting"><dt>SmallPowerFactor<span>0.6</span></dt><dd>Power costs of the small drive compared to the large one. 1 = the same.</dd></div>
+<div class="setting"><dt>GateOpenCostFactor<span>3</span></dt><dd>Cost to open a station gate compared to a ship&#39;s wormhole of the same size and length. Both stations share it.</dd></div>
+<div class="setting"><dt>GateHoldBaseMW<span>12</span></dt><dd>Power to keep any station gate open, in MW, for a 25 m gate. Both stations share it.</dd></div>
+<div class="setting"><dt>GateHoldMWPer1000Km<span>18</span></dt><dd>Extra power to keep a gate open for every 1,000 km, in MW.</dd></div>
+<div class="setting"><dt>GateHoldSizeExponent<span>1.5</span></dt><dd>How much width raises the power of a gate. 0 = width does not matter.</dd></div>
+</dl></div>
+<div class="group" id="config-dangers"><h3>Dangers</h3><p>What happens to careless pilots.</p><dl class="settings">
+<div class="setting"><dt>RingBlast<span>1</span></dt><dd>Size of the blasts where a closing wormhole touches a ship, compared to a small warhead. 0 = none.</dd></div>
+<div class="setting"><dt>RingCuts<span>true</span></dt><dd>true = a wormhole that closes on a ship cuts it in two. false = the whole ship goes in.</dd></div>
+<div class="setting"><dt>PassThroughBystanders<span>true</span></dt><dd>true = a ship going in passes through ships parked behind the opening. false = it pushes them aside.</dd></div>
+<div class="setting"><dt>WarheadsCollapse<span>true</span></dt><dd>true = a warhead going off inside collapses the wormhole.</dd></div>
+<div class="setting"><dt>WarheadsRebuild<span>true</span></dt><dd>true = a collapsed wormhole opens again by itself if its drive is still there.</dd></div>
+<div class="setting"><dt>RebuildSeconds<span>6</span></dt><dd>How long that takes, in seconds.</dd></div>
+</dl></div>
+<div class="group" id="config-the-dark-passage"><h3>The dark passage</h3><p>What you get for flying into a wormhole from behind.</p><dl class="settings">
+<div class="setting"><dt>DarkPassage<span>true</span></dt><dd>true = wormholes can be entered from behind. false = nothing happens there.</dd></div>
+<div class="setting"><dt>DarkSteering<span>true</span></dt><dd>true = pilots can steer out of it early.</dd></div>
+<div class="setting"><dt>DarkDamage<span>0.5</span></dt><dd>About how much of the ship is destroyed inside. 0 = none, 0.5 = half, 0.9 = almost all.</dd></div>
+<div class="setting"><dt>DarkTimeFactor<span>1</span></dt><dd>How long it takes compared to the normal trip. 1 = the same, 2 = twice as long.</dd></div>
+<div class="setting"><dt>DarkMaxKm<span>10000</span></dt><dd>It ends somewhere within this distance, in km.</dd></div>
+</dl></div>
+<div class="group" id="config-building-costs"><h3>Building costs</h3><p>Change the numbers, or use other parts by the names the game shows.</p><dl class="settings">
+<div class="setting"><dt>Recipes<span><a href="#parts">see building costs</a></span></dt><dd>Parts for each drive. &quot;Needed&quot; makes it work, &quot;Finishing&quot; completes it.</dd></div>
+</dl></div>
+
+  </section>
+
+  <section id="effects">
+    <h2>Player settings</h2>
+    <p>How wormholes look and sound on your own PC, in <code>effects.json</code>. Saved changes show within 3 seconds.</p>
+    <div class="group" id="effects-picture"><h3>Picture</h3><p>How wormholes look.</p><dl class="settings">
+<div class="setting"><dt>Brightness<span>1</span></dt><dd>Brightness of wormholes. 1 = normal (0.01 to 20).</dd></div>
+<div class="setting"><dt>TunnelGlow<span>1</span></dt><dd>How bright and blue the tunnel is (0 to 10).</dd></div>
+<div class="setting"><dt>HullLight<span>1</span></dt><dd>Light from the tunnel on ships inside it (0 to 10). 0 = off.</dd></div>
+<div class="setting"><dt>LightStrength<span>1</span></dt><dd>Light that wormholes cast around them (0 to 10). 0 = off.</dd></div>
+<div class="setting"><dt>Streamers<span>1</span></dt><dd>Faint trails behind your ship in the tunnel (0 to 3). 0 = off.</dd></div>
+<div class="setting"><dt>Colour<span>[0.316, 0.648, 1]</span></dt><dd>Colour of the ring: red, green and blue, each 0 to 1.</dd></div>
+<div class="setting"><dt>Steps<span>28</span></dt><dd>Detail of the clouds (8 to 64). Lower it for more frames per second.</dd></div>
+<div class="setting"><dt>SimpleMaterial<span>false</span></dt><dd>true = plain discs instead of the full effect. Only for graphics problems.</dd></div>
+</dl></div>
+<div class="group" id="effects-comfort-and-sound"><h3>Comfort and sound</h3><p>Turn these down if the effects are too much.</p><dl class="settings">
+<div class="setting"><dt>ViewStretch<span>1</span></dt><dd>How much the view widens as you pass through and race along (0 to 2). 0 = off.</dd></div>
+<div class="setting"><dt>Rumble<span>1</span></dt><dd>How much the view shakes (0 to 3). 0 = off.</dd></div>
+<div class="setting"><dt>Flash<span>1</span></dt><dd>Strength of the blue flash as you pass through (0 to 2). 0 = off.</dd></div>
+<div class="setting"><dt>Volume<span>1</span></dt><dd>Volume of wormhole sounds (0 to 2).</dd></div>
+</dl></div>
+<div class="group" id="effects-other"><h3>Other</h3><p>Loading, updates and testing.</p><dl class="settings">
+<div class="setting"><dt>LoadAheadKm<span>4</span></dt><dd>How much of the world around the exit is loaded while you are still in the tunnel, in km (0 to 20). 0 = off.</dd></div>
+<div class="setting"><dt>CheckForUpdates<span>true</span></dt><dd>Show a message in the game when a new version is out.</dd></div>
+<div class="setting"><dt>Benchmark<span>false</span></dt><dd>Measures what wormholes cost your PC. They blink while it runs. The result is in benchmark.txt.</dd></div>
+<div class="setting"><dt>Comments<span>true</span></dt><dd>Write these explanations into this file. false = settings only.</dd></div>
+</dl></div>
+
+  </section>
+
+  <section id="help">
+    <h2>Problems and answers</h2>
+    <dl class="qa">
+      <dt>The wormhole will not open.</dt>
+      <dd>The panel says why. The usual reasons: not enough power, the drive is still hot, you are inside a planet's gravity, a planet is in the way, you are docked to a station, or another wormhole is too close.</dd>
+      <dt>I see a plain coloured disc, not a wormhole.</dt>
+      <dd>Your game could not load the effect. Update WormholeDrive and restart the game. Also check that <code>SimpleMaterial</code> is <code>false</code> in <code>effects.json</code>.</dd>
+      <dt>I do not see any wormholes on a server.</dt>
+      <dd>Your version and the server's must match. Update both and restart.</dd>
+      <dt>My gate closed while I was away.</dt>
+      <dd>Both stations ran out of power or coolant, a drive was removed, or the two stations stopped sharing. Fix it and open the gate again.</dd>
+      <dt>My drive exploded.</dt>
+      <dd>It ran out of coolant. Keep ice or hydrogen aboard and set a backup coolant. A server can switch explosions off with <code>CriticalExplodes</code>.</dd>
+      <dt>My frame rate drops near wormholes.</dt>
+      <dd>Lower <code>Steps</code> in <code>effects.json</code>, for example to 16.</dd>
+      <dt>The flashes or the shaking bother me.</dt>
+      <dd>Set <code>Flash</code>, <code>Rumble</code> and <code>ViewStretch</code> to 0 in <code>effects.json</code>.</dd>
+      <dt>I found a bug.</dt>
+      <dd>Please <a href="https://github.com/skyehosting/WormholeDrive/issues">report it on GitHub</a> and add the newest <code>WormholeDrive_</code> log from the folder above.</dd>
+    </dl>
+  </section>
+</main>
+</div>
+
+<footer>
+  <span>WormholeDrive by <a href="https://github.com/skyehosting">skyehosting</a></span>
+  <span>Open source under GPL-3.0. <a href="https://github.com/skyehosting/WormholeDrive">Contribute on GitHub</a></span>
+  <span>Not affiliated with Keen Software House.</span>
+</footer>
+
+<script>
+(function(){
+  // Where you are in the page, on the contents rail.
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a')), spots = links.map(function(a){ return document.getElementById(a.hash.slice(1)); });
+  function here(){
+    var y = 160, at = 0;
+    spots.forEach(function(s, i){ if(s && !s.hidden && s.getBoundingClientRect().top <= y) at = i; });
+    if(innerHeight + scrollY >= document.documentElement.scrollHeight - 4) at = links.length - 1;
+    links.forEach(function(a, i){ a.classList.toggle('on', i === at); if(i === at) a.setAttribute('aria-current','true'); else a.removeAttribute('aria-current'); });
+  }
+  addEventListener('scroll', here, {passive:true}); addEventListener('resize', here); here();
+
+  // On a phone the contents start closed, and close again once you have picked something.
+  var box = document.querySelector('.contents details'), narrow = matchMedia('(max-width:900px)');
+  function fold(){ box.open = !narrow.matches; }
+  narrow.addEventListener('change', fold); fold();
+  links.forEach(function(a){ a.addEventListener('click', function(){ if(narrow.matches) box.open = false; clear(); }); });
+
+  // Searching the settings.
+  var find = document.getElementById('find'), count = document.getElementById('count'), none = document.getElementById('none');
+  var groups = Array.prototype.slice.call(document.querySelectorAll('#config .group'));
+  function search(){
+    var words = find.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0, all = 0;
+    groups.forEach(function(g){
+      var any = false;
+      g.querySelectorAll('.setting').forEach(function(s){
+        all++;
+        var text = s.textContent.toLowerCase(), yes = words.every(function(w){ return text.indexOf(w) >= 0; });
+        s.hidden = !yes; if(yes){ any = true; shown++; }
+      });
+      g.hidden = !any;
+    });
+    none.hidden = shown > 0;
+    count.textContent = words.length ? shown + ' of ' + all : all + ' settings';
+  }
+  function clear(){ if(find.value){ find.value = ''; search(); } }
+  find.addEventListener('input', search); search();
+})();
+</script>
+</body>
+</html>

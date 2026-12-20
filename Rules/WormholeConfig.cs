@@ -8,9 +8,11 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 15;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files
+    private const int Newest = 16;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files, 16: comments
     /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
     public int FileVersion { get; init; } = Newest;
+    /// <summary>Whether what each setting does is written into the file, above it (<see cref="SettingNotes"/>).</summary>
+    public bool Comments { get; init; } = true;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
     public bool Debug { get; init; }
     /// <summary>Once a minute, says in the log how long the mod's own work takes the server each tick.</summary>
@@ -210,6 +212,7 @@ public sealed record WormholeConfig
     private static readonly JsonSerializerOptions Format = new()
     {
         WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, PropertyNameCaseInsensitive = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // (names of ships and parts as they are written)
     };
 
     /// <summary>The rules as they are for one kind of drive.</summary>
@@ -287,7 +290,14 @@ public sealed record WormholeConfig
         return read.Sane();
     }
 
-    public string ToJson() => JsonSerializer.Serialize(this, Format);
+    private const string Intro = """
+        WormholeDrive: the rules of this world.
+        On a server only the server's file counts. It is read again within 5 seconds of saving, no restart needed.
+        A value that makes no sense is ignored, and the server console says which one.
+        Everything is explained at
+        """;
+
+    public string ToJson() => Comments ? CommentedJson.Write(this, SettingNotes.Config, $"{Intro} {SettingNotes.Wiki}", Format) : JsonSerializer.Serialize(this, Format);
 
     /// <summary>Holds every number inside what the mod can work with, so a typing mistake can't break a world.</summary>
     public WormholeConfig Sane()

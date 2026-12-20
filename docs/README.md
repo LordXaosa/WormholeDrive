@@ -252,71 +252,8 @@ Edit it while the game runs: it is read again within 5 seconds. Values out of ra
 sense leaves only that setting at its default; a file that can't be read at all (a missing comma) changes nothing. Either way the server's
 console and log say `PROBLEM:` with the line and what is wrong, and in your own game it shows on screen.
 
-| Setting | Default | What it does |
-|---|---|---|
-| `Debug` | false | `true` shows the debug part of every drive's panel: see *Debug* below. Anyone who can use a drive can use it, so leave it off on a server people play on |
-| `ShipMaxKm` / `ShipMinKm` | 2000 / 10 | Longest and shortest ship jump |
-| `StationMaxKm` | 4000 | Longest station gate |
-| `SecondsPer1000Km` | 10 | Travel time: every distance goes by this |
-| `MinTripSeconds` | 6 | Shortest ride |
-| `GraceSeconds` | 2 | Nothing takes the ship out this soon after going in |
-| `SteerHoldSeconds` | 1.5 | How long the throttle must be held, after letting it go, to leave early |
-| `CruiseSpeed` | 100 | How fast ships fly on inside the tunnel, so it is a flight and not a standstill (m/s, 0 to 110). Doesn't change how long a trip takes |
-| `PullSpeed` | 50 | Once a ship's nose is through, the wormhole draws it in until it goes at least this fast (m/s; 0 = it doesn't) |
-| `MinExitSpeed` / `ExitHoldSeconds` | 50 / 5 | Ships leave as fast as they entered, but at least this fast (m/s; 0 = no minimum), and how long that speed is kept once they are out |
-| `ShipExitSpeed` / `StationExitSpeed` | 0 / 0 | How fast everything comes out of ships' wormholes, and out of station gates (m/s, up to 300). 0 = as fast as it went in |
-| `OpenSeconds` / `MaxOpenSeconds` | 20 / 120 | How long a ship's wormhole stays open unless its pilot sets another time, and the longest they can set (0 = they can't) |
-| `ExitOpensLate` / `ExitSpareSeconds` | true / 2 | The exit opens only as a ship nears it, and has to have stood steady this long by then. Off: both ends open together |
-| `MetresAhead` | 100 | Distance in front of the ship's nose |
-| `MouthScale` | 2.5 | Wormhole width as a multiple of the ship's |
-| `MinMouthMetres` / `MaxMouthMetres` | 20 / 1000 | Wormhole width limits (ships needing more can't jump) |
-| `CooldownSeconds` | 120 | Wait between openings, for a drive that needs no cooling |
-| `PlanetMarginKm` | 1 | Extra room kept from planets' gravity |
-| `PeopleAlone` | true | People on jetpacks may go through on their own |
-| `GateDefaultMetres` / `GateMaxMetres` | 25 / 200 | Station gate size |
-| `ReplaceFastTravel` | true | Turns the game's station fast travel off |
-| `StationGateNetwork` | false | On a server, stand gates between stations the game's fast travel already links, at world start. Only neighbouring sectors are joined (a gate never skips a sector); several can stand around one station |
-| `StationGateMetres` / `StationGateMarginMetres` | 50 / 30 | How wide those gates are, and (when `StationGateFromCentreMetres` is 0) how far past the force field they stand |
-| `StationGateFromCentreMetres` | 1000 | Each gate stands this far from the station centre (1 km). 0 = sit just outside the force field instead |
-| `DarkPassage` | true | Whether a ship's wormhole can be entered from behind |
-| `DarkTimeFactor` / `DarkMaxKm` | 1 / 10000 | How many times as long that takes, and how far off it may end |
-| `DarkSteering` | true | Whether a pilot can steer out of it early, coming out somewhere near where they had got to. Off: it has to be sat out |
-| `DarkDamage` | 0.5 | About how much of the ship is lost in there (0 to 0.9; 0 = no blasts) |
-| `TunnelSharing` | "everyone" | Who shares a tunnel: `"everyone"` who takes the same wormhole, only those of one `"faction"`, or each ship alone (`"private"`). Anyone can take any wormhole, and all come out at the same exit |
-| `RingBlast` | 1 | How big the blasts are where a closing wormhole touches a ship, against a small warhead (0 = none) |
-| `RingCuts` | true | A wormhole that shuts on a ship cuts it in two. Off: the ship goes in whole |
-| `WaitsForShips` | false | A wormhole stays open for whoever is already on their way through |
-| `WarheadsCollapse` | true | Warheads collapse wormholes |
-| `WarheadsRebuild` / `RebuildSeconds` | true / 6 | A collapsed wormhole whose drive (or station) survives builds itself again after this long; anyone inside is dropped out where they had got to, in open space |
-| `PassThroughBystanders` | true | Ships going through pass through ships behind the opening. Off: they only push them aside |
-| `Cooling` | "either" | `"either"`: each drive's panel says which, with the other as a backup. `"hydrogen"` or `"ice"`: only that, for everyone. `"off"`: no heat at all, only the wait of `CooldownSeconds` |
-| `StationCooling` | true | Whether the station drives players build need cooling, for as long as their gate stands. Never the gates of `StationGateNetwork` |
-| `GateFailsafe` | true | A gate with no coolant left at either end shuts itself down in time. Off: its core goes critical like a ship's |
-| `GatePowerReduction` / `GateCoolantReduction` | 0 / 0 | How much less power, and coolant, players' station gates take, in percent (0 = full, 50 = half, 100 = none) |
-| `GateIdleSaving`, `GateIdleReduction`, `GateIdleSeconds` | false, 75, 30 | Whether a gate nobody is using takes less, by how many percent, and after how many seconds without anyone |
-| `KeepPausedGates` | false | For servers where something pauses stations no player is near (the game itself doesn't). A station that stands still then counts as giving its half of the power, and its coolant is used on. Off: its gate goes on from what its drive holds, then from the other station. The log says when a station stands still |
-| `PanelCheckSeconds` | 1 | How often the details beside an open drive panel are looked at again (0.5 to 60) |
-| `HeatBase`, `HeatPer1000Km`, `CriticalHeat` | 150, 500, 2000 | Degrees a wormhole adds as it opens, and where the core goes critical |
-| `HoldHeatPerMW` / `StationHoldHeatPerMW` | 0.1 / 0.005 | Degrees a second it goes on adding while it is open, for each MW that holds it (a ship's, and a station gate's where those are cooled) |
-| `CoolingPerSecond`, `HydrogenPerDegree`, `IcePerDegree` | 10, 25, 7 | How fast it cools, and what a degree costs in litres or in ice, for a wormhole `OpenReferenceMetres` wide (0 = nothing) |
-| `CoolantSizeExponent` | 0.5 | How much a wormhole's width counts for that: x (width/reference)^this (0 = not at all) |
-| `CoolantWarning` | true | A drive whose ship hasn't enough coolant warns first, and opens when told to a second time |
-| `OverloadSeconds` | 60 | Uncooled, a core takes at least this long to go critical |
-| `CriticalExplodes` / `CriticalBlast` | true / 1.5 | Whether it then blows up (off: it shuts down), and how big against the largest warhead |
-| `OneDrivePerShip` | true | Only one drive works on a ship |
-| `SmallMaxKm`, `SmallMaxShipMetres` | 500, 40 | The small drive's reach, and the widest ship it can open for |
-| `SmallChargeMW`, `SmallCapacitorMWh`, `SmallPowerFactor`, `SmallHeatFactor` | 5, 0.75, 0.6, 1.1 | Its power, and its costs and heat against the large drive's |
-| `ShipDrivesMakeGates` | false | Whether ship drives built on a station can open gates too |
-| `Recipes` | as built | What each drive costs: for `Small`, `Large` and `Station` the parts by name, `Needed` to make it work and `Finishing` to complete it |
-| `PowerFactor` | 1 | Everything wormholes cost in power, times this: ships' and stations', opening and holding. 0 = free |
-| `CapacitorMWh` / `ChargeMW` | 4 / 20 | What the drive holds (more if the jump it is set to takes more) and how fast it fills |
-| `StationCapacitorMWh` / `StationChargeMW` | 12 / 80 | The same for a station drive |
-| `DrainBatteries` | true | Take what the drive lacks from batteries |
-| `EscortShip` | "" | The ship **Escort ships (debug)** calls: a workshop number, or the name of a blueprint of yours. Empty: a small one you are subscribed to (UNSC Pelican first), else a copy of your ship |
-| `OpenBaseMWh`, `OpenMWhPer1000Km`, `OpenDistanceExponent`, `OpenReferenceMetres`, `OpenSizeExponent` | 0.25, 1.25, 1.2, 60, 0.75 | Opening cost: (base + per1000 x (km/1000)^exponent) x (width/reference)^sizeExponent |
-| `ShipHoldBaseMW`, `ShipHoldMWPer1000Km`, `ShipHoldSizeExponent` | 10, 20, 1 | What a ship's wormhole draws while it stands open: (base + per1000 x km/1000) x (width/reference)^exponent |
-| `GateOpenCostFactor` | 3 | Gate opening cost compared to a ship's |
-| `GateHoldBaseMW`, `GateHoldMWPer1000Km`, `GateHoldSizeExponent` | 12, 18, 1.5 | Gate upkeep, shared by its two stations: (base + per1000 x km/1000) x (size/25)^exponent |
+**Every setting is explained in the file itself**, in a comment above it, and in the [wiki](https://skyehosting.github.io/WormholeDrive/wiki.html#config),
+where you can search them. (`"Comments": false` leaves the comments out.)
 
 ### Debug
 
@@ -330,22 +267,8 @@ With `"Debug": true` the panel of every drive also has:
 
 ## Look and sound on your PC: effects.json
 
-In the same folder. Read again within 3 seconds of saving. Numbers out of range are pulled back into it.
-
-| Setting | Default | |
-|---|---|---|
-| `Brightness` | 1 | Glow of the wormholes |
-| `TunnelGlow` | 1 | How bright and blue the tunnel is (0 to 10) |
-| `HullLight` | 1 | The tunnel's light streaming back along ships in it (0 = off, up to 10) |
-| `LightStrength` | 1 | Light cast by mouths (0 = off) |
-| `Volume` | 1 | Wormhole sounds (the game's effects volume applies too) |
-| `Colour` | [0.316, 0.648, 1] | Tint of the rim, red/green/blue |
-| `ViewStretch` | 1 | How much the view widens as you pass a mouth and race through the tunnel (0 = off) |
-| `Rumble` | 1 | How much the view shakes in the tunnel and as you pass a mouth (0 = off, up to 3) |
-| `Flash` | 1 | The faint blue light as you pass a mouth (lower it if flashes bother you) |
-| `LoadAheadKm` | 4 | How far round the exit your game loads the world while you are in the tunnel (0 = off) |
-| `Steps` | 28 | Detail of the clouds, 8 to 64: lower it if wormholes cost too many frames |
-| `SimpleMaterial` | false | Use the game's shield material instead of the cloud shader (for graphics problems) |
+In the same folder. Read again within 3 seconds of saving; numbers out of range are pulled back into it. Explained in the file and in the
+[wiki](https://skyehosting.github.io/WormholeDrive/wiki.html#effects) too.
 
 ## How it works, and why
 

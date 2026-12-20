@@ -36,7 +36,7 @@ internal sealed class EffectsFile
             if (!File.Exists(_path))
             {
                 Directory.CreateDirectory(PluginPaths.Data);
-                File.WriteAllText(_path, JsonSerializer.Serialize(new EffectSettings(), Format));
+                File.WriteAllText(_path, new EffectSettings().ToJson(Format));
             }
             DateTime stamp = File.GetLastWriteTimeUtc(_path);
             if (stamp == _seen)
@@ -46,10 +46,10 @@ internal sealed class EffectsFile
             EffectSettings read = LenientJson.Read<EffectSettings>(text, Format, out IReadOnlyList<string> wrong);
             if (wrong.Count > 0)
                 Complain($"effects.json: {string.Join("; ", wrong)}. Everything else in it counts.");
-            else if (!text.Contains(nameof(EffectSettings.Benchmark), StringComparison.OrdinalIgnoreCase))
+            else if (!text.Contains($"\"{nameof(EffectSettings.Comments)}\"", StringComparison.OrdinalIgnoreCase))
             {
                 // From before there was as much to set: the new settings are written in beside what the player has chosen.
-                File.WriteAllText(_path, JsonSerializer.Serialize(read, Format));
+                File.WriteAllText(_path, read.ToJson(Format));
                 _seen = File.GetLastWriteTimeUtc(_path);
             }
             if (read.Colour is [0.35f, 0.68f, 1f]) // (what used to be written there, a little paler than the preview's)

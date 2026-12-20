@@ -108,7 +108,7 @@
     table.drives tr{padding:12px 0;border-bottom:1px solid var(--rule)}
     table.drives td{border:0;padding:2px 0}
     table.drives td.r{white-space:normal}
-    .bar nav a:not(.get){display:none}
+    .bar nav a:not(.get):not(.keep){display:none}
     .progress{display:block}
   }
   .progress{display:none;position:fixed;left:0;right:0;top:0;height:2px;z-index:40;background:transparent}
@@ -122,6 +122,7 @@
   <span class="name">WORMHOLE<span>DRIVE</span></span>
   <nav>
     <a href="#log">The jump</a><a href="#wrong">The wrong side</a><a href="#drives">Drives</a><a href="#preflight">Install</a>
+    <a class="keep" href="wiki.html">Wiki</a>
     <a href="https://github.com/skyehosting/WormholeDrive">Source</a>
     <a class="get" href="https://github.com/skyehosting/WormholeDrive/releases">Download</a>
   </nav>
@@ -195,7 +196,7 @@
       <div class="stamp mono" style="padding-left:28px;color:var(--faint);font-size:.78rem">02:08</div>
       <div>
         <h2>Or go in<br>the wrong way</h2>
-        <p>Every mouth has a back. From behind, its rim burns ember-orange — and the game warns you to turn away. Go in anyway and there's no steering, and no telling where it ends.</p>
+        <p>Every mouth has a back. From behind, its rim burns ember-orange — and the game warns you to turn away. Go in anyway and there's no telling where it ends.</p>
       </div>
     </div>
   </section>
@@ -238,7 +239,7 @@
           <tr><td>Wormhole Jump Drive (small)</td><td>2.5 m, ship</td><td class="r">500 km · ships to 40 m</td></tr>
           <tr><td>Wormhole Station Drive</td><td>5 m, station</td><td class="r">4,000 km · gate to gate</td></tr>
         </table>
-        <p style="color:var(--dim);margin:14px 0 0;font-size:.95em">Ranges are the defaults; every number — reach, travel time, power, heat, dangers — is in a config file the server can change live.</p>
+        <p style="color:var(--dim);margin:14px 0 0;font-size:.95em">Ranges are the defaults; every number — reach, travel time, power, heat, dangers — is in a config file the server can change live. <a href="wiki.html#config">See every setting in the wiki</a>.</p>
       </div>
     </div>
   </section>
@@ -264,7 +265,7 @@
           <div><h3>Dedicated server</h3><ol>
             <li>Put the <code>WormholeDrive</code> folder in the server folder. SE2 Online's runner loads one plugin, so WormholeDrive goes in through a startup hook: the full path to <code>WormholeDrive.dll</code>, no spaces.</li>
             <li><strong>Linux:</strong><pre>DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll ./start.sh</pre><strong>systemd</strong>, under <code>[Service]</code>:<pre>Environment=DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll</pre><strong>Game panels</strong> (Pterodactyl etc.), in front of the start command:<pre>env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start</pre><strong>Windows:</strong> the Windows runner replaces this variable with its own, so it needs a different route; <a href="https://github.com/skyehosting/WormholeDrive#windows-dedicated-servers">see the README</a>.</li>
-            <li>Start it; the log says <code>Wormholes running in this world.</code> Rules live in <code>profile/WormholeDrive/config.json</code>.</li>
+            <li>Start it; the log says <code>Wormholes running in this world.</code> Rules live in <code>profile/WormholeDrive/config.json</code>, <a href="wiki.html#config">explained in the wiki</a>.</li>
           </ol></div>
         </div>
       </div>

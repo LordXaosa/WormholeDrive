@@ -35,6 +35,13 @@ public sealed class EffectSettings
     /// enough to go by. The result is in benchmark.txt beside this file.
     /// </summary>
     public bool Benchmark { get; set; }
+    /// <summary>Whether what each setting does is written into the file, above it (SettingNotes).</summary>
+    public bool Comments { get; set; } = true;
+
+    /// <summary>The file as it is written for the player.</summary>
+    public string ToJson(System.Text.Json.JsonSerializerOptions format) => Comments
+        ? Rules.CommentedJson.Write(this, Rules.SettingNotes.Effects, $"WormholeDrive: how wormholes look and sound on this PC.\nRead again within 3 seconds of saving. Everything is explained at {Rules.SettingNotes.Wiki}", format)
+        : System.Text.Json.JsonSerializer.Serialize(this, format);
 
     /// <summary>Holds every number inside what the picture can take, whatever was typed.</summary>
     public EffectSettings Sane()

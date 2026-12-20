@@ -6,6 +6,7 @@ prebuilt gate network across the map — and it works in single player, when hos
 SE2 Online.
 
 🌐 **Website / install guide:** https://skyehosting.github.io/WormholeDrive/
+📖 **Wiki, with every setting explained:** https://skyehosting.github.io/WormholeDrive/wiki.html
 📦 **Latest build:** see [Releases](https://github.com/skyehosting/WormholeDrive/releases)
 
 ![A wormhole mouth](docs/look/1-mouth.jpg)
