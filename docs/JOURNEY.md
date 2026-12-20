@@ -86,7 +86,7 @@ way leads, leans into the turn and levels out of it, with the small corrections 
 degrees, always smoothly. It is the tunnel that is turned round the ship: the ship itself never moves, and the pilot steers
 none of it. Near a mouth it flies dead straight. Everyone aboard flies the same
 route, made from the trip's own number (`Rules/TunnelRoute.cs`). They pass in silence under the tunnel's drone. A 1,000 km trip has one bridge;
-the first fork comes on trips over about 14 seconds.
+the first fork comes on trips over about 16 seconds. Nothing stands in the last three seconds or so, when the exit is near.
 
 Only the players in a tunnel see any of this: each player's own game draws it for them.
 

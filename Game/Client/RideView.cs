@@ -349,9 +349,9 @@ internal sealed class RideView : IDisposable
         if (_ride is { Flies: true } && stretches > 0)
         {
             // The ship flies the tunnel's bends itself (TunnelFlight), along the lane's line. The shader's bends start from
-            // where the box stands, which may be a few radii off the ship: the box goes aside so their middle is where the ship is.
-            double zShip = -shape.Along / _radius;
-            // And so are its bridges, which the ship goes over or under: told from where the box stands, they are where the ship has them.
+            // where its gas does, which may be a few radii off the ship: the box goes aside so their middle is where the ship is.
+            double zShip = -shape.Origin(_radius) / _radius;
+            // And so are its bridges, which the ship goes over or under: told from there, they are where the ship has them.
             flown = Math.Max(0, flown - zShip / TunnelRoute.Speed);
             Vec2 bent = TunnelFlight.Axis(zShip, flown, TunnelFlight.ShaderBend(shape.Held) * TunnelFlight.Lasting(flown * TunnelRoute.Speed));
             Quaternion box = Flying.Frame(_axis); // (the box faces as TunnelView.Facing has it)

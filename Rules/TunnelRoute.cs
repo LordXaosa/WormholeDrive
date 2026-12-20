@@ -12,8 +12,10 @@ public static class TunnelRoute
 {
     /// <summary>How long a stretch is and how fast the walls go by, in the tunnel's radii (and radii a second).</summary>
     public const double Stretch = 30, Speed = 6;
-    /// <summary>Nothing this close to the end, so a trip doesn't end in the middle of something.</summary>
-    private const double ClearEnd = 12;
+    /// <summary>Nothing this close to the end: the last of it is past before the exit is near, and never seen standing in the opening.</summary>
+    private const double ClearEnd = 20;
+    /// <summary>The exit of a short trip comes up faster, so its one bridge may be closer to the end.</summary>
+    private const double ClearEndShort = 15, ShortTrip = 11;
     private const int MostStretches = 63;
     /// <summary>How finely how far along is told, in steps a radius (WormholePixel.hlsl reads it the same).</summary>
     public const double PathSteps = 32;
@@ -36,7 +38,7 @@ public static class TunnelRoute
 
     /// <summary>How many stretches, from the first, may hold something on a trip this long.</summary>
     public static int Stretches(double seconds) =>
-        (int)Math.Clamp(Math.Floor((seconds * Speed - ClearEnd) / Stretch + 0.5), 0, MostStretches);
+        (int)Math.Clamp(Math.Floor((seconds * Speed - (seconds < ShortTrip ? ClearEndShort : ClearEnd)) / Stretch + 0.5), 0, MostStretches);
 
     /// <summary>
     /// For the shader, the tunnel's per-object colour: how far along (bits 0-17, in 1/32 radii) and where the end it shows is

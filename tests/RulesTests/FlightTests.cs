@@ -65,6 +65,48 @@ public class FlightTests
         }
     }
 
+    /// <summary>Bridges are told from where the gas begins: as the mesh changes over to an end they must stay where they are.</summary>
+    [Theory]
+    [InlineData(10, 10)]
+    [InlineData(20, 50)]
+    [InlineData(120, 100)]
+    public void Nothing_in_the_tunnel_jumps_as_an_end_comes_near(double seconds, double speed)
+    {
+        const double radius = 60, step = 1 / 60.0;
+        var flight = new Flight(seconds, radius, 280, 280, speed, speed);
+        int changes = 0;
+        for (double t = step; t < seconds; t += step)
+        {
+            TunnelShape before = flight.At(t - step, 0, radius), now = flight.At(t, 0, radius);
+            changes += before.Anchor != now.Anchor ? 1 : 0;
+            Assert.True(Math.Abs(now.Origin(radius) - before.Origin(radius)) < 0.1 * radius, $"{now.Anchor} at {t:0.00} s: by {(now.Origin(radius) - before.Origin(radius)) / radius:0.0} radii");
+        }
+        Assert.True(changes >= 2);
+    }
+
+    /// <summary>The last thing on the way is between the ship and the exit for as long as it is ahead, never beyond the opening.</summary>
+    [Fact]
+    public void No_bridge_is_ever_seen_in_the_exit()
+    {
+        foreach (double radius in new[] { 15.0, 60, 120, 240 })
+            for (double seconds = 10; seconds < 200; seconds += 0.5)
+            {
+                var flight = new Flight(seconds, radius, 0, 0.3 * radius + Doorway.Deep(radius), 10, 10);
+                int last = TunnelRoute.Stretches(seconds) - 1;
+                if (last < 1)
+                    continue;
+                for (int route = 0; route < 16; route++)
+                {
+                    if (TunnelRoute.WhatLies(last, route) is not (Landmark.Bridge or Landmark.Crossed))
+                        continue;
+                    double end = (last + 0.5) * TunnelRoute.Stretch + (TunnelRoute.WhatLies(last, route) == Landmark.Crossed ? 4.2 : 0) + 1;
+                    for (double t = Math.Max(0, seconds - 12); t <= seconds; t += 0.1)
+                        Assert.True(end - t * TunnelRoute.Speed < flight.Exit(t) / radius, $"{seconds} s, radius {radius}, {seconds - t:0.0} s before the end");
+                    Assert.True(end < seconds * TunnelRoute.Speed - 4);
+                }
+            }
+    }
+
     [Fact]
     public void Nonsense_is_survived()
     {

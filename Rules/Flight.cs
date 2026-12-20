@@ -72,4 +72,12 @@ public enum TunnelAnchor { Entrance = 0, ShipEntranceBehind = 1, Exit = 2, ShipE
 
 /// <param name="Along">Where the mesh stands, in metres along the way of travel from the middle of the ship.</param>
 /// <param name="Held">Where that end is in the gas of the tunnel, in radii: below 0 behind, above 0 ahead.</param>
-public readonly record struct TunnelShape(TunnelAnchor Anchor, double Along, double Held);
+public readonly record struct TunnelShape(TunnelAnchor Anchor, double Along, double Held)
+{
+    /// <summary>
+    /// Where the gas of the tunnel begins to count, in metres along from the middle of the ship: what the shader tells everything in
+    /// the tunnel by, its bridges too. That is where the mesh stands only while it goes with the ship; on an end it is
+    /// <see cref="Held"/> away from it.
+    /// </summary>
+    public double Origin(double radius) => Anchor is TunnelAnchor.Entrance or TunnelAnchor.Exit ? Along - Held * radius : Along;
+}
