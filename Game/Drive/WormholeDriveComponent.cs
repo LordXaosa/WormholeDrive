@@ -81,6 +81,8 @@ public partial class WormholeDriveComponent : GameComponent, IInSceneListener
     public CubeGridComponent Grid => _block.Grid;
     public bool Working => _block.Working;
     public string Name => string.IsNullOrEmpty(_block.DisplayName.RawText) ? _block.Definition.LocalizableBlockTypeDisplayName.EvaluateText() : _block.DisplayName.EvaluateText();
+    /// <summary>It holds more than it has room for, and asks for nothing until that is used up.</summary>
+    public bool Brimful { get; set; }
     /// <summary>Something it goes by was changed in its panel, or its charge all at once: what the panel says is worked out again at once.</summary>
     public bool Changed { get; set; }
     /// <summary>When a player last had its panel open (Environment.TickCount64).</summary>
@@ -152,8 +154,14 @@ public partial class WormholeDriveComponent : GameComponent, IInSceneListener
         _charger.Set(ResourceNode.CreateConsumer(Electricity, (FixedPoint)kilowatts, ChargePriority, ResourceFlowType.Adaptive));
     }
 
+    /// <summary>How often its grid has told it what power it gets. While this stands still, so does the grid.</summary>
+    public long Flows { get; private set; }
+
     [SparseUpdate(ChargeEvery)]
     [GridUpdateOrder.ResourceDistributorUpdate.CollectResults]
-    private static void Charge(WormholeDriveComponent drive, in ResourceFlow flow) =>
+    private static void Charge(WormholeDriveComponent drive, in ResourceFlow flow)
+    {
         drive.StoredKj += (double)ResourceUnit.FlowValueToFrameValue(flow.CurrentFlow) * ChargeEvery;
+        drive.Flows++;
+    }
 }

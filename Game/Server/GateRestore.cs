@@ -39,7 +39,7 @@ internal sealed class GateRestore(GateLinks gates)
             if (string.CompareOrdinal(drive.GateId, partner.GateId) > 0 || server.Holding(partner) != null)
                 continue;
             double km = (partner.Entity.Data.GetWorldTransform().Position - drive.Entity.Data.GetWorldTransform().Position).Length() / 1000;
-            if (drive.Working && partner.Working && GateLinks.OnStation(drive) && GateLinks.OnStation(partner))
+            if ((drive.Working || partner.Working) && GateLinks.OnStation(drive) && GateLinks.OnStation(partner))
                 server.Link(drive, partner, km, gates.Place(drive), gates.Place(partner));
         }
     }

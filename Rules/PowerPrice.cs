@@ -27,10 +27,10 @@ public sealed class PowerPrice(WormholeConfig config)
     /// </summary>
     public double Capacity(double neededKwh) => Math.Max(1000 * config.CapacitorMWh, double.IsFinite(neededKwh) ? 1.05 * neededKwh : 0);
 
-    /// <summary>Taken at once from the drive that opens a gate to another station.</summary>
+    /// <summary>Taken at once as a gate to another station opens, from its two drives together (<see cref="SharedLoad"/>).</summary>
     public double ToOpenGate(double kilometres, double gateMetres) => ToOpen(kilometres, gateMetres) * config.GateOpenCostFactor * new GateThrift(config).Power;
 
-    /// <summary>Drawn all the time, by each of the two drives, while a gate is open.</summary>
+    /// <summary>Drawn all the time while a gate is open, by its two drives together: half each.</summary>
     public double ToHoldGate(double kilometres, double gateMetres) =>
         1000 * config.PowerFactor * new GateThrift(config).Power * (config.GateHoldBaseMW + config.GateHoldMWPer1000Km * Math.Max(0, kilometres) / 1000)
              * Math.Pow(Math.Max(1, gateMetres) / 25, config.GateHoldSizeExponent);

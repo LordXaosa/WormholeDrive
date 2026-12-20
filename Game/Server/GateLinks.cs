@@ -1,11 +1,14 @@
 using Keen.Game2.Simulation.GameSystems.Factions;
 using Keen.Game2.Simulation.GameSystems.Ownership;
+using Keen.Game2.Simulation.GameSystems.Permissions;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.VRage.Core;
 using Keen.VRage.Core.Game.Components;
 using Keen.VRage.Core.Game.Data;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Utils;
 using SE2Core;
 using WormholeDrive.Game.Drive;
 using WormholeDrive.Rules;
@@ -26,13 +29,13 @@ internal sealed class GateLinks(Session session, Func<WormholeConfig> config, Pl
 
     public static bool OnStation(WormholeDriveComponent drive) => Travellers.IsStatic(drive.Grid.Entity);
 
-    /// <summary>Drives another can link to: on stations, working, shared with it, near enough.</summary>
+    /// <summary>Drives another can link to: on stations, near enough, and its owner's to use.</summary>
     public IEnumerable<(WormholeDriveComponent Drive, double Km)> Reachable(WormholeDriveComponent from, IEnumerable<WormholeDriveComponent> drives)
     {
         Vector3D here = from.Entity.Data.GetWorldTransform().Position;
         foreach (WormholeDriveComponent other in drives)
         {
-            if (other == from || !OnStation(other) || !CanGate(other, config()) || other.GateId == from.GateId || !Shared(from, other))
+            if (other == from || !OnStation(other) || !CanGate(other, config()) || other.GateId == from.GateId || !MayUse(from, other))
                 continue;
             double km = (other.Entity.Data.GetWorldTransform().Position - here).Length() / 1000;
             if (km <= config().StationMaxKm)
@@ -51,6 +54,8 @@ internal sealed class GateLinks(Session session, Func<WormholeConfig> config, Pl
             why = $"{to.Name} isn't working (no power, damaged or turned off).";
         else if (to.GateOpen)
             why = $"{to.Name} is already linked to another station.";
+        else if (to.Heat.Hot)
+            why = $"The core of {to.Name} is still hot: {to.Heat.Degrees:N0}°.";
         else if (Standing() is var standing && (!Apart.Clear(a.Centre, from.GateMetres / 2, standing) || !Apart.Clear(b.Centre, to.GateMetres / 2, standing)))
             why = "Another wormhole stands where this gate would open, here or at the other station.";
         else if (km > rules.StationMaxKm)
@@ -81,8 +86,34 @@ internal sealed class GateLinks(Session session, Func<WormholeConfig> config, Pl
         return (at.Position + forward * Math.Max(config().MetresAhead, past + radius + 20), forward);
     }
 
-    /// <summary>The same owner, or owners in the same faction.</summary>
-    private bool Shared(WormholeDriveComponent a, WormholeDriveComponent b) => Allied(session, a.Grid.Entity, b.Grid.Entity);
+    private static readonly StringId FullUse = StringId.Get("Unrestricted");
+
+    /// <summary>
+    /// Whether the owner of one station may use the drive on another, by the game's own rule: it is theirs, or their faction's, or the
+    /// block itself is shared with everyone. A link takes that station's power and coolant, so nothing less than full use will do.
+    /// </summary>
+    private bool MayUse(WormholeDriveComponent from, WormholeDriveComponent other)
+    {
+        if (Allied(session, from.Grid.Entity, other.Grid.Entity))
+            return true;
+        try
+        {
+            return from.Grid.Entity.TryGet<OwnershipComponent>() is { } owned && other.Entity.TryGet<BlockPermissionsComponent>() != null
+                && session.TryGet<PermissionsSessionComponent>()?.CanUseBlockAction(other.Entity, other.Grid.Entity, owned.Owner, FullUse) == true;
+        }
+        catch (Exception ex)
+        {
+            if (!_toldAccess)
+                Log.Write($"Whether {from.Name} may use {other.Name} couldn't be told, so it may not: {ex.Message}");
+            _toldAccess = true;
+            return false;
+        }
+    }
+
+    private bool _toldAccess;
+
+    /// <summary>Whether two drives that are linked still may be: either one's owner may use the other.</summary>
+    public bool StillShared(WormholeDriveComponent a, WormholeDriveComponent b) => MayUse(a, b) || MayUse(b, a);
 
     /// <summary>Whether two grids belong to one player, or to two in the same faction.</summary>
     public static bool Allied(Session session, Entity a, Entity b)

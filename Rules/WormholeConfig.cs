@@ -143,7 +143,7 @@ public sealed record WormholeConfig
     public double HeatPer1000Km { get; init; } = 500;
     /// <summary>Degrees a second that an open wormhole goes on adding, for each MW that holds it (ShipHold..., before its width is counted).</summary>
     public double HoldHeatPerMW { get; init; } = 0.1;
-    /// <summary>The same for each end of a station gate (GateHold...), where station drives need cooling.</summary>
+    /// <summary>The same for a station gate (GateHold...), shared by its two drives, where station drives need cooling.</summary>
     public double StationHoldHeatPerMW { get; init; } = 0.005;
     public double CriticalHeat { get; init; } = 2000;
     /// <summary>Degrees the coolant takes away each second.</summary>
@@ -197,6 +197,8 @@ public sealed record WormholeConfig
     public bool GateIdleSaving { get; init; }
     public double GateIdleReduction { get; init; } = 75;
     public double GateIdleSeconds { get; init; } = 30;
+    /// <summary>For servers where something pauses stations no player is near (the game itself doesn't): a drive whose station stands still counts as giving its half of the gate's power. Its coolant is used on.</summary>
+    public bool KeepPausedGates { get; init; }
 
     /// <summary>How often, in seconds, a drive whose panel someone has open looks again at what it needs and what there is.</summary>
     public double PanelCheckSeconds { get; init; } = 1;

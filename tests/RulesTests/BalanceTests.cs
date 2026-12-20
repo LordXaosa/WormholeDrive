@@ -14,7 +14,7 @@ public class BalanceTests
     public void A_station_gate_takes_far_more_than_a_ships_wormhole_of_its_size(double km, double metres)
     {
         Assert.True(Price.ToOpenGate(km, metres) >= 2.9 * Price.ToOpen(km, metres));
-        Assert.True(2 * Price.ToHoldGate(km, metres) > 3 * Price.ToHold(km, metres), "both ends together");
+        Assert.True(Price.ToHoldGate(km, metres) > 2.4 * Price.ToHold(km, metres), "both stations together");
     }
 
     [Fact]

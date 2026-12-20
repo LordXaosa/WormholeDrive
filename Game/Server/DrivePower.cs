@@ -22,30 +22,26 @@ internal sealed class DrivePower(WormholeDriveComponent drive, WormholeConfig co
         double kj = kwh * PowerPrice.KilojoulesPerKwh;
         double own = Math.Min(kj, drive.StoredKj);
         drive.StoredKj -= own;
-        kj -= own;
+        FromBatteries(kj - own);
+        return true;
+    }
+
+    /// <summary>Takes up to so many kJ out of the batteries. How many it got.</summary>
+    public double FromBatteries(double kj)
+    {
+        double left = kj;
         foreach (ResourceContainerComponent battery in kj > 0 ? Batteries() : [])
         {
-            FixedPoint take = FixedPoint.Min((FixedPoint)kj, battery.CurrentChargeValue);
+            FixedPoint take = FixedPoint.Min((FixedPoint)left, battery.CurrentChargeValue);
             if (take <= 0)
                 continue;
             // Writing it marks it changed; the battery's own update then empties its cells to match.
             battery.ResourceEntity.GetWritePtr<ResourceContainerComponent.ResourceContainerData>().CurrentChargeValue -= take;
-            kj -= (double)take;
-            if (kj <= 0)
+            left -= (double)take;
+            if (left <= 0)
                 break;
         }
-        return true;
-    }
-
-    /// <summary>Uses up charge for the time that passed, at a power in kW. False once it ran dry.</summary>
-    public bool Burn(double kilowatts, double seconds)
-    {
-        drive.StoredKj -= kilowatts * seconds;
-        if (drive.StoredKj >= 0)
-            return true;
-        double missingKwh = -drive.StoredKj / PowerPrice.KilojoulesPerKwh;
-        drive.StoredKj = 0;
-        return config.DrainBatteries && TryTake(missingKwh);
+        return Math.Max(0, kj - left);
     }
 
     /// <summary>Gives back what wasn't used after all, as far as there is room for it.</summary>
@@ -57,8 +53,11 @@ internal sealed class DrivePower(WormholeDriveComponent drive, WormholeConfig co
     public void Charge(double holdKw)
     {
         drive.StoredKj = Math.Max(drive.StoredKj, 0); // what it holds for a longer jump isn't lost when a shorter one is set
-        bool full = drive.StoredKj >= CapacityKj - 1;
-        drive.SetChargeRate((full ? 0 : config.ChargeMW * 1000) + holdKw);
+        double capacity = CapacityKj;
+        bool full = drive.StoredKj >= capacity - 1;
+        // (What it asks for to hold a gate may be more than it has to give, while the other station does its part after all: then it stops asking until that is used up.)
+        drive.Brimful = holdKw > 0 && drive.StoredKj > (drive.Brimful ? 1 : 1.05) * capacity;
+        drive.SetChargeRate(drive.Brimful ? 0 : (full ? 0 : config.ChargeMW * 1000) + holdKw);
     }
 
     private List<ResourceContainerComponent> Batteries()

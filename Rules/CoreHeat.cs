@@ -29,7 +29,7 @@ public sealed class CoreHeat(WormholeConfig rules)
     /// </summary>
     public double Holding(double kilometres) => Bearable(rules.HoldHeatPerMW * (rules.ShipHoldBaseMW + rules.ShipHoldMWPer1000Km * Math.Max(0, kilometres) / 1000));
 
-    /// <summary>The same for each end of a station gate.</summary>
+    /// <summary>The same for a station gate, shared by the cores of its two drives.</summary>
     public double HoldingGate(double kilometres) => Bearable(rules.StationHoldHeatPerMW * (rules.GateHoldBaseMW + rules.GateHoldMWPer1000Km * Math.Max(0, kilometres) / 1000));
 
     /// <summary>What is still to come, in degrees, until it is cold again.</summary>

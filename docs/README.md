@@ -134,9 +134,9 @@ never opens. (`ExitOpensLate`)
 A wormhole can't be opened inside a planet's gravity, or if a planet or its gravity lies anywhere along the way.
 
 **A station gate** opens in front of each of the two drives, past the edge of each station. Ships go in from their own
-station's side and come out on the far side of the other gate, so arrivals never meet ships going in. A gate draws power
-at both ends for as long as it is open, closes if either drive runs dry or stops working, and opens again by itself when
-the world is loaded.
+station's side and come out on the far side of the other gate, so arrivals never meet ships going in. A gate takes power
+from both stations for as long as it is open, closes when the two together run dry, and opens again by itself when the world is
+loaded.
 
 ## Power and balance
 
@@ -211,7 +211,7 @@ need cooling too (see below).
   wheels and people are pushed gently aside instead.
 
 **Station gates** stand for good and work both ways, and take far more for it: three times the power of a ship's wormhole as long and as wide
-to open, and then this much **at each end**, for as long as they stand:
+to open, and then, for as long as they stand:
 
 | Distance | 25 m gate | 50 m gate | 100 m gate |
 |---|---|---|---|
@@ -220,15 +220,22 @@ to open, and then this much **at each end**, for as long as they stand:
 | 4,000 km | 84 MW | 238 MW | 672 MW |
 
 With `StationCooling` (on in a new config.json; a server that had gates before 0.8.1 keeps it off until its admin switches it on) a gate
-also uses coolant at each end, all the time, ice or hydrogen:
+also uses coolant all the time, ice or hydrogen:
 
 | Distance, an hour | 25 m gate | 50 m gate | 100 m gate |
 |---|---|---|---|
-| 500 km | 1.7 t / 6,100 L | 2.4 t / 8,627 L | 3.4 t / 12,200 L |
-| 1,000 km | 2.4 t / 8,714 L | 3.5 t / 12,324 L | 4.9 t / 17,428 L |
-| 4,000 km | 6.8 t / 24,400 L | 9.7 t / 34,507 L | 13.7 t / 48,800 L |
+| 500 km | 1.7 t / 6,100 L | 2.4 t / 8,600 L | 3.4 t / 12,200 L |
+| 1,000 km | 2.4 t / 8,700 L | 3.5 t / 12,300 L | 4.9 t / 17,400 L |
+| 4,000 km | 6.8 t / 24,400 L | 9.7 t / 34,500 L | 13.7 t / 48,800 L |
 
-A gate that runs out of coolant sounds its alarm and then **shuts itself down** before its core goes critical (`GateFailsafe`), so nobody
+**That is for the whole gate: its two stations share it, half each.** It takes a drive on both, but when one of them runs short of power, is
+switched off or has no coolant left, the other takes over whatever it leaves, and gives it back when it can again. The gate goes out only
+when the two together can't keep it, or one of the two drives is gone.
+
+**Which stations can be linked:** yours, those of your faction, and any whose owner has shared the drive there with everyone. If that ends,
+the gate closes after half a minute.
+
+A gate with no coolant left at either end sounds its alarm and then **shuts itself down** before its core goes critical (`GateFailsafe`), so nobody
 comes home to a crater.
 
 An admin can let the players' gates off part of it: `GatePowerReduction` and `GateCoolantReduction` (percent). With `GateIdleSaving` a gate
@@ -284,12 +291,13 @@ console and log say `PROBLEM:` with the line and what is wrong, and in your own 
 | `PassThroughBystanders` | true | Ships going through pass through ships behind the opening. Off: they only push them aside |
 | `Cooling` | "either" | `"either"`: each drive's panel says which, with the other as a backup. `"hydrogen"` or `"ice"`: only that, for everyone. `"off"`: no heat at all, only the wait of `CooldownSeconds` |
 | `StationCooling` | true | Whether the station drives players build need cooling, for as long as their gate stands. Never the gates of `StationGateNetwork` |
-| `GateFailsafe` | true | A gate that runs out of coolant shuts itself down in time. Off: its core goes critical like a ship's |
+| `GateFailsafe` | true | A gate with no coolant left at either end shuts itself down in time. Off: its core goes critical like a ship's |
 | `GatePowerReduction` / `GateCoolantReduction` | 0 / 0 | How much less power, and coolant, players' station gates take, in percent (0 = full, 50 = half, 100 = none) |
 | `GateIdleSaving`, `GateIdleReduction`, `GateIdleSeconds` | false, 75, 30 | Whether a gate nobody is using takes less, by how many percent, and after how many seconds without anyone |
+| `KeepPausedGates` | false | For servers where something pauses stations no player is near (the game itself doesn't). A station that stands still then counts as giving its half of the power, and its coolant is used on. Off: its gate goes on from what its drive holds, then from the other station. The log says when a station stands still |
 | `PanelCheckSeconds` | 1 | How often the details beside an open drive panel are looked at again (0.5 to 60) |
 | `HeatBase`, `HeatPer1000Km`, `CriticalHeat` | 150, 500, 2000 | Degrees a wormhole adds as it opens, and where the core goes critical |
-| `HoldHeatPerMW` / `StationHoldHeatPerMW` | 0.1 / 0.005 | Degrees a second it goes on adding while it is open, for each MW that holds it (a ship's, and each end of a gate where station drives are cooled) |
+| `HoldHeatPerMW` / `StationHoldHeatPerMW` | 0.1 / 0.005 | Degrees a second it goes on adding while it is open, for each MW that holds it (a ship's, and a station gate's where those are cooled) |
 | `CoolingPerSecond`, `HydrogenPerDegree`, `IcePerDegree` | 10, 25, 7 | How fast it cools, and what a degree costs in litres or in ice, for a wormhole `OpenReferenceMetres` wide (0 = nothing) |
 | `CoolantSizeExponent` | 0.5 | How much a wormhole's width counts for that: x (width/reference)^this (0 = not at all) |
 | `CoolantWarning` | true | A drive whose ship hasn't enough coolant warns first, and opens when told to a second time |
@@ -308,7 +316,7 @@ console and log say `PROBLEM:` with the line and what is wrong, and in your own 
 | `OpenBaseMWh`, `OpenMWhPer1000Km`, `OpenDistanceExponent`, `OpenReferenceMetres`, `OpenSizeExponent` | 0.25, 1.25, 1.2, 60, 0.75 | Opening cost: (base + per1000 x (km/1000)^exponent) x (width/reference)^sizeExponent |
 | `ShipHoldBaseMW`, `ShipHoldMWPer1000Km`, `ShipHoldSizeExponent` | 10, 20, 1 | What a ship's wormhole draws while it stands open: (base + per1000 x km/1000) x (width/reference)^exponent |
 | `GateOpenCostFactor` | 3 | Gate opening cost compared to a ship's |
-| `GateHoldBaseMW`, `GateHoldMWPer1000Km`, `GateHoldSizeExponent` | 12, 18, 1.5 | Gate upkeep at each end: (base + per1000 x km/1000) x (size/25)^exponent |
+| `GateHoldBaseMW`, `GateHoldMWPer1000Km`, `GateHoldSizeExponent` | 12, 18, 1.5 | Gate upkeep, shared by its two stations: (base + per1000 x km/1000) x (size/25)^exponent |
 
 ### Debug
 

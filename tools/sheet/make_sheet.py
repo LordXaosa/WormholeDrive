@@ -26,7 +26,7 @@ DRIVES = [
         ("Reach", "2,000 km"), ("Time inside", "10 s for each 1,000 km"), ("Ships", "up to 400 m wide"), ("Charge for 2,000 km, 100 m ring", f"{opening(2000, 100):.1f} MWh"), ("Charges with", "20 MW"),
         ("Cooling after that", f"{coolant(2000, 100) * 25:,.0f} L hydrogen or {coolant(2000, 100) * 7:,.0f} ice")]),
     dict(key="Station", name="Station drive", block="Wormhole Station Drive", icon="block_gravity_generator_5m", size="5 m", facts=[
-        ("Reach", "4,000 km, station to station"), ("Time inside", "10 s for each 1,000 km"), ("Gate", "10 to 200 m wide"), ("Opens a 25 m gate over 4,000 km for", f"{gate_open(4000, 25):.1f} MWh"), ("And holds it with", "84 MW at each end"), ("Needs", "a station drive at both ends"), ("Cooling at each end", "ice or hydrogen, all the time (the server may have it off)")]),
+        ("Reach", "4,000 km, station to station"), ("Time inside", "10 s for each 1,000 km"), ("Gate", "10 to 200 m wide"), ("Opens a 25 m gate over 4,000 km for", f"{gate_open(4000, 25):.1f} MWh"), ("And holds it with", "84 MW, shared by the two stations"), ("Needs", "a station drive at both ends"), ("Cooling", "ice or hydrogen, all the time, shared too (the server may have it off)")]),
 ]
 parts, ores = [], []
 for d in DRIVES:
