@@ -42,7 +42,12 @@ namespace WormholeDrive.Game.Effects
         public uint State;
         public TunnelAnchor Anchor => (TunnelAnchor)(BitConverter.SingleToUInt32Bits(Size) & 3);
         public int Stretches => (int)((BitConverter.SingleToUInt32Bits(Size) >> 2) & 63);
-        public double Held => (State >> 18) / 160.0 * ((int)Anchor < 2 ? -1 : 1);
+        /// <summary>How old the ripple over an end is.</summary>
+        public double? Ripple => Stretches == 0 && (State & 0x3FFFF) != 0 ? ((State & 0x3FFFF) - 1) / 1024.0 : null;
+        /// <summary>The ship is back in the world, and the last field says how far the light in the exit has cleared.</summary>
+        public bool Landed => (BitConverter.SingleToUInt32Bits(Size) & 0x20FC) == 0x2000;
+        public double? Cleared => Landed ? (State >> 18) / 16383.0 : null;
+        public double Held => Landed ? 0 : (State >> 18) / 160.0 * ((int)Anchor < 2 ? -1 : 1);
         public void Show(Vector3D at, Vector3D axis, float size, uint state) => (At, Axis, Size, State, Shown) = (at, axis, size, state, true);
         public void Hide() => Shown = false;
         public void Dispose() => Shown = false;

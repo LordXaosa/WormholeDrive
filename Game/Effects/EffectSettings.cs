@@ -24,6 +24,10 @@ public sealed class EffectSettings
     public float Rumble { get; set; } = 1f;
     /// <summary>The faint blue light as you pass a mouth, 0 to 1. Lower it if flashes bother you.</summary>
     public float Flash { get; set; } = 1f;
+    /// <summary>How long the white light in an exit takes to clear once the ship is back in the world, in seconds. Near the opening it is gone in any case.</summary>
+    public float ExitFade { get; set; } = 0.9f;
+    /// <summary>Leaves out the markers on the screen (places, signals, ore) while the view is in the tunnel.</summary>
+    public bool HideMarkers { get; set; } = true;
     /// <summary>How far round the exit this game loads the world while you are still in the tunnel, in km. 0 turns that off.</summary>
     public float LoadAheadKm { get; set; } = 4f;
     /// <summary>Steps of the march through the clouds, 8 to 64. Lower it if wormholes cost too many frames.</summary>
@@ -56,6 +60,7 @@ public sealed class EffectSettings
         ViewStretch = In(ViewStretch, 0, 2, d.ViewStretch);
         Rumble = In(Rumble, 0, 3, d.Rumble);
         Flash = In(Flash, 0, 2, d.Flash);
+        ExitFade = In(ExitFade, 0, 10, d.ExitFade);
         LoadAheadKm = In(LoadAheadKm, 0, 20, d.LoadAheadKm);
         Steps = Math.Clamp(Steps, 8, 64);
         Colour = Colour is { Length: 3 } c ? c.Select((v, i) => In(v, 0, 1, d.Colour[i])).ToArray() : d.Colour;

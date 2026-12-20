@@ -138,6 +138,8 @@ public static class SettingNotes
             ("LightStrength", "Light that wormholes cast around them (0 to 10). 0 = off."),
             ("Streamers", "Faint trails behind your ship in the tunnel (0 to 3). 0 = off."),
             ("Colour", "Colour of the ring: red, green and blue, each 0 to 1."),
+            ("ExitFade", "How long the white light in an exit takes to clear, in seconds (0 to 10). Lower = you see the other side sooner."),
+            ("HideMarkers", "true = no GPS, signal or ore markers on your screen while you are in the tunnel. They come back as you leave it."),
             ("Steps", "Detail of the clouds (8 to 64). Lower it for more frames per second."),
             ("SimpleMaterial", "true = plain discs instead of the full effect. Only for graphics problems.")),
         Group("Comfort and sound", "Turn these down if the effects are too much.",

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using WormholeDrive.Game.Effects;
 using WormholeDrive.Rules;
 using Xunit;
 
@@ -63,6 +64,18 @@ public class UpdateKeepsSettingsTests
             JsonObject after = Object(WormholeConfig.Parse(file.ToJsonString()).ToJson());
             Assert.True(after[name]!.ToJsonString() == file[name]!.ToJsonString(), $"{name}: {file[name]!.ToJsonString()} became {after[name]!.ToJsonString()}");
         }
+    }
+
+    [Fact]
+    public void The_players_own_file_gets_what_is_new_and_keeps_the_rest()
+    {
+        const string old = """{ "Brightness": 1.5, "Colour": [0.35, 0.68, 1], "Volume": 0.25, "Comments": true, }""";
+        Assert.True(NewSettings.MissingFrom(old, SettingNotes.Effects));
+        var format = new JsonSerializerOptions { WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+        string written = JsonSerializer.Deserialize<EffectSettings>(old, format)!.ToJson(format);
+        Assert.False(NewSettings.MissingFrom(written, SettingNotes.Effects)); // and so it is written once only
+        JsonObject after = Object(written);
+        Assert.Equal((1.5, 0.25, 0.35, 0.9), ((double)after["Brightness"]!, (double)after["Volume"]!, (double)after["Colour"]![0]!, (double)after["ExitFade"]!));
     }
 
     [Fact]

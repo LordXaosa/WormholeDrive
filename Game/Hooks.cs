@@ -28,6 +28,7 @@ internal static class Hooks
     public static Feature SpeedLines = null!;
     public static Feature Seamless = null!;
     public static Feature Outline = null!;
+    public static Feature NoMarkers = null!;
     public static Feature Details = null!;
     public static Feature Hotbar = null!;
     public static Feature Dangers = null!;
@@ -80,8 +81,8 @@ internal static class Hooks
         });
         Camera = Feature.Define("Steady camera in wormholes (players)", f =>
         {
-            f.Postfix("Keen.Game2.Client.GameSystems.PlayerControl.PlayerInput.InputHandlers.CockpitInputHandlerComponent", "CheckVisibility", typeof(Hooks), nameof(SteadyMode));
-            f.Postfix("Keen.Game2.Client.GameSystems.CameraSystems.Adapters.CubeGridThirdPersonAdapterComponent", "get_EnableTargetBased", typeof(Hooks), nameof(SteadyMode));
+            f.Postfix("Keen.Game2.Client.GameSystems.PlayerControl.PlayerInput.InputHandlers.CockpitInputHandlerComponent", "CheckVisibility", typeof(Hooks), nameof(SteadySeat));
+            f.Postfix("Keen.Game2.Client.GameSystems.CameraSystems.Adapters.CubeGridThirdPersonAdapterComponent", "get_EnableTargetBased", typeof(Hooks), nameof(SteadyView));
         });
         Seamless = Feature.Define("Unbroken picture through wormholes (players)", f =>
         {
@@ -93,6 +94,8 @@ internal static class Hooks
         {
             f.Postfix("Keen.Game2.Client.GameSystems.CameraSystems.CameraMovementEffectsComponent", "OnUpdateCameraMovementEffect", typeof(Hooks), nameof(AfterSpeedLines));
         });
+        NoMarkers = Feature.Define("No markers in the tunnel (players)", f =>
+            f.Prefix("Keen.Game2.Client.GameSystems.GPS.GPSMarkerRenderSessionComponent", "DrawHUDMarkers", typeof(Hooks), nameof(DrawsMarkers)));
         Outline = Feature.Define("Outline of where a station gate opens (players)", f =>
         {
             const string Lines = "Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent";
@@ -155,9 +158,14 @@ internal static class Hooks
         __result = made;
     }
 
+    /// <returns>Whether the game goes on to draw its markers.</returns>
+    private static bool DrawsMarkers() => NoMarkers?.On != true || !ClientHooks.MarkersHidden();
+
     private static void AfterLinesReady(object __instance) => Outline.Run(() => ClientHooks.Lines(__instance));
 
-    private static void SteadyMode(object __instance, ref bool __result) => __result = Client.CameraMode.Steady(__instance, __result);
+    private static void SteadySeat(object __instance, ref bool __result) => __result = Client.CameraMode.SeatSteers(__instance, __result);
+
+    private static void SteadyView(object __instance, ref bool __result) => __result = Client.CameraMode.ViewFollows(__instance, __result);
 
     private static void AfterSpeedLines(object? ____movementEffectHandle) => SpeedLines.Run(() => ClientHooks.SpeedLines(____movementEffectHandle));
 

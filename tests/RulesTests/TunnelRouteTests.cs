@@ -50,6 +50,17 @@ public class TunnelRouteTests
         Assert.True(TunnelRoute.PackRipple(Wake.Seconds - 0.001) < 1 << 18);
     }
 
+    [Fact]
+    public void On_the_way_out_the_shader_is_told_the_ripple_and_how_far_the_light_has_cleared()
+    {
+        uint state = TunnelRoute.PackOut(2.5, 0.4);
+        Assert.Equal(TunnelRoute.PackRipple(2.5), state & 0x3FFFF);
+        Assert.Equal(0.4, (state >> 18) / 16383.0, 3);
+        Assert.Equal((0u, 16383u), (TunnelRoute.PackOut(null, -1) >> 18, TunnelRoute.PackOut(null, 9) >> 18));
+        Assert.Equal((0, 0.5, 1), (TunnelRoute.Cleared(0, 0.9), TunnelRoute.Cleared(0.45, 0.9), TunnelRoute.Cleared(3, 0.9)));
+        Assert.Equal(1, TunnelRoute.Cleared(0, 0)); // no fade at all
+    }
+
     [Theory]
     [InlineData(10), InlineData(62.3), InlineData(987)]
     public void The_size_carries_what_the_tunnel_stands_on(double radius)

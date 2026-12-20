@@ -31,6 +31,7 @@ struct WormholeLook
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
     float clearAt;       // how far before the exit ships are back in the world, in radii (Rules/Doorway.cs Deep); 0 = always
+    float cleared;       // how far the light in the exit has cleared since the ship was put back into the world, 0..1; below 0 = it isn't yet
     float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
 };
@@ -697,8 +698,9 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
             float soft = 0.006 + 0.0018 * t;
             hole = smoothstep(R + soft, R - soft, r);
             // The exit from afar is only light: what lies beyond it isn't round the ship yet, and the sky that is there instead is
-            // another. It clears as the ship comes up to it, once it is really there (Doorway.Deep), and shows where it leads.
-            float bright = ray.z > 0.0 && look.clearAt > 0.0 ? smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, frontZ - origin.z + 0.6 * r) : 0.0;   // (from its middle outwards)
+            // another. Once it is really there (Doorway.Deep) the light clears from its middle outwards and shows where it leads.
+            float bright = ray.z > 0.0 && look.clearAt > 0.0 ? smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, frontZ - origin.z + 0.6 * r) : 0.0;   // (by nearness, at the latest)
+            if (look.cleared >= 0.0) bright = min(bright, 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, look.cleared));
             if (bright > 0.0)
             {
                 // Rays of it streaming out of the middle, where it is white, into the tunnel's own colour by the ring.

@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.5</p>
+    <p class="ver">For version 0.8.6</p>
   </header>
 
   <section id="start">
@@ -213,6 +213,8 @@
       <li>Ships that take the same wormhole share the tunnel. They keep their distance and come out one after the other.</li>
       <li>The exit opens shortly before the first ship reaches it. If nobody goes in, it never opens.</li>
       <li>On a short jump the first ship may stay a few seconds longer, so its exit is ready.</li>
+      <li>GPS and signal markers are hidden while you are in the tunnel, and come back as you leave it. Your own marker settings are not changed.</li>
+      <li>The exit is white light from far away. Once your ship is back in normal space, it clears from the middle and you see the other side. <code>ExitFade</code> in <a href="#effects">effects.json</a> sets how fast.</li>
       <li>You come out as fast as you went in, and never slower than 50 m/s.</li>
     </ul>
     <p>If the server saves or restarts during a trip, your ship carries on when the world is back.</p>
@@ -475,6 +477,8 @@
 <div class="setting"><dt>LightStrength<span>1</span></dt><dd>Light that wormholes cast around them (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>Streamers<span>1</span></dt><dd>Faint trails behind your ship in the tunnel (0 to 3). 0 = off.</dd></div>
 <div class="setting"><dt>Colour<span>[0.316, 0.648, 1]</span></dt><dd>Colour of the ring: red, green and blue, each 0 to 1.</dd></div>
+<div class="setting"><dt>ExitFade<span>0.9</span></dt><dd>How long the white light in an exit takes to clear, in seconds (0 to 10). Lower = you see the other side sooner.</dd></div>
+<div class="setting"><dt>HideMarkers<span>true</span></dt><dd>true = no GPS, signal or ore markers on your screen while you are in the tunnel. They come back as you leave it.</dd></div>
 <div class="setting"><dt>Steps<span>28</span></dt><dd>Detail of the clouds (8 to 64). Lower it for more frames per second.</dd></div>
 <div class="setting"><dt>SimpleMaterial<span>false</span></dt><dd>true = plain discs instead of the full effect. Only for graphics problems.</dd></div>
 </dl></div>

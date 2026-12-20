@@ -105,6 +105,73 @@ public class RideTests
         return new Seen(time, inLane, tunnel.Shown, f.Moved?.Id, f.Crossed, f.Cut, toIn, toOut, off, radius, alive);
     }
 
+    /// <summary>The light in the exit clears from the moment the ship is back in the world, and never before: what shows through it must really be there.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(50)]
+    public void The_exit_shows_where_it_leads_as_soon_as_the_ship_is_there(double speed)
+    {
+        const double radius = 50, half = 6, seconds = 12;
+        MouthView entrance = new(new Vector3D(1e6, 2e5, -3e5), Way, radius), exit = new(new Vector3D(1e6, 2e5, -13e5), Way, radius);
+        MouthView? Mouths(long id) => id == 1 ? entrance : id == 2 ? exit : null;
+        var ride = new RideView(new FieldMaterial(), new SoundBoard(), null, 1f, exitFade: 1f);
+        TunnelView tunnel = TunnelView.Last!;
+        double deep = half + Doorway.Deep(radius), back = -20;
+        Vector3D lane = TransitLanes.PositionOf(7);
+        ride.Board(new BoardingNews(1, half, true));
+        ride.Tick(99.9, entrance.Stands + Way * (deep + back), Mouths, out _);
+        ride.Begin(new RideNews(9, 7, Way, 1, 2, -Way * deep, deep, radius, radius, speed, speed, 1000, seconds, 0));
+        for (double t = 0; t < seconds; t += Dt)
+        {
+            ride.Tick(100 + t, lane + Way * back, Mouths, out _);
+            Assert.True(tunnel.Cleared == null, $"{t:0.00} s into the trip");
+        }
+        for (double t = 0; t < 1.5; t += Dt)
+        {
+            ride.Tick(100 + seconds + t, exit.Stands + Way * (speed * t - deep + back), Mouths, out _);
+            Assert.True(tunnel.Shown && ride.InTunnel);
+            Assert.InRange(tunnel.Cleared!.Value - Math.Min(1, t), -0.01, 0.01);
+        }
+        ride.Tick(100 + seconds + 1.6, exit.Stands - Way, Mouths, out _);
+        Assert.True(ride.InTunnel);   // a metre short of the opening
+        ride.Tick(100 + seconds + 2.6, exit.Stands + Way, Mouths, out _);
+        Assert.False(ride.InTunnel);  // and a metre past it: the markers are back
+    }
+
+    /// <summary>The ripple on the exit's surface is there as the view goes through it, whatever the ship, and runs on without starting over.</summary>
+    [Theory]
+    [InlineData(50, 6, 50, 20)]      // a fighter
+    [InlineData(50, 6, 118, 20)]
+    [InlineData(150, 120, 50, 150)]  // a great ship, slow, seen from behind it
+    [InlineData(400, 300, 20, 350)]
+    [InlineData(60, 60, 50, -58)]    // from its bow
+    public void The_ripple_on_the_exit_lasts_until_the_view_is_through(double radius, double half, double speed, double behind)
+    {
+        const double seconds = 12;
+        MouthView entrance = new(new Vector3D(1e6, 2e5, -3e5), Way, radius), exit = new(new Vector3D(1e6, 2e5, -13e5), Way, radius);
+        MouthView? Mouths(long id) => id == 1 ? entrance : id == 2 ? exit : null;
+        var ride = new RideView(new FieldMaterial(), new SoundBoard(), null, 1f);
+        TunnelView tunnel = TunnelView.Last!;
+        double deep = half + Doorway.Deep(radius);
+        ride.Board(new BoardingNews(1, half, true));
+        ride.Begin(new RideNews(9, 7, Way, 1, 2, -Way * deep, deep, radius, radius, speed, speed, 1000, seconds, 0));
+        ride.Emerging = true;
+        for (double t = 0; t < seconds; t += Dt)
+            ride.Tick(100 + t, TransitLanes.PositionOf(7) - Way * behind, Mouths, out _);
+        double through = (deep + behind) / speed, last = 0, seenFor = 0;
+        for (double t = 0; t < Math.Min(through, 29) - Dt; t += Dt)
+        {
+            ride.Tick(100 + seconds + t, exit.Stands + Way * (speed * t - deep - behind), Mouths, out _);
+            Assert.True(ride.InTunnel, $"{t:0.0} of {through:0.0} s");
+            if (tunnel.Ripple is not { } age)
+                continue;
+            Assert.True(age >= last, $"it starts over {through - t:0.00} s before the view is through");
+            (last, seenFor) = (age, seenFor + Dt);
+        }
+        Assert.InRange(last, 1.0, 3.6);              // well under way, and far from dying away (5 s)
+        Assert.True(seenFor >= Math.Min(through - 0.1, Wake.Before - 0.1), $"seen for {seenFor:0.0} s");
+    }
+
     public static IEnumerable<object[]> Views() =>
         from v in new[] { (Name: "bow", Along: 50.0, Up: 4.0), ("middle", 0, 4), ("stern", -50, 4), ("chase", -110, 25), ("far chase", -200, 40), ("from ahead", 120, 20), ("far ahead", 160, 20) }
         from late in new[] { -1, 0, 6 }

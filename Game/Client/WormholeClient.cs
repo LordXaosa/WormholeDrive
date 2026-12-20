@@ -546,7 +546,7 @@ internal sealed class WormholeClient : IDisposable
     {
         _tunnelMaterial ??= FieldMaterial.Tunnel(_effects.Current);
         _darkMaterial ??= FieldMaterial.Tunnel(_effects.Current, dark: true);
-        return _ride ??= new RideView(_tunnelMaterial, _sounds, _session.Get<InGameUI>(), _effects.Current.Volume, _darkMaterial);
+        return _ride ??= new RideView(_tunnelMaterial, _sounds, _session.Get<InGameUI>(), _effects.Current.Volume, _darkMaterial, _effects.Current.ExitFade);
     }
 
     private static double _rushing;
@@ -667,6 +667,10 @@ internal sealed class WormholeClient : IDisposable
         }
         RideFrame frame = default;
         bool riding = _ride != null && _ride.Tick(now, eye, id => _mouths.GetValueOrDefault(id)?.View, out frame, LeadingShip(eye));
+        if (_ride?.InTunnel == true && _effects.Current.HideMarkers)
+            Markers.Hide();
+        else
+            Markers.Show();
         if (_ride?.Asking is { } lane)
             WormholeStories.AskRide(_session, lane).SkipWait();
         if (_ride != null && !riding)

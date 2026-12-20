@@ -23,5 +23,8 @@ internal static class ClientHooks
     public static void SpeedLines(object? effect) => Client.WormholeClient.SpeedLines(effect);
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static bool MarkersHidden() => Client.Markers.Hidden;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static void Unload(Session session) => Client.WormholeClient.Unload(session);
 }

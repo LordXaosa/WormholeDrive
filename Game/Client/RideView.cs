@@ -27,7 +27,7 @@ internal sealed class RideView : IDisposable
     private FieldMaterial? _darkMaterial;
     private readonly SoundBoard _sounds;
     private readonly InGameUI? _ui;
-    private readonly float _volume;
+    private readonly float _volume, _exitFade;
     private BoardingNews? _boarding;
     private RideNews? _ride;
     private Flight? _flight;
@@ -53,13 +53,14 @@ internal sealed class RideView : IDisposable
         _tunnel = new TunnelView(dark && _darkMaterial != null ? _darkMaterial : _material);
     }
 
-    public RideView(FieldMaterial material, SoundBoard sounds, InGameUI? ui, float volume, FieldMaterial? dark = null)
+    public RideView(FieldMaterial material, SoundBoard sounds, InGameUI? ui, float volume, FieldMaterial? dark = null, float exitFade = 0.9f)
     {
         (_material, _darkMaterial) = (material, dark);
         _tunnel = new TunnelView(material);
         _sounds = sounds;
         _ui = ui;
         _volume = volume;
+        _exitFade = exitFade;
     }
 
     /// <summary>The settings changed: the tunnel is made again with the new material.</summary>
@@ -106,6 +107,9 @@ internal sealed class RideView : IDisposable
 
     /// <summary>Set each frame: whether the player's eyes are inside a ship.</summary>
     public bool Indoors { get; set; }
+
+    /// <summary>The player's view is in the tunnel: from the entrance's opening to the exit's.</summary>
+    public bool InTunnel => _tunnel.Shown;
 
     /// <summary>The tunnel is left out of the picture for now (the benchmark).</summary>
     public bool Paused { get; set; }
@@ -366,6 +370,7 @@ internal sealed class RideView : IDisposable
 
     private double _outSince = double.NaN;
     private double _wokeExitAt = double.NaN;
+    private double _noseLead; // how long before the view the ship's nose comes to the exit, in seconds
     private Pose? _ship;
 
     /// <summary>
@@ -411,15 +416,22 @@ internal sealed class RideView : IDisposable
         if (behind && depth + shift < 0)
         {
             _outSince = double.NaN;
-            if (double.IsNaN(_wokeExitAt))
-                _wokeExitAt = now; // the ship punches through the exit horizon: run a wake across it, as a mouth ripples for any ship passing through
+            // The ship's nose sends a ripple over the surface, and the view is to see it running right up to the moment it goes through.
+            // By this one clock alone: the server's word of the touch comes in the middle of it, and would start it over.
+            double speed = Math.Max(1, _ride!.SpeedOut);
+            if (first)
+                _noseLead = Math.Max(0, -Doorway.Deep(exit.Radius) - depth) / speed;
+            if (double.IsNaN(_wokeExitAt) && -(depth + shift) / speed <= Math.Max(Wake.Before, _noseLead))
+                _wokeExitAt = now;
             _axis = exit.Axis;
             _radius = Math.Max(exit.Radius, off / Roomy);
             Lit = Daylight(depth + shift, _radius);
             Drone();
             // The server's ripple when it has reached us, otherwise one timed from the crossing, so the wave is seen from within whatever the netcode's timing.
-            uint ripple = TunnelRoute.PackRipple(exit.TouchedFor) is var served && served != 0 ? served : TunnelRoute.PackRipple(now - _wokeExitAt);
-            Draw(exit.Stands - exit.Axis * shift, TunnelAnchor.Exit, 0, ripple, 0, 0, exit.Axis);
+            double? ripple = double.IsNaN(_wokeExitAt) ? null : Wake.Lasting(now - _wokeExitAt);
+            // What lies beyond is really there from now on: the light in the opening clears at once, not only as the ship comes up to it.
+            _tunnel.Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true),
+                TunnelRoute.PackOut(ripple, TunnelRoute.Cleared(since, _exitFade)));
             frame = new RideFrame(_ride.Exit, null, false, false);
             return true;
         }
@@ -438,8 +450,8 @@ internal sealed class RideView : IDisposable
         return now - _leftLaneAt < 30 && (Emerging || now - _outSince < 1) && _ride != null;
     }
 
-    private void Draw(Vector3D at, TunnelAnchor anchor, double held, uint? ripple, int stretches, double t, Vector3D? axis = null) =>
-        _tunnel.Show(at, axis ?? _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0), ripple ?? TunnelRoute.Pack(t, held, stretches));
+    private void Draw(Vector3D at, TunnelAnchor anchor, double held, uint? ripple, int stretches, double t) =>
+        _tunnel.Show(at, _axis, TunnelRoute.PackSize(_radius, anchor, stretches, _route, Indoors, flies: _ride is { Flies: true } && stretches > 0), ripple ?? TunnelRoute.Pack(t, held, stretches));
 
     private void Drone()
     {

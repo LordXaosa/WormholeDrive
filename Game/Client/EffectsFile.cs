@@ -46,7 +46,7 @@ internal sealed class EffectsFile
             EffectSettings read = LenientJson.Read<EffectSettings>(text, Format, out IReadOnlyList<string> wrong);
             if (wrong.Count > 0)
                 Complain($"effects.json: {string.Join("; ", wrong)}. Everything else in it counts.");
-            else if (!text.Contains($"\"{nameof(EffectSettings.Comments)}\"", StringComparison.OrdinalIgnoreCase))
+            else if (NewSettings.MissingFrom(text, SettingNotes.Effects))
             {
                 // From before there was as much to set: the new settings are written in beside what the player has chosen.
                 File.WriteAllText(_path, read.ToJson(Format));

@@ -245,6 +245,7 @@ void __MaterialPixel(
     look.routeSeed = 0.0f;
     look.flies = 0.0f;
     look.clearAt = 0.0f;
+    look.cleared = -1.0f;
     // A new pattern every frame: the game's own anti-aliasing then blends it away.
     look.dither = frac(52.9829189f * frac(dot(input.PositionScreenSpace.xy, float2(0.06711056f, 0.00583715f))) + float(Engine_.FrameId & 255u) * 0.618034f);
 
@@ -345,9 +346,12 @@ void __MaterialPixel(
             float3 eye = p - ray * far1;
             // The box stands on an end of the tunnel while that is near, else on the ship. held: where the end is in the gas.
             uint stands = sizeBits & 3u;
-            float held = float(packed >> 18) / 160.0f * (stands < 2u ? -1.0f : 1.0f);
+            // (With nothing along the way and yet "flies": the ship is out in the world again, its box on the exit itself, and the
+            // field says how far the light in there has cleared. Rules/TunnelRoute.cs PackOut.)
+            bool landed = (sizeBits & 0x20FCu) == 0x2000u;
+            float held = landed ? 0.0f : float(packed >> 18) / 160.0f * (stands < 2u ? -1.0f : 1.0f);
             if ((stands & 1u) == 0u) eye.z += held;
-            bool far2 = (packed >> 18) >= 16383u;
+            bool far2 = !landed && (packed >> 18) >= 16383u;
             float backZ = stands < 2u && !far2 ? held : -1e4f, frontZ = stands >= 2u && !far2 ? held : 1e4f;
             float veil = 1.0f, hull = 0.0f;
             float3 p1 = eye + ray * solidAt;
@@ -366,7 +370,8 @@ void __MaterialPixel(
             look.cells = float((sizeBits >> 2) & 63u);
             look.routeSeed = float((sizeBits >> 8) & 15u);
             look.path = float(packed & 0x3FFFFu) / 32.0f;   // (Rules/TunnelRoute.cs PathSteps)
-            look.flies = (sizeBits & 0x2000u) != 0u ? 1.0f : 0.0f;
+            look.flies = (sizeBits & 0x2000u) != 0u && !landed ? 1.0f : 0.0f;
+            if (landed) look.cleared = float(packed >> 18) / 16383.0f;
             look.clearAt = Deep(entityInstanceCustomData.Scale);
             if (look.cells < 0.5f)
             {

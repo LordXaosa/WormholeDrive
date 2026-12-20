@@ -56,6 +56,17 @@ public static class TunnelRoute
         age is { } a && a >= 0 && a < Wake.Seconds ? (uint)Math.Round(a * 1024) + 1 : 0;
 
     /// <summary>
+    /// The same on the way out of an exit, with the ship back in the world: the ripple's age, and how far the light in the opening
+    /// has cleared since (bits 18-31, 0 to 1). The size then says so with "flies" though nothing lies along the way.
+    /// </summary>
+    public static uint PackOut(double? rippleAge, double cleared) =>
+        PackRipple(rippleAge) | (uint)Math.Round(Math.Clamp(Whole(cleared), 0, 1) * ((1 << 14) - 1)) << 18;
+
+    /// <summary>How far that light has cleared, from its middle outwards, this long after the ship was put back into the world.</summary>
+    /// <param name="fade">How long it takes, in seconds.</param>
+    public static double Cleared(double since, double fade) => fade > 0 ? Math.Clamp(Whole(since) / fade, 0, 1) : 1;
+
+    /// <summary>
     /// The tunnel's radius with its last 13 bits (a 1000th of it) saying what the mesh stands on (0-1), how many stretches may
     /// hold something (2-7) and which route (8-11), whether the viewer is inside a ship (12): the tunnel's light isn't laid
     /// over the cabin round them; and whether the ship flies the tunnel itself (13, <see cref="TunnelFlight"/>). Everything

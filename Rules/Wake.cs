@@ -13,6 +13,16 @@ public readonly record struct Wake(double X, double Y, double Age)
 
     public bool Running => Age >= 0 && Age < Seconds;
 
+    /// <summary>A ripple the viewer is yet to fly through is there at least this long before, so it is seen running.</summary>
+    public const double Before = 2.5;
+    private const double Oldest = 3.5;
+
+    /// <summary>
+    /// How old a ripple is shown that must last until the viewer is through, however long their ship is: it runs out as any other
+    /// at first, then slower and slower, and never dies away.
+    /// </summary>
+    public static double Lasting(double age) => Oldest * (1 - Math.Exp(-Math.Max(0, age) / Oldest));
+
     /// <summary>
     /// The size to send: bit 0 says a ripple runs, bits 1-4 and 5-8 say where. Bit 9: a ship is passing through, so what is
     /// behind the opening is in the tunnel. Bit 10: the viewer is of that ship, and sees it clearly in there.
