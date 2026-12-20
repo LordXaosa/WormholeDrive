@@ -649,7 +649,9 @@ internal sealed class WormholeClient : IDisposable
         Log.Write($"View: wormhole {id}, {(mouth.View.Backwards ? "back" : "front")}: the ship from {ship.Stern:0} to {ship.Bow:0} m in, the view {Vector3D.Dot(eye - mouth.View.Stands, way):0} m in, room {mouth.View.Room.Deep:0.0} radii, tunnel {(_ride?.InTunnel == true ? "shown" : "not shown")}.");
     }
 
-    /// <summary>The player's own ship with all that is joined to it, and what they steer or are.</summary>
+    /// <summary>The player's own ship with all that is joined to it, and what they steer or are. On foot, the ship they stand
+    /// in is theirs as much as when they sit in it (as <see cref="LeadingShip"/> and <see cref="OwnPassage"/> have it): never
+    /// taken for one that merely stands behind an opening.</summary>
     private HashSet<Entity> Own()
     {
         _own.Clear();
@@ -658,6 +660,12 @@ internal sealed class WormholeClient : IDisposable
         _own.Add(mine);
         if (mine.TryGet<CubeGridComponent>() is { } grid)
             _own.UnionWith(grid.GetAllGridsInShip());
+        else
+        {
+            Vector3D at = mine.Data.GetWorldTransform().Position;
+            foreach (Entity ship in _session.GetEntitiesOfType<CubeGridComponent>().Where(g => !g.Gone() && !Travellers.IsStatic(g) && Within(g, at, 2)).ToList())
+                _own.UnionWith(ship.Get<CubeGridComponent>().GetAllGridsInShip().Where(g => !Travellers.IsStatic(g)));
+        }
         return _own;
     }
 

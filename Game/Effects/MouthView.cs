@@ -208,11 +208,22 @@ internal sealed class MouthView : IDisposable
         float near = MathF.Min(reach, 20f);
         // (The flare is given every time: without it the light drops it.)
         _light.SetParameters(colour * (12f * near * near * strength), _shown ? _flare : null);
-        // About a third of sunlight in the opening itself, and what is left of that further out.
+        // About a third of sunlight in the opening itself, and what is left of that further out. A spotlight in this game always
+        // throws shadows (it has no switch for it, and only spotlights reach this far), so the flood takes no part in the lightning
+        // and eases in and out instead of snapping on as the viewer comes out of the opening: flashing, it would throw the shadow of
+        // everyone it lights out ahead of them and back with every bolt. (The light round the rim, which throws none, still flashes.)
         float open = (float)Math.Clamp(MouthCycle.Reach(stage, _cycle.Seed), 0, 1);
+        float steady = _shown ? (1f + 3f * (float)MouthCycle.Flare(stage)) * (1f - 0.5f * dark) * MathF.Max(0f, _settings.LightStrength) * open : 0f;
+        double since = double.IsNaN(_floodAge) ? 10 * FloodEase : Math.Clamp(age - _floodAge, 0, 0.5);
+        _floodAge = age;
+        _flood += (steady - _flood) * (float)(1 - Math.Exp(-since / FloodEase));
         foreach (SpotLightEntity flood in _floods)
-            flood.SetParameters(colour * (60f * _behind * _behind * open * strength), FloodAngle);
+            flood.SetParameters(colour * (60f * _behind * _behind * _flood), FloodAngle);
     }
+
+    private const double FloodEase = 0.35; // s
+    private float _flood;                  // how strongly the flood shines now, eased towards what the mouth would have
+    private double _floodAge = double.NaN; // the age it was last shown at
 
     /// <summary>
     /// The stage (0..2.6, bits 0-13), the seed (14-19), the bolt's direction (20-25) and life (26-31, 0 = none), in the bits
