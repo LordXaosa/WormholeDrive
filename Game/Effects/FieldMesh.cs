@@ -21,10 +21,13 @@ internal static class FieldMesh
     private const float Outer = 14f;   // WormholeField.hlsli SURFACE_OUTER
 
     /// <summary>The opening: a flat ring of triangles out to <see cref="Outer"/>. Its texture coordinates are its own x and y.</summary>
-    public static Mesh Opening(MaterialDefinition material)
+    /// <param name="plain">Only the disc inside the ring: the game's own material would fill all of it.</param>
+    public static Mesh Opening(MaterialDefinition material, bool plain = false)
     {
         Mesh mesh = Begin("WormholeOpening");
         ReadOnlySpan<float> rings = [0.001f, 0.5f, 0.9f, 1.05f, 1.2f, 1.45f, 1.8f, 2.3f, 3.0f, 4.0f, 5.2f, 6.6f, 8.2f, 10f, 12f, Outer];
+        if (plain)
+            rings = [0.001f, 0.5f, 1f];
         foreach (float radius in rings)
             AddRing(ref mesh, (cos, sin) => (new Vector3(radius * cos, radius * sin, 0f), Vector3.Backward), (p, _) => new Vector2(p.X, p.Y));
         return Finish(mesh, rings.Length, material);

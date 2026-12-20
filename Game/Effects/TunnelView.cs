@@ -43,7 +43,7 @@ internal sealed class TunnelView : IDisposable
     {
         var place = new WorldTransform(at, Facing(axis));
         _root.UpdateTransform(in place);
-        _box.SetEntityCustomData<SafeZoneMeshData>(new SafeZoneMeshData(size, new ColorSRGB { PackedValue = state }));
+        _box.SetEntityCustomData<SafeZoneMeshData>(new SafeZoneMeshData(size, new ColorSRGB { PackedValue = WormholeShaders.Available ? state : 0xFF7A3A12u }));
         if (!_shown)
             _box.SetRenderFlagsState(RenderFlags.Visible, true);
         _shown = true;

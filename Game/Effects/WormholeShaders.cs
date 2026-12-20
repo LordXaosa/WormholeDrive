@@ -1,40 +1,103 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using HarmonyLib;
-using Keen.VRage.Core.Project;
 using Keen.VRage.Library.Filesystem;
 using SE2Core;
 
 namespace WormholeDrive.Game.Effects;
 
 /// <summary>
-/// Lets the renderer read our HLSL from the plugin's Shaders folder, under a project id of our own. The renderer compiles it
-/// in the background the first time and keeps the result; a shader that fails to compile shows as the game's error material,
-/// never as a crash. Must be installed from the plugin's constructor: the renderer builds its list once, at start.
+/// Gives the renderer our HLSL, under a project id of our own. It comes out of the DLL itself, so it is always there and always
+/// the one this DLL was built with, whatever was copied or loaded along with it. The renderer compiles it in the background the
+/// first time and keeps the result; a shader that fails to compile shows as the game's error material, never as a crash.
+/// <para>The renderer builds its list of shader folders once, at start. Installed from the plugin's constructor we are in it
+/// from the beginning; a plugin loader that brings us in later finds it built, and we are added before anything of ours is drawn.</para>
 /// </summary>
 internal static class WormholeShaders
 {
     public static readonly Guid Project = new("5b0f1c52-7d7e-4a55-9b0b-6a9a3f5d1e01");
     public const string Pixel = @"wormhole\wormholepixel.hlsl";
 
-    private static IFileReader? _reader;
+    private static readonly IFileReader Reader = new Inside();
+    private static bool _added;
+    private static int _tries;
 
-    public static bool Available { get; private set; }
+    /// <summary>Why our shader can't be used; null while it can.</summary>
+    public static string? Why { get; private set; } = "the renderer hasn't started";
 
-    public static void Install(Harmony harmony, string projectFile)
+    /// <summary>Whether the renderer knows our shader. Asked before anything is drawn with it: puts it right if it can be.</summary>
+    public static bool Available
     {
-        Type? readers = Type.GetType("Keen.VRage.Render12.Resources.Shaders.ShaderFileReaderManager, VRage.Render12");
-        if (readers == null || LocalProjectLocator.GetProject(new FileInfo(projectFile)).Shaders is not { } shaders || !shaders.FileExists(Pixel))
+        get
         {
-            Log.Write("Cloud shader not installed (renderer changed or Shaders folder missing): using the game's own material.");
+            if (!_added && _tries < 5)
+            {
+                _tries++;
+                try
+                {
+                    AddLate();
+                }
+                catch (Exception ex)
+                {
+                    Why = ex.Message;
+                }
+                Log.Write(_added
+                    ? "The renderer had started before this plugin was loaded: the wormhole shader was added to it now."
+                    : $"The wormhole shader can't be used, try {_tries}: {Why}.");
+            }
+            return _added;
+        }
+    }
+
+    public static void Install(Harmony harmony)
+    {
+        if (Type.GetType("Keen.VRage.Render12.Resources.Shaders.ShaderFileReaderManager, VRage.Render12") is not { } readers)
+        {
+            Why = "this version of the game keeps its shaders another way";
             return;
         }
-        _reader = shaders;
         harmony.Patch(AccessTools.GetDeclaredConstructors(readers).Single(),
             postfix: new HarmonyMethod(typeof(WormholeShaders), nameof(AddReader)));
     }
 
     private static void AddReader(Dictionary<Guid, IFileReader> ____fileReadersByGuid)
     {
-        ____fileReadersByGuid[Project] = _reader!;
-        Available = true;
+        ____fileReadersByGuid[Project] = Reader;
+        (_added, Why) = (true, null);
+    }
+
+    private static void AddLate() =>
+        AddTo(Type.GetType("Keen.VRage.Render12.Core.CoreSystems, VRage.Render12") is { } core ? AccessTools.Field(core, "ShaderFileReaders")?.GetValue(null) : null);
+
+    /// <summary>The renderer's list is replaced by one with ours in it. (Not added to: its other threads are reading it.)</summary>
+    private static void AddTo(object? manager)
+    {
+        FieldInfo? list = manager == null ? null : AccessTools.Field(manager.GetType(), "_fileReadersByGuid");
+        if (list?.GetValue(manager) is not Dictionary<Guid, IFileReader> had)
+        {
+            Why = "the renderer's list of shaders wasn't found";
+            return;
+        }
+        list.SetValue(manager, new Dictionary<Guid, IFileReader>(had) { [Project] = Reader });
+        (_added, Why) = (true, null);
+    }
+
+    /// <summary>A folder with the one shader in it, as far as the renderer can tell; what that includes is the engine's own.</summary>
+    private sealed class Inside : IFileReader
+    {
+        public bool FileExists(string path) => path.Replace('/', '\\').Equals(Pixel, StringComparison.OrdinalIgnoreCase);
+        public bool DirectoryExists(string path) => path.Length == 0;
+        public IEnumerable<string> EnumerateFiles(string path, bool includeHiddenEntries = false) => [];
+        public IEnumerable<string> EnumerateDirectories(string path, bool includeHiddenEntries = false) => [];
+        public FileSystemEntryInfo GetInfo(string path, PathType type) => default;
+
+        public Stream OpenRead(string file, FileShare share = FileShare.Read, AdvancedFileOptions options = 0) =>
+            (FileExists(file) ? typeof(WormholeShaders).Assembly.GetManifestResourceStream("WormholePixel.hlsl") : null) ?? throw new FileNotFoundException(file);
+
+        public bool TryOpenReadSafeHandle(string file, [MaybeNullWhen(false)] out AccessHandle handle, FileShare share = FileShare.Read, AdvancedFileOptions options = 0)
+        {
+            handle = default;
+            return false; // it isn't a file: whoever asks for a handle falls back to OpenRead
+        }
     }
 }

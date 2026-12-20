@@ -281,7 +281,7 @@ internal sealed class WormholeClient : IDisposable
     private double _fillsUntil = double.NegativeInfinity;
 
     private long _updateTold;
-    private bool _updateShown;
+    private bool _updateShown, _shaderTold;
 
     private void Tick(CameraComponent camera)
     {
@@ -297,6 +297,14 @@ internal sealed class WormholeClient : IDisposable
             ui.DisplayNotification(new NotificationViewModel("WormholeDrive update",
                 $"{tag} is out (you have {UpdateChecker.Shared.Running?.ToString(3)}). Update in SE2 Plugin Loader or from GitHub; your server needs it too.", TimeSpan.FromSeconds(12)));
             Log.Write($"Update available: WormholeDrive {tag}. {UpdateChecker.ReleasePage}");
+        }
+        if (!_shaderTold && _mouths.Count > 0 && FieldMaterial.Plain(_effects.Current) && _session.Get<InGameUI>() is { } told)
+        {
+            _shaderTold = true;
+            if (!_effects.Current.SimpleMaterial)
+                told.DisplayNotification(new NotificationViewModel("WormholeDrive",
+                    "Your game couldn't take the wormhole graphics, so wormholes show as plain discs. They still work. Look for a newer WormholeDrive, then restart the game.", TimeSpan.FromSeconds(20)));
+            Log.Write($"Wormholes show as plain discs here: {(_effects.Current.SimpleMaterial ? "SimpleMaterial is on in effects.json" : WormholeShaders.Why)}.");
         }
         if (!_greeted)
         {
@@ -530,7 +538,7 @@ internal sealed class WormholeClient : IDisposable
     private void Stream(double now, Vector3D eye, bool riding)
     {
         EffectSettings settings = _effects.Current;
-        if (_streamers == null && (!riding || settings.Streamers <= 0 || settings.SimpleMaterial || !WormholeShaders.Available))
+        if (_streamers == null && (!riding || settings.Streamers <= 0 || FieldMaterial.Plain(settings)))
             return;
         Entity? ship = riding && _leading is { } led && !led.Gone() ? led : null;
         double wanted = riding && _ride is { } ride ? 1 - (ride.Lit ?? 1) : 0;

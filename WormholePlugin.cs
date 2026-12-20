@@ -49,11 +49,11 @@ public sealed class WormholePlugin : IPlugin, IDisposable
         try
         {
             // Must be in place before the renderer starts, which reads its shader folders once.
-            WormholeShaders.Install(_harmony, PluginPaths.Project);
+            WormholeShaders.Install(_harmony);
         }
         catch (Exception ex)
         {
-            Log.Write($"Cloud shader not installed, wormholes use the game's shield material: {ex.Message}");
+            Log.Write($"The wormhole shader wasn't installed at start, it is tried again when a wormhole shows: {ex.Message}");
         }
         _timer = new Timer(_ => Pump(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1));
     }

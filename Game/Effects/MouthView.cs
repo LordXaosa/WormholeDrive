@@ -48,7 +48,7 @@ internal sealed class MouthView : IDisposable
     private static readonly float[] Unstable = [1f, 0.63f, 0.32f], Blood = [0.68f, 0.10f, 0.14f];
     private const RenderFlags Flags = RenderFlags.Visible | RenderFlags.SkipCulling | RenderFlags.SkipFarPlaneCulling;
     private static readonly float[] Ember = [1f, 0.42f, 0.22f]; // square roots, as every colour here
-    private readonly bool _dark;
+    private readonly bool _dark, _plain;
     private bool _shown = true;
     private double _scale = 1;
     private Quaternion _turn;
@@ -87,7 +87,7 @@ internal sealed class MouthView : IDisposable
     /// <param name="axis">The way ships go through it.</param>
     public MouthView(Vector3D centre, Vector3D axis, MouthKind kind, MouthCycle cycle, MouthMaterials materials, EffectSettings settings, bool dark = false)
     {
-        _dark = dark;
+        (_dark, _plain) = (dark, FieldMaterial.Plain(settings));
         (FieldMaterial opening, FieldMaterial cards, FieldMaterial shroud) = materials.For(kind, dark);
         Stands = Centre = centre;
         Kind = kind;
@@ -104,7 +104,7 @@ internal sealed class MouthView : IDisposable
 
         RenderContracts render = RenderEngineComponent.Instance.RenderContracts;
         _root = render.CreateRootEntity("WormholeMouth", in place);
-        _openingMesh = FieldMesh.Opening(opening.Definition);
+        _openingMesh = FieldMesh.Opening(opening.Definition, _plain);
         _openingModel = render.CreateRuntimeModel(_openingMesh, RenderRuntimeDataType.Unknown);
         _opening = render.CreateModelEntity("WormholeOpening", _openingModel, RelativeTransform.Identity, _root, Flags);
         _cardsMesh = FieldMesh.Cards(cards.Definition);
@@ -126,6 +126,8 @@ internal sealed class MouthView : IDisposable
             var from = new RelativeTransform(new Vector3(0f, 0f, side == 1 ? -_behind : _behind), side == 1 ? Quaternion.CreateFromForwardUp(Vector3.Backward, Vector3.Up) : Quaternion.Identity);
             _floods.Add(render.CreateSpotLightEntity("WormholeFlood", default, FloodAngle, from, _root));
         }
+        if (_plain)
+            _cards.SetRenderFlagsState(RenderFlags.Visible, false);
         Show(0, null, null);
     }
 
@@ -154,7 +156,7 @@ internal sealed class MouthView : IDisposable
                 return;
             _shown = value;
             _opening.SetRenderFlagsState(RenderFlags.Visible, value);
-            _cards.SetRenderFlagsState(RenderFlags.Visible, value);
+            _cards.SetRenderFlagsState(RenderFlags.Visible, value && !_plain);
         }
     }
 
@@ -185,9 +187,11 @@ internal sealed class MouthView : IDisposable
         float hot = (float)MouthCycle.Unsteady(stage), dark = (float)MouthCycle.Dark(stage);
         float[] c = Blend(Blend(_dark ? Ember : _settings.Colour, Unstable, hot), Blood, dark);
         var data = new SafeZoneMeshData(Wake.PackSize(radius, wake, Passing, Aboard, Backwards, Shielded), Pack(stage, _cycle.Seed, bolt, wake));
+        if (_plain) // (the game's material takes what we send for what it is called: a size and a colour)
+            data = new SafeZoneMeshData(radius * (float)_cycle.Aperture(age), new ColorSRGB { PackedValue = Colour(c) });
         _opening.SetEntityCustomData<SafeZoneMeshData>(data);
         _cards.SetEntityCustomData<SafeZoneMeshData>(data);
-        bool shrouds = Passing && _shown;
+        bool shrouds = Passing && _shown && !_plain;
         if (shrouds)
             _shroud.SetEntityCustomData<SafeZoneMeshData>(new SafeZoneMeshData(data.Scale, new ColorSRGB { PackedValue = PackBits(stage, _cycle.Seed, null) | Wake.PackRoom(Room.Deep, Room.Wide) }));
         if (shrouds != _shrouds)
@@ -219,6 +223,8 @@ internal sealed class MouthView : IDisposable
     }
 
     private static float[] Blend(float[] from, float[] to, float share) => from.Zip(to, (a, b) => a + (b - a) * share).ToArray();
+
+    private static uint Colour(float[] c) => (uint)(Math.Clamp(c[0], 0f, 1f) * 255) | (uint)(Math.Clamp(c[1], 0f, 1f) * 255) << 8 | (uint)(Math.Clamp(c[2], 0f, 1f) * 255) << 16 | 0xFF000000u;
 
     private static ColorSRGB Pack(double stage, int seed, (int Direction, double Life)? bolt, Wake? wake) =>
         new() { PackedValue = wake is { } w ? PackBits(stage, seed, null) | w.PackAge() : PackBits(stage, seed, bolt) };

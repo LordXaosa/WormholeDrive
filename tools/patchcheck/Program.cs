@@ -19,6 +19,52 @@ return Check.Run(game, plugin);
 
 static class Check
 {
+    /// <summary>
+    /// A plugin loader that brings us in after the renderer has started, before the game's type index is ready, with none of our
+    /// folders: the shader has to get into the renderer's list all the same. (Where it didn't, wormholes were huge yellow discs.)
+    /// </summary>
+    private static int LateShader(Assembly asm)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        string data = Path.Combine(Path.GetTempPath(), "wormhole-patchcheck");
+        try
+        {
+            if (Directory.Exists(data)) Directory.Delete(data, true);
+            Directory.CreateDirectory(data);
+            Type paths = asm.GetType("WormholeDrive.Game.PluginPaths", true)!, shaders = asm.GetType("WormholeDrive.Game.Effects.WormholeShaders", true)!;
+            paths.GetProperty("Home", all)!.SetValue(null, Path.Combine(data, "nothing here"));
+            paths.GetProperty("Data", all)!.SetValue(null, data);
+            Assembly render = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName("VRage.Render12"));
+            Type managers = render.GetType("Keen.VRage.Render12.Resources.Shaders.ShaderFileReaderManager", true)!, core = render.GetType("Keen.VRage.Render12.Core.CoreSystems", true)!;
+            object manager = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(managers);
+            FieldInfo list = managers.GetField("_fileReadersByGuid", all)!;
+            list.SetValue(manager, Activator.CreateInstance(list.FieldType));
+            if (core.GetField("ShaderFileReaders", all)?.FieldType != managers)
+            {
+                Console.WriteLine("FAIL|late shader|the renderer keeps its list of shaders somewhere else now (CoreSystems.ShaderFileReaders)");
+                return 1;
+            }
+            shaders.GetMethod("AddTo", all)!.Invoke(null, [manager]); // (the renderer itself can't be started here)
+            bool available = (bool)shaders.GetProperty("Available", all)!.GetValue(null)!;
+            Type handles = managers.GetMethod("Exists", all)!.GetParameters()[0].ParameterType;
+            object ours = Activator.CreateInstance(handles, shaders.GetField("Project", all)!.GetValue(null), shaders.GetField("Pixel", all)!.GetValue(null))!;
+            bool found = (bool)managers.GetMethod("Exists", all)!.Invoke(manager, [ours])!;
+            long size = 0;
+            if (found)
+                using (var reader = (StreamReader)managers.GetMethod("CreateStreamReader", all)!.Invoke(manager, [ours])!)
+                    size = reader.ReadToEnd().Length;
+            Console.WriteLine($"LATE SHADER|available={available}|the renderer finds it={found}|{size} characters|{shaders.GetProperty("Why", all)!.GetValue(null) ?? "no complaint"}");
+            if (available && found && size > 50_000) return 0;
+            Console.WriteLine("FAIL|the wormhole shader isn't added to a renderer that has already started");
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"FAIL|late shader|{(ex as TargetInvocationException)?.InnerException ?? ex}");
+            return 1;
+        }
+    }
+
     public static int Run(string game, string plugin)
     {
         Assembly asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(plugin);
@@ -54,7 +100,7 @@ static class Check
             Console.WriteLine($"PATCHED|{patched.DeclaringType?.FullName}.{patched.Name}");
         int count = harmony.GetPatchedMethods().Count();
         if (count < 6) { Console.WriteLine($"FAIL|only {count} of 6 hooks applied"); bad++; }
-        bad += HotbarLookup(game, asm) + CallerSensitive(harmony);
+        bad += HotbarLookup(game, asm) + CallerSensitive(harmony) + LateShader(asm);
         Console.WriteLine(bad == 0 ? "ALL CHECKS PASSED" : $"{bad} PROBLEM(S)");
         return bad;
     }

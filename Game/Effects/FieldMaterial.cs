@@ -41,6 +41,9 @@ internal sealed class FieldMaterial : IDisposable
     public static FieldMaterial Shroud(EffectSettings settings, MouthKind kind, bool dark = false) =>
         Create(settings, Surface.Shroud, Way(kind, dark), 8);
 
+    /// <summary>Whether wormholes have to do with the game's own shield material: a plain disc in their colour, and no more.</summary>
+    public static bool Plain(EffectSettings settings) => settings.SimpleMaterial || !WormholeShaders.Available;
+
     private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
 
     // A station gate draws as a way in from its station's side, so from behind (its far face) it shows what every back does:
@@ -56,7 +59,7 @@ internal sealed class FieldMaterial : IDisposable
         b.UVScaleFar = Vector2.One;
         b.TransitionCloseDistance = 1e6f;
         b.TransitionFarDistance = 2e6f;
-        if (WormholeShaders.Available && !settings.SimpleMaterial)
+        if (!Plain(settings))
         {
             // What each number means here is at the top of WormholePixel.hlsl.
             b.DefaultState = CloudState(behindThings: surface is not (Surface.Cards or Surface.Bolt or Surface.Streamer));

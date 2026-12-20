@@ -12,7 +12,7 @@
     <!-- 13, not latest: the game's code generators fail on newer language versions. -->
     <LangVersion>13</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.7.23</Version>
+    <Version>0.7.24</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- CS8509: the game's own serializer generator writes switch expressions over SerializerFormat that leave out
@@ -62,4 +62,8 @@
   </ItemGroup>
 
 
+  <ItemGroup>
+    <!-- The shader the renderer uses (WormholeShaders.cs). In the DLL, so it can't be missing or of another version. -->
+    <EmbeddedResource Include="WormholeContent\Shaders\Wormhole\WormholePixel.hlsl" LogicalName="WormholePixel.hlsl" />
+  </ItemGroup>
 </Project>
