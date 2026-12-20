@@ -13,9 +13,10 @@ using WormholeDrive.Rules;
 namespace WormholeDrive.Game.Effects;
 
 /// <summary>
-/// Faint blue streamers off the four furthest blocks at the back of the player's ship while it rides: a breath of haze each that
-/// flutters, with small points of light running down it and starting again (the shader's streamer surface). Only to look at,
-/// and only in this game: nothing is sent.
+/// Faint streamers off the four furthest blocks at the back of the player's ship while it rides, blue (embers in the dark
+/// passage): a breath of haze each that flutters, and a swarm of thousands of tiny points of light running back along it in
+/// threads, a pixel or two each at any distance (the shader's streamer surface). Only to look at, and only in this game:
+/// nothing is sent.
 /// </summary>
 internal sealed class Streamers : IDisposable
 {

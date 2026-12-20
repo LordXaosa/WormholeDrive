@@ -305,6 +305,10 @@ void __MaterialPixel(
     float3 eyeRay = normalize(screenRay);
     float3 normal = normalize(input.Custom.NormalView);
     float2 at = input.Custom.TexCoordFar;
+    // How much that place changes to the next pixel to the right and to the next one down: the streamers draw their sparks a
+    // pixel or two wide by it, however far off they are. (Taken here, before anything branches, where the pixels side by side
+    // that it is worked out from are all still doing the same thing.)
+    float2 atRight = ddx(at), atDown = ddy(at);
     int steps = (int)materialInstance.CollisionHighlightDistance;
     // For the mask: how much further off than this surface it stands, in metres.
     float further = 0.0f;
@@ -394,13 +398,17 @@ void __MaterialPixel(
     if (materialInstance.RefractiveIndex > 4.5f)
     {
         // A streamer off a block at the back of the ship: a breath of blue haze that starts on the block, flutters and is gone
-        // before it ends, with small points of light running down it and starting again. Drawn on the first card only, which is
-        // kept turned to face the eye (Streamers.cs). x: how far along it, 0 to 1; y: across it, a quarter of its length to 1.
+        // before it ends, with a swarm of tiny points of light running down it in threads. Drawn on the first card only, which
+        // is kept turned to face the eye (Streamers.cs). x: how far along it, 0 to 1; y: across it, a quarter of its length to 1.
         result = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        float sparkle = 0.0f;
         if (at.x < 1.5f)
-            result = Streamer(saturate(at.x), at.y, look.time, float((packed >> 8) & 0xFFu), float(packed & 0xFFu) / 255.0f * 3.0f, way > 2.0f ? 1.0f : 0.0f);
+            result = Streamer(saturate(at.x), at.y, look.time, float((packed >> 8) & 0xFFu), float(packed & 0xFFu) / 255.0f * 3.0f, way > 2.0f ? 1.0f : 0.0f,
+                              float2(atRight.x, atDown.x), float2(atRight.y, atDown.y), sparkle);
         result.rgb = AsMade(result.rgb);
-        Forget = smoothstep(0.0f, 0.06f, result.w);   // (it moves in ways the game can't follow: remembered, it would smear and stutter)
+        // (It moves in ways the game can't follow: remembered, it would smear and stutter. A spark covers next to nothing, so its
+        // light says so as well: else the upscaler, holding on to past frames, would wipe the tiny moving points out or drag tails.)
+        Forget = max(smoothstep(0.0f, 0.06f, result.w), smoothstep(0.0f, 0.10f, sparkle));
     }
     else if (materialInstance.RefractiveIndex > 3.5f)
     {

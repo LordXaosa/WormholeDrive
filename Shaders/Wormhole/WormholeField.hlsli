@@ -1508,39 +1508,161 @@ float4 Mouth(float2 xy, float3 ray, float front, WormholeLook look, int steps)
 }
 
 // ---- The streamers off a ship in the tunnel (Game/Effects/Streamers.cs) ----
-// Where the middle of one is across its card, at s along it: on the block where it begins, swinging wider the further it trails.
-float StreamerAt(float s, float t, float seed)
+// Where the middle of one is across its card at s along it (x), and how steeply it runs there (y): on the block where it
+// begins, swinging wider the further it trails.
+float2 StreamerAt(float s, float t, float seed)
 {
-    return 0.40 * pow(s, 1.3) * (0.62 * sin(s * 5.5 - t * 2.1 + seed) + 0.28 * sin(s * 10.5 - t * 3.3 + seed * 1.7) + 0.10 * sin(s * 18.0 - t * 4.7 + seed * 2.3));
+    float a = s * 5.5 - t * 2.1 + seed, b = s * 10.5 - t * 3.3 + seed * 1.7, c = s * 18.0 - t * 4.7 + seed * 2.3;
+    float waves = 0.62 * sin(a) + 0.28 * sin(b) + 0.10 * sin(c), bends = 3.41 * cos(a) + 2.94 * cos(b) + 1.80 * cos(c);
+    float lean = 0.40 * pow(s, 0.3);
+    return float2(lean * s * waves, lean * (1.3 * waves + s * bends));
 }
 
-#define STREAMER_MOTES 72
+// A smooth swing from 0 up to 1, down to -1 and back as x goes from 0 to 1: nearly a sine, and cheaper.
+float Swing(float x) { return 10.4 * x * (1.0 - x) * (1.0 - 2.0 * x); }
+
+// How close q is to the nearest of the threads, each this wide: 1 on one of them, falling away to 0.
+float NearThread(float q, float3 threads, float width)
+{
+    float3 apart = abs(q - threads);
+    float near = min(min(apart.x, apart.y), apart.z) / width;
+    return exp(-near * near);
+}
+
+// Whether a spark is in its cell, softly: thick is how many cells have one there (0 to 1), luck the cell's own number (0 to 1).
+// On average that lets in thick + 1/28 of them, and none at all where thick is 0. (Streamer's glow counts on just that.)
+float SparkThere(float thick, float luck) { return saturate((thick - luck) * 14.0 + 1.0) * saturate(thick * 28.0); }
+
+// Four numbers from 0 to 1 for one spark, from its cell (along, across) and its layer: integer maths as in KnotHash, cheap
+// and the same wherever it is asked. Along it repeats every 1024 cells, as the flow in Streamer is wrapped.
+float4 SparkHash(float along, float across, float layer)
+{
+    uint key = (uint(int(along)) & 1023u) | ((uint(int(across) + 64) & 127u) << 10u) | (uint(int(layer)) << 17u);
+    uint h = key * 747796405u + 2891336453u;
+    uint word = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    word = word ^ (word >> 22u);
+    return float4(float(word & 255u), float((word >> 8u) & 255u), float((word >> 16u) & 255u), float(word >> 24u)) / 255.0;
+}
+
+#define SPARK_LAYERS 3
 
 // s: how far along, 0..1; y: across, -1..1 (a quarter of its length); strength: 1 as made; burnt: 0 in the tunnel, 1 in
-// the dark passage, where it is embers. Returns light, and how much it covers.
-float4 Streamer(float s, float y, float t, float seed, float strength, float burnt)
+// the dark passage, where it is embers. sStep and yStep: how much s and y change to the next pixel to the right (x) and to the
+// next one down (y), which tells how big a pixel is there. Returns light, and how much it covers; sparkle: how much of that
+// light is the sparks', which move.
+float4 Streamer(float s, float y, float t, float seed, float strength, float burnt, float2 sStep, float2 yStep, out float sparkle)
 {
+    sparkle = 0.0;
     // Clear at both ends and to both sides, whatever runs along it.
     float ends = smoothstep(0.0, 0.07, s) * pow(saturate(1.0 - s), 1.7), sides = smoothstep(1.0, 0.55, abs(y));
-    float off = y - StreamerAt(s, t, seed), wide = 0.030 + 0.15 * s;
+    float shown = ends * sides * strength;
+    if (shown <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+    float2 mid = StreamerAt(s, t, seed);
+    float off = y - mid.x, wide = 0.030 + 0.15 * s;
     float breath = 0.65 + 0.35 * sin(s * 9.0 - t * 2.6 + seed * 3.1);
     float haze = (exp(-off * off / (wide * wide)) * 0.65 + exp(-off * off / (wide * wide * 7.0)) * 0.35) * breath;
     float3 light = lerp(float3(0.10, 0.34, 1.0), float3(1.0, 0.16, 0.03), burnt) * haze * 0.13;
     float3 glow = lerp(float3(0.14, 0.42, 1.0), float3(1.0, 0.20, 0.03), burnt), heart = lerp(float3(0.60, 0.84, 1.0), float3(1.0, 0.66, 0.30), burnt);
     float cover = haze * 0.035;
-    for (int k = 0; k < STREAMER_MOTES; k++)
+
+    // The swarm: thousands of sparks, each a point of light a pixel or two wide, thick where they leave the block, flung wider
+    // and thinner as they trail, and gathered in threads that wind round each other. They aren't drawn one by one: the streamer
+    // is cut into cells that flow back along it, one spark in each, and a pixel looks only at its own cell and the eight round
+    // it, in each of three layers of finer and coarser cells. So it costs the same however many there are.
+    // Lengths are the streamer's own: across its card, where its middle is, how steeply that runs, and their change per pixel.
+    float b = 0.25 * y, centre = 0.25 * mid.x, slope = 0.25 * mid.y;
+    float2 bStep = 0.25 * yStep;
+    // The swarm's half width, and the pixel's place in it: 0 in the middle, 1 at its edge. And how fast that changes per pixel.
+    float spread = 0.010 + 0.055 * s, q = (b - centre) / spread;
+    float2 qStep = (bStep - sStep * (slope + q * 0.055)) / spread;
+    // Pixels to one length, across: the card is kept turned to the eye, so that way it is never foreshortened.
+    float perLength = 1.0 / max(length(bStep), 1e-7);
+    // Three threads that leave the block as one and part as they trail, each this wide; and how fast each moves across as s grows.
+    float3 threadAt = float3(7.0, 9.3, 11.9) * s - float3(1.9, 2.5, 3.1) * t + seed * float3(0.37, 0.61, 0.83) + float3(0.0, 2.1, 4.2);
+    float parting = saturate(s / 0.40), parted = 0.75 * parting * parting * (3.0 - 2.0 * parting), partSlope = 11.25 * parting * (1.0 - parting);
+    float3 threads = parted * sin(threadAt), threadSlope = partSlope * sin(threadAt) + parted * float3(7.0, 9.3, 11.9) * cos(threadAt);
+    float thread = 0.10 + 0.20 * s;
+    // The sparks are thickest in the middle of the swarm and on its threads, and brighter there too. Where they are drawn as their
+    // glow, a thread thinner than two and a half pixels on the screen is drawn that wide, and as much fainter as it is wider: so far
+    // off it never turns into a hard flickering line, nor gives more light than its sparks would. (So that it keeps its light, the
+    // share of a thread that goes with its square is made up for by how much wider it is, and how far it is from the middle of the
+    // swarm is taken where the thread itself is.)
+    float3 widened = max(float3(1.0, 1.0, 1.0), 2.5 / thread * float3(length(qStep - threadSlope.x * sStep), length(qStep - threadSlope.y * sStep), length(qStep - threadSlope.z * sStep)));
+    float3 fromThread = abs(q - threads) / (thread * widened), onThread = exp(-fromThread * fromThread) / widened;
+    float3 threadMiddle = exp(-threads * threads * 1.1), onThreadMiddle = threadMiddle * onThread, onThreadSquared = onThreadMiddle * widened * onThread;
+    float nearHere = max(max(onThread.x, onThread.y), onThread.z);
+    float nearMiddle = max(max(onThreadMiddle.x, onThreadMiddle.y), onThreadMiddle.z) + max(max(onThreadSquared.x, onThreadSquared.y), onThreadSquared.z);
+    float middle = exp(-q * q * 1.1);
+    float sum = 0.0, hot = 0.0;
+    for (int i = 0; i < SPARK_LAYERS; i++)
     {
-        float id = float(k) + seed * 7.0;
-        float own = Hash(float2(id, 3.7)), aside = Hash(float2(id, 9.1)) - 0.5;
-        // A spray of tiny sparks: thick where it leaves the block, flung wider and thinning out as it trails.
-        float u = frac(t * (0.34 + 0.34 * own) + float(k) / float(STREAMER_MOTES) + own * 0.7);
-        // Round on the card: along it a length is four times what it is across. A little drawn out the way it goes.
-        float2 d = float2((s - u) * 0.62, (y - StreamerAt(u, t, seed) - aside * (0.05 + 0.46 * u)) * 0.25);
-        float big = Hash(float2(id, 5.3)), size = 0.0011 + 0.0017 * big * big;
-        float q = dot(d, d) / (size * size);
-        float mote = (exp(-q) + 0.16 * exp(-q * 0.13)) * smoothstep(0.0, 0.10, u) * pow(saturate(1.0 - u), 0.8) * (0.55 + 0.45 * sin(t * (3.0 + 4.0 * own) + id));
-        light += lerp(glow, heart, exp(-q * 1.5)) * mote * 1.05;
-        cover += mote * 0.16;
+        float n = float(i);
+        // Finer cells hold many small faint sparks, coarser ones fewer and brighter. Each layer runs back at its own pace and
+        // sways its own way, so the three slide through each other.
+        float along = n < 0.5 ? 420.0 : n < 1.5 ? 200.0 : 80.0;      // cells along the whole streamer
+        float rows = n < 0.5 ? 14.0 : n < 1.5 ? 8.0 : 4.0;            // cells across half the swarm
+        float pace = n < 0.5 ? 0.42 : n < 1.5 ? 0.50 : 0.36;          // how fast they flow back, in lengths a second
+        float size = n < 0.5 ? 0.00035 : n < 1.5 ? 0.0005 : 0.0006;   // a spark's own size, in lengths
+        float bright = n < 0.5 ? 1.8 : n < 1.5 ? 2.6 : 4.5;           // and how bright it is, close enough to be seen whole
+        float fill = n < 0.5 ? 0.95 : n < 1.5 ? 0.70 : 0.40;          // how many of the cells have one, where they are thickest
+        // (Further back they sway wider.)
+        float swayAt = s * (6.0 + 2.0 * n) - t * (1.3 + 0.4 * n) + seed * 0.13 + 1.7 * n, swayBy = 0.12 + 0.20 * s;
+        float sway = swayBy * sin(swayAt), swaySlope = 0.20 * sin(swayAt) + swayBy * (6.0 + 2.0 * n) * cos(swayAt);
+        // The pixel among this layer's cells: along, flowing back (wrapped every 1024 cells, as SparkHash repeats, so nothing
+        // jumps), and across. How far one cell is in pixels, either way.
+        float2 cell = float2(s * along + 1024.0 * (1.0 - frac(t * pace * along / 1024.0)), (q + sway) * rows);
+        float2 uStep = sStep * along, vStep = (qStep + sStep * swaySlope) * rows;
+        float det = uStep.x * vStep.y - uStep.y * vStep.x;
+        // A spark's size in pixels, never under about one: a smaller one keeps its light, spread over that. So none shimmers in
+        // and out as it goes further off or comes nearer.
+        float own = size * perLength, drawn = max(own, 0.55), gain = bright * own * own / (drawn * drawn);
+        // Cells closer than about two pixels can't each be told apart: there the layer is drawn as the glow its sparks would give.
+        float cellPx = 1.0 / max(max(length(uStep), length(vStep)), 1e-6);
+        float sharp = saturate(cellPx / (1.6 * drawn) - 1.0);
+        // (What the sparks below give on average: how many cells let one in (thick + 1/28) times how bright the thread makes it,
+        // (0.5 + 0.5 near), written out so that a widened thread keeps its light; 0.29 for their own brightness and twinkle; the
+        // disc each is spread over; and how many cells there are to a pixel.)
+        float thin = 0.14 * fill * middle + 1.0 / 28.0;
+        float even = (0.5 * thin * (1.0 + nearHere) + 0.43 * fill * nearMiddle) * saturate(28.0 * fill * middle * (0.14 + 0.86 * nearHere))
+                   * 0.29 * 6.2832 * drawn * drawn * abs(det);
+        float sparks = (1.0 - sharp) * even, hotter = 0.12 * sparks;   // (so many, so faint, they blur into their colour)
+        if (sharp > 0.0 && abs(cell.y) < rows * 1.45 + 1.5)
+        {
+            float inv = 1.0 / (abs(det) > 1e-12 ? det : 1e-12);
+            float2 alongPx = float2(vStep.y, -vStep.x) * inv, acrossPx = float2(-uStep.y, uStep.x) * inv;   // one cell either way, in pixels
+            float2 home = floor(cell), inside = cell - home;
+            float spot = 0.7213 / (drawn * drawn);
+            for (int dj = -1; dj <= 1; dj++)
+            {
+                float row = home.y + float(dj);
+                // How thick and bright the sparks are in that row, by its middle (so every pixel a spark touches agrees on it).
+                float qRow = (row + 0.5) / rows - sway, near = NearThread(qRow, threads, thread);
+                float rowThick = fill * exp(-qRow * qRow * 1.1) * (0.14 + 0.86 * near), rowBright = 0.5 + 0.5 * near;
+                if (rowThick < 0.004) continue;
+                for (int di = -1; di <= 1; di++)
+                {
+                    float4 h = SparkHash(home.x + float(di), row, seed * 3.0 + n);
+                    float there = SparkThere(rowThick, h.x) * rowBright;   // (softly, so none blinks out as a thread moves off it)
+                    if (there <= 0.0) continue;
+                    // Where in its cell it is, wandering a little, and how far that is from the pixel.
+                    float2 place = float2(0.15 + 0.7 * h.y + 0.13 * Swing(frac(t * (0.4 + 0.9 * h.w) + h.y)),
+                                          0.15 + 0.7 * h.z + 0.13 * Swing(frac(t * (0.3 + 0.8 * h.z) + h.x)));
+                    float2 d = float2(float(di), float(dj)) + place - inside;
+                    float2 px = alongPx * d.x + acrossPx * d.y;
+                    float lum = 0.30 + 0.70 * h.w * h.w;
+                    float twinkle = 0.55 + 0.45 * Swing(frac(t * (0.8 + 2.2 * h.x) + 3.0 * h.z));
+                    float e = there * lum * twinkle * exp2(-dot(px, px) * spot);
+                    sparks += sharp * e;
+                    hotter += sharp * e * lum * lum * lum;   // (only the brightest burn white)
+                }
+            }
+        }
+        sum += gain * sparks;
+        hot += gain * hotter;
     }
-    return float4(light, saturate(cover)) * ends * sides * strength;
+    // The brightest of them white-hot, the rest their colour.
+    light += glow * (sum - hot) + heart * hot;
+    cover += 0.10 * sum;
+    sparkle = sum * shown;
+    return float4(light * shown, saturate(cover * shown));   // (never covering more than all of the pixel, at any strength)
 }
