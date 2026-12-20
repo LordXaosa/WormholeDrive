@@ -55,6 +55,7 @@ internal sealed class WormholeServer
 
     private WormholeServer(Session session)
     {
+        FirstRun.Prepare("WormholeDrive.Rules", "WormholeDrive.Game.Server", "WormholeDrive.Game.Network");
         _session = session;
         _news = new ServerNews(session);
         _planets = new Planets(session);

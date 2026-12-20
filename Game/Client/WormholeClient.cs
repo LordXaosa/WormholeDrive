@@ -75,6 +75,7 @@ internal sealed class WormholeClient : IDisposable
 
     private WormholeClient(Session session)
     {
+        FirstRun.Prepare("WormholeDrive.Rules", "WormholeDrive.Game.Client", "WormholeDrive.Game.Effects");
         _session = session;
         _alarms = new Alarms(session, _sounds);
         _who = new WhoPasses(session);
@@ -90,7 +91,8 @@ internal sealed class WormholeClient : IDisposable
         {
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
             client.Tick(camera);
-            client._benchmark?.Worked(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            client._ownPart = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+            client._benchmark?.Worked(client._ownPart);
         }
         catch (Exception ex)
         {
@@ -244,21 +246,28 @@ internal sealed class WormholeClient : IDisposable
     }
     private int _carried;
     private long _frameAt;
-    private readonly Queue<double> _frames = new();
+    private readonly Queue<double> _frames = new(), _ownParts = new();
+    private double _ownPart; // how long the mod's own work for the last frame took, in milliseconds
 
     /// <summary>How long frames take round a move, for the log: a hitch there is felt as a step, however well the picture fits.</summary>
     private void TimeFrames()
     {
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_frameAt != 0)
+        {
             _frames.Enqueue((now - _frameAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            _ownParts.Enqueue(_ownPart);
+        }
         _frameAt = now;
         if (_frames.Count > 240)
+        {
             _frames.Dequeue();
+            _ownParts.Dequeue();
+        }
         if (_movedWithShip)
             (_frames0, _framesLeft) = (_frames.Count > 30 ? _frames.SkipLast(1).TakeLast(60).OrderBy(f => f).ElementAt(Math.Min(_frames.Count - 1, 60) / 2) : 0, 30);
         if (_framesLeft > 0 && --_framesLeft == 0)
-            _timing = $" The longest frame there took {_frames.TakeLast(31).Max():0} ms (usually {_frames0:0}){(_carried > 0 ? "" : ", and the picture was held")}.";
+            _timing = $" The longest frame there took {_frames.TakeLast(31).Max():0} ms (usually {_frames0:0}), {_frames.Zip(_ownParts).TakeLast(31).MaxBy(f => f.First).Second:0.0} of them the mod's{(_carried > 0 ? "" : ", and the picture was held")}.";
         _movedWithShip = false;
     }
 

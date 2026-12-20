@@ -60,6 +60,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     public bool Start(Travellers group, Mouth mouth, ShipProfile profile, Dampeners? held, double now, out string why, bool wreck = false)
     {
         why = "";
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         if (!group.LeaveOut(Busy()))
             return false; // already on its way, or in a lane
         WormholeConfig rules = config();
@@ -168,7 +169,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         var trip = new Trip(id, group, lane, frame) { News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, TunnelRadius = mouth.Cycle.Radius, Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * profile.HalfLength, voyage.Seconds, rules.DarkDamage) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since, Turned = led.Orientation, FromMiddle = led.Position - to.Position, ExitSpeed = speed, Gyros = gyros, Voyage = voyage, Hole = mouth.Hole, ExitMouth = exit, HalfLength = profile.HalfLength, Width = profile.Width };
         _trips.Add(trip);
         WormholeDrive.WormholePlugin.Say($"Trip {trip.Id} begins: {group.Members.Count} travelling {path.Distance / 1000:0} km, {voyage.Seconds:0} s.");
-        Log.Write($"Trip {trip.Id}{(dark ? " (dark)" : "")}: {group.Members.Count} travelling {path.Distance / 1000:0} km in lane {lane}{(shared.Count > 0 ? $" behind {shared.Count} more ({-course.Home:0} m back)" : "")}, {voyage.Seconds:0.0} s, in at {speed:0} m/s, {gyros.Count} gyros off.");
+        Log.Write($"Trip {trip.Id}{(dark ? " (dark)" : "")}: {group.Members.Count} travelling {path.Distance / 1000:0} km in lane {lane}{(shared.Count > 0 ? $" behind {shared.Count} more ({-course.Home:0} m back)" : "")}, {voyage.Seconds:0.0} s, in at {speed:0} m/s, {gyros.Count} gyros off, set up in {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.0} ms.");
         Fly(trip, rules, now, 1 / 60.0);
         news.ToPeople(group.People, new News { Ride = ride });
         return true;

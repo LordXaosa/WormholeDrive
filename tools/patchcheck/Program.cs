@@ -19,6 +19,25 @@ return Check.Run(game, plugin);
 
 static class Check
 {
+    /// <summary>The mod's own code compiles ahead of the first trip (FirstRun), on a server without touching the player's half.</summary>
+    private static int AheadOfTime(Assembly asm)
+    {
+        MethodInfo compile = asm.GetType("WormholeDrive.Game.FirstRun", true)!.GetMethod("Compile", BindingFlags.NonPublic | BindingFlags.Static)!;
+        int bad = 0;
+        foreach ((string who, string[] parts) in new[]
+                 {
+                     ("server", new[] { "WormholeDrive.Rules", "WormholeDrive.Game.Server", "WormholeDrive.Game.Network" }),
+                     ("player", new[] { "WormholeDrive.Rules", "WormholeDrive.Game.Client", "WormholeDrive.Game.Effects" }),
+                 })
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var (ready, left) = ((int, int))compile.Invoke(null, [parts])!;
+            Console.WriteLine($"AHEAD|{who}|{ready} methods compiled, {left} left, {clock.ElapsedMilliseconds} ms");
+            if (ready < 300 || left > ready / 50) { Console.WriteLine("FAIL|too little of the mod can be compiled ahead"); bad++; }
+        }
+        return bad;
+    }
+
     /// <summary>
     /// A plugin loader that brings us in after the renderer has started, before the game's type index is ready, with none of our
     /// folders: the shader has to get into the renderer's list all the same. (Where it didn't, wormholes were huge yellow discs.)
@@ -100,7 +119,7 @@ static class Check
             Console.WriteLine($"PATCHED|{patched.DeclaringType?.FullName}.{patched.Name}");
         int count = harmony.GetPatchedMethods().Count();
         if (count < 6) { Console.WriteLine($"FAIL|only {count} of 6 hooks applied"); bad++; }
-        bad += HotbarLookup(game, asm) + CallerSensitive(harmony) + LateShader(asm);
+        bad += HotbarLookup(game, asm) + CallerSensitive(harmony) + LateShader(asm) + AheadOfTime(asm);
         Console.WriteLine(bad == 0 ? "ALL CHECKS PASSED" : $"{bad} PROBLEM(S)");
         return bad;
     }
