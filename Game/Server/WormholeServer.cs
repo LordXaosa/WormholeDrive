@@ -191,7 +191,7 @@ internal sealed class WormholeServer
         double now = _session.Get<IGameTime>().FrameTime.TotalSeconds;
         double seconds = Math.Clamp(now - _now, 0, 0.5);
         _now = now;
-        Guard("dampeners after a load", _dampenerRestore.Tick);
+        Guard("dampeners after a load", () => _dampenerRestore.Tick(now));
         if (Rules.CheckForUpdates)
             Guard("updates", () =>
             {

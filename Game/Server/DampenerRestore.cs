@@ -16,26 +16,39 @@ namespace WormholeDrive.Game.Server;
 /// </summary>
 internal sealed class DampenerRestore(Session session, IReadOnlyList<HeldOff> held)
 {
-    private IReadOnlyList<HeldOff> _held = held;
+    /// <summary>How long a grid may take to turn up in a world just loaded, in seconds. Not longer: it moves on meanwhile (<see cref="HeldOff.Reach"/>).</summary>
+    private const double Patience = 3;
 
-    /// <summary>On the first update of the loaded world, once; after that it has nothing to do.</summary>
-    public void Tick()
+    private List<HeldOff> _waiting = held.ToList();
+    private readonly int _all = held.Count;
+    private readonly HashSet<Entity> _done = new();
+    private double? _since;
+
+    /// <summary>From the first update of the loaded world until each is found, or for <see cref="Patience"/> at the most; then never again.</summary>
+    public void Tick(double now)
     {
-        if (_held.Count == 0)
+        if (_waiting.Count == 0)
             return;
-        IReadOnlyList<HeldOff> notes = _held;
-        _held = [];
-        List<Entity> grids = session.GetEntitiesOfType<CubeGridComponent>().Where(g => !g.Gone() && g.Data.TryGet<WorldTransform>(out _)).ToList();
-        int?[] found = HeldOff.Match(notes, grids.Select(g => (Dampeners.Name(g), (Spot)g.Data.GetWorldTransform().Position)).ToList());
-        int back = 0;
-        foreach (int? index in found)
+        _since ??= now;
+        List<Entity> grids = session.GetEntitiesOfType<CubeGridComponent>().Where(g => !g.Gone() && !_done.Contains(g) && g.Data.TryGet<WorldTransform>(out _)).ToList();
+        int?[] found = HeldOff.Match(_waiting, grids.Select(g => (Dampeners.Name(g), (Spot)g.Data.GetWorldTransform().Position)).ToList());
+        var still = new List<HeldOff>();
+        for (int n = 0; n < _waiting.Count; n++)
         {
-            if (index is not { } i || grids[i].Data.Has<DampeningData>())
+            if (found[n] is not { } i)
+            {
+                still.Add(_waiting[n]);
                 continue;
-            grids[i].Data.Set(default(DampeningData));
-            back++;
+            }
+            Entity grid = grids[i];
+            _done.Add(grid);
+            if (!grid.Data.Has<DampeningData>())
+                grid.Data.Set(default(DampeningData));
         }
-        int lost = found.Count(f => f == null);
-        Log.Write($"The save caught {notes.Count} grids with their dampeners held off by a wormhole, going in or just out: {back} switched back on{(lost > 0 ? $", {lost} not found" : "")}.");
+        _waiting = still;
+        if (_waiting.Count > 0 && now - _since < Patience)
+            return; // looked for again next update
+        Log.Write($"The save caught {_all} grids with their dampeners held off by a wormhole, going in or just out: {_done.Count} back on{(_waiting.Count > 0 ? $", {_waiting.Count} not found" : "")}.");
+        _waiting = [];
     }
 }
