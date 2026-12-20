@@ -36,6 +36,9 @@
 #include <Geometry/Template.hlsli>
 #include <Geometry/Template_Pixel.hlsli>
 #include <Geometry/Materials/RefractiveSurfaceEffectCommon.hlsli>
+#ifdef WRITE_MOTION_VECTOR
+#include <Common/Math/Transformations.hlsli>
+#endif
 
 float CloudNoise(float3 p)
 {
@@ -1644,6 +1647,23 @@ float SolidAt(float2 pixel, float3 screenRay, float radius)
 // surfaces have no such motion: where the tunnel's wall was and open space is now, it would keep rags of the wall.
 static float Forget = 0.0f;
 static bool Shielded = false;               // a station's shield is in front of it: counted for its real distance
+// How much of a pixel our own picture covers: not what shows through or is bent by it, nor a ship in it.
+// DLSS hears nothing of the above. All it is given of a pixel is how the solid thing in it moves and how far off that is; so
+// where a rock stood behind the tunnel, its outline was left in it: the tunnel there was carried along with the rock, and all
+// round it with the sky. Whatever is behind, what we cover moves as it does where there is nothing but sky.
+static float Own = 0.0f;
+static float2 OwnMotion = float2(0.0f, 0.0f);
+#ifdef WRITE_MOTION_VECTOR
+// As PostProcess/SkyboxMotionVectorsPixel.hlsl has it: only the turning of the view moves the sky.
+float2 SkyMotion(float2 pixel)
+{
+    float3 far1 = ComputeScreenRay(ScreenToUV(int2(pixel - 0.5f))) * 1e5f;
+    float4x4 before = (float4x4)MatrixFromWorldTransform(PreviousCamera_.ViewTransform);
+    float3 then = mul(mul(far1, (float3x3)Camera_.InvViewAt0Matrix), (float3x3)before);
+    float4 clip1 = mul(float4(then, 1.0f), Camera_.ProjectionMatrix);
+    return UVToScreen(clip1.xy / clip1.w * float2(0.5f, -0.5f) + 0.5f) - pixel + 0.5f;
+}
+#endif
 // In a pixel where nothing of ours is drawn the game drops what we say: this much of the scene itself is drawn over it then.
 #define BARELY 0.004f
 
@@ -1843,6 +1863,7 @@ void __MaterialPixel(
         }
         Forget = hide ? 1.0f : 0.0f;
         result = hide ? float4(min(sky, 4.0f), 1.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+        Own = result.w;
     }
     else if (materialInstance.RefractiveIndex > 0.5f && materialInstance.RefractiveIndex < 1.5f)
     {
@@ -1908,6 +1929,7 @@ void __MaterialPixel(
             if (veil > 0.0f)
             {
             result = Passage(eye, ray, look, backZ, frontZ, lean);
+            Own = result.w * veil;
             result.rgb = AsMade(result.rgb * TunnelGain);
             // Wide open space: nothing of the wall that may have been here a moment ago.
             float open1 = 1.0f - result.w;
@@ -1991,6 +2013,7 @@ void __MaterialPixel(
                 }
 #endif
             }
+            Own = result.w;
             float lens = r < R ? (1.0f - front) * smoothstep(0.15f, 0.95f, r) * 0.6f : (1.0f - smoothstep(1.0f, 1.28f, r)) * step(0.8f, R) * 0.5f;
             float2 shockDir;
             float warp = Warp(r, ShockR(at, gate ? seen : ray, look, shockDir), look);
@@ -2031,6 +2054,9 @@ void __MaterialPixel(
         }
     }
 
+#ifdef WRITE_MOTION_VECTOR
+    OwnMotion = SkyMotion(input.PositionScreenSpace.xy);
+#endif
     // The light is already what reaches the eye, so it isn't multiplied by the cover.
     output.NormalView = normal;
     output.Color = (ColorLinearPremultiplied)float4(result.rgb * materialInstance.EmissivityStrength * INVERSE_COLOR_BOOST, result.w);
@@ -2053,6 +2079,9 @@ void WormholeTBufferWrite(out TBufferOutput output, float3 color, float3 addColo
     TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor, motion);
 #else
     TBufferWrite(output, color, addColor, alpha, Shielded ? linearZ : 0.0f, weightFactor);
+#endif
+#ifdef WRITE_MOTION_VECTOR
+    output.MotionVector = float4(OwnMotion, 0.0f, Own >= 0.5f ? 1.0f : 0.0f);
 #endif
 #ifdef FSR_MASKS
     output.Reactive = Forget;

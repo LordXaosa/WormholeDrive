@@ -105,6 +105,7 @@ internal sealed class FieldMaterial : IDisposable
         s.PixelShader = new ShaderFileHandle(WormholeShaders.Project, WormholeShaders.Pixel);
         s.Macros.Add("FLAT_SHADING");
         s.Macros.Add("FSR_MASKS");
+        s.Macros.Add("WRITE_MOTION_VECTOR");
         s.EntityDataType = typeof(SafeZoneMeshData);
         s.InstanceDataType = typeof(InstanceCustomData);
         s.GlobalDataType = typeof(GlobalCustomData);

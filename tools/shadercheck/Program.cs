@@ -6,7 +6,8 @@ using System.Text.Json;
 using Vortice.Dxc;
 
 // Offline: compiles Project/Shaders/Wormhole/WormholePixel.hlsl with the game's own dxcompiler.dll, with the options of
-// ShaderManager.Compile, for every define set the game's shader cache holds for the safe-zone pixel shader.
+// ShaderManager.Compile, for every define set the game's shader cache holds for the safe-zone pixel shader, and for the same sets
+// with the macros of our own material (Game/Effects/FieldMaterial.cs), there with the game's vertex shader that goes before it.
 const string Game = @"C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers2\Game2";
 AssemblyLoadContext.Default.Resolving += (c, n) => { var p = Path.Combine(Game, n.Name + ".dll"); return File.Exists(p) ? c.LoadFromAssemblyPath(p) : null; };
 return Proof.Run(Game, args[0]);
@@ -21,6 +22,15 @@ static class Proof
         string source = File.ReadAllText(Path.Combine(project, @"Shaders\Wormhole\WormholePixel.hlsl"));
         if (source.Contains("#include <Wormhole/")) { Console.WriteLine("FAIL the shader still includes a file of ours; package it with tools/inline_shader.js"); return 1; }
         int ok = 0, bad = 0;
+        string vertex = File.ReadAllText(Path.Combine(engine, @"Shaders\Geometry\Materials\SafeZoneVertex.hlsl"));
+        void Try(DxcShaderStage stage, string code, string entry, DxcDefine[] defs, string pass)
+        {
+            using var include = DxcCompiler.Utils.CreateDefaultIncludeHandler();
+            var r = DxcCompiler.Compile(stage, code, entry, new DxcCompilerOptions { EnableDebugInfo = true, WarningsAreErrors = true, ShaderModel = DxcShaderModel.Model6_1 }, null, defs, include,
+                ["-I", Path.Combine(project, "Shaders"), "-I", Path.Combine(engine, "Shaders"), "-I", Path.Combine(engine, @"Shaders\Geometry\Materials"), "-HV", "2021"]);
+            if (r.GetStatus().Failure) { bad++; Console.WriteLine($"FAIL {stage} {pass}\n{r.GetErrors()[..Math.Min(1200, r.GetErrors().Length)]}"); }
+            else { ok++; Console.WriteLine($"ok   {stage} {pass}: {r.GetResult().BufferSize} bytes of DXIL"); }
+        }
         foreach (var file in Directory.EnumerateFiles(Path.Combine(engine, @"Content\ShaderCache")))
         {
             using var s = File.OpenRead(file); var head = new byte[4]; s.ReadExactly(head);
@@ -30,14 +40,13 @@ static class Proof
             using var doc = JsonDocument.Parse(text.TrimStart('\uFEFF')); var v = doc.RootElement.GetProperty("$Value");
             var defs = v.GetProperty("Description").GetProperty("Defines").EnumerateArray()
                 .Select(d => new DxcDefine { Name = d.GetProperty("Name").GetString()!, Value = d.GetProperty("Value").GetString()! })
-                .Append(new DxcDefine { Name = "STAGE_PIXEL", Value = "" }).ToArray();
-            using var include = DxcCompiler.Utils.CreateDefaultIncludeHandler();
-            var r = DxcCompiler.Compile(DxcShaderStage.Pixel, source, "__PixelShader",
-                new DxcCompilerOptions { EnableDebugInfo = true, WarningsAreErrors = true, ShaderModel = DxcShaderModel.Model6_1 }, null, defs, include,
-                ["-I", Path.Combine(project, "Shaders"), "-I", Path.Combine(engine, "Shaders"), "-HV", "2021"]);
+                .ToArray();
+            DxcDefine[] With(params string[] more) => [.. defs, .. more.Where(m => defs.All(d => d.Name != m)).Select(m => new DxcDefine { Name = m, Value = "" })];
             string pass = string.Join(' ', defs.Select(d => d.Name).Where(n => n.StartsWith("PASS") || n.StartsWith("DEBUG_MAT") || n.StartsWith("NO_")));
-            if (r.GetStatus().Failure) { bad++; Console.WriteLine($"FAIL {pass}\n{r.GetErrors()[..Math.Min(1200, r.GetErrors().Length)]}"); }
-            else { ok++; Console.WriteLine($"ok   {pass}: {r.GetResult().BufferSize} bytes of DXIL"); }
+            Try(DxcShaderStage.Pixel, source, "__PixelShader", With("STAGE_PIXEL"), pass);
+            if (!defs.Any(d => d.Name == "PASS_TRANSPARENT")) continue;
+            Try(DxcShaderStage.Pixel, source, "__PixelShader", With("STAGE_PIXEL", "FLAT_SHADING", "FSR_MASKS", "WRITE_MOTION_VECTOR"), pass + " as ours");
+            Try(DxcShaderStage.Vertex, vertex, "__VertexShader", With("STAGE_VERTEX", "FLAT_SHADING", "FSR_MASKS", "WRITE_MOTION_VECTOR"), pass + " as ours");
         }
         Console.WriteLine($"{ok} compiled, {bad} failed"); return bad;
     }
