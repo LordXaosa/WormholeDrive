@@ -114,9 +114,9 @@ public class SwitchLockTests
     public void A_ship_comes_out_as_fast_as_it_went_in()
     {
         var rules = new WormholeConfig();
-        Assert.Equal(187.5, rules.ExitSpeedFor(187.5));
-        Assert.Equal(rules.MinExitSpeed, rules.ExitSpeedFor(0.5)); // a crawl still clears the exit
-        Assert.Equal(rules.MinExitSpeed, rules.ExitSpeedFor(double.NaN));
-        Assert.Equal(0.5, (rules with { MinExitSpeed = 0 }).ExitSpeedFor(0.5));
+        Assert.Equal(187.5, rules.ExitSpeedFor(187.5, gate: false));
+        Assert.Equal(rules.MinExitSpeed, rules.ExitSpeedFor(0.5, gate: false)); // a crawl still clears the exit
+        Assert.Equal(rules.MinExitSpeed, rules.ExitSpeedFor(double.NaN, gate: false));
+        Assert.Equal(0.5, (rules with { MinExitSpeed = 0 }).ExitSpeedFor(0.5, gate: false));
     }
 }

@@ -89,6 +89,41 @@ public class ConvoyTests
         Assert.True(together >= 4);
     }
 
+    /// <summary>The same with ships that fly the tunnel themselves (TunnelFlight): each by a route of its own, swinging tens of metres aside and
+    /// turning as they do, going as fast as the tunnel does, which leaves them the least room. Block against block, not by their bubbles.</summary>
+    [Theory]
+    [InlineData(1.6), InlineData(2.5)]
+    public void Ships_that_fly_the_tunnel_never_meet(double wide)
+    {
+        const double seconds = 60;
+        List<(Vector3D At, double Half)>[] ships = [Cross(), Hull(10, 5, 15), Hull(30, 20, 90), Hull(80, 5, 20)];
+        double Long(List<(Vector3D At, double Half)> h) => h.Max(b => Math.Abs(b.At.Z)) + 1.25;
+        double Broad(List<(Vector3D At, double Half)> h) => h.Max(b => Math.Sqrt(b.At.X * b.At.X + b.At.Y * b.At.Y)) + 1.77;
+        Vector3D[] Where(List<(Vector3D At, double Half)> h, Course c, TunnelFlight f, double t)
+        {
+            Pose p = Flying.At(c, t, c.Along(t, false), Quaternion.Identity, new Pose(default, Quaternion.Identity), f.At(t));
+            return h.Select(b => p.At + Vector3D.Transform(new Vector3D(b.At.X, b.At.Y, -b.At.Z), p.Turn)).ToArray();
+        }
+        foreach (var first in ships)
+            foreach (var second in ships)
+                for (int id = 1; id <= 16; id += 3)
+                {
+                    double radius = Math.Max(50, Math.Max(Broad(first), Broad(second)) * wide);
+                    Bubble a = Bubble.Round(first), b = Bubble.Round(second);
+                    Course ca = Course.Join([], a, seconds, radius, Long(first), id), cb = Course.Join([(ca, a)], b, seconds, radius, Long(second), id + 1);
+                    TunnelFlight Plan(List<(Vector3D At, double Half)> h, int route) => new(new Flight(seconds, radius, Long(h) + Doorway.Deep(radius), Long(h) + Doorway.Deep(radius), 100, 100), radius, radius, route & 15, Broad(h), Long(h));
+                    TunnelFlight fa = Plan(first, id), fb = Plan(second, id + 1);
+                    for (double t = 4; t < seconds; t += 0.8)
+                    {
+                        Vector3D[] one = Where(first, ca, fa, t), two = Where(second, cb, fb, t - 2);
+                        double stern = one.Max(v => v.Z), bow = two.Min(v => v.Z);
+                        if (bow - stern > 5)
+                            continue; // wholly behind it
+                        Assert.True(one.All(v => two.All(w => (v - w).LengthSquared() > 25)), $"two ships meet {t:0.0} s in, on routes {id} and {id + 1}");
+                    }
+                }
+    }
+
     [Fact]
     public void It_moves_smoothly_and_goes_in_and_out_straight()
     {

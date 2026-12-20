@@ -19,7 +19,12 @@ internal sealed class ConfigFile
     private Task<Reading>? _reading;
     private Task<(int Generation, DateTime Stamp)>? _writing;
 
-    private sealed record Reading(int Generation, DateTime Stamp, WormholeConfig? Rules, List<string> Notes);
+    private sealed record Reading(int Generation, DateTime Stamp, WormholeConfig? Rules, List<string> Notes, string? Problem = null);
+
+    /// <summary>What is wrong with the file, in words for whoever runs the server. Told once for each time it is saved.</summary>
+    public event Action<string>? Problem;
+    /// <summary>That, for as long as it is so.</summary>
+    public string? Wrong { get; private set; }
 
     public WormholeConfig Current { get; private set; } = new();
 
@@ -73,9 +78,13 @@ internal sealed class ConfigFile
     {
         foreach (string note in reading.Notes)
             Log.Write(note);
+        _seen = reading.Stamp; // (a broken one too: it isn't read again until it is saved again)
+        if (reading.Rules != null || reading.Problem != null)
+            Wrong = reading.Problem;
+        if (reading.Problem != null)
+            Problem?.Invoke(reading.Problem);
         if (reading.Rules == null)
             return false;
-        _seen = reading.Stamp;
         Live = Current = reading.Rules;
         return true;
     }
@@ -84,6 +93,7 @@ internal sealed class ConfigFile
     private static Reading Read(string path, int generation, DateTime seen)
     {
         var notes = new List<string>();
+        DateTime stamp = seen;
         try
         {
             if (!File.Exists(path))
@@ -92,18 +102,23 @@ internal sealed class ConfigFile
                 File.WriteAllText(path, new WormholeConfig().ToJson());
                 notes.Add($"Wrote the default rules to {path}");
             }
-            DateTime stamp = File.GetLastWriteTimeUtc(path);
+            stamp = File.GetLastWriteTimeUtc(path);
             if (stamp == seen)
                 return new Reading(generation, seen, null, notes);
-            WormholeConfig rules = WormholeConfig.Parse(File.ReadAllText(path), out bool updated);
+            WormholeConfig rules = WormholeConfig.Parse(File.ReadAllText(path), out bool updated, out IReadOnlyList<string> wrong);
             notes.Add($"Rules read from {path}");
-            if (updated)
+            string? problem = wrong.Count == 0 ? null : $"config.json: {string.Join("; ", wrong)}. Everything else in it counts. Mend it and save: it is read again at once.";
+            if (updated && wrong.Count == 0) // (not while something in it is wrong: that would write over what was meant)
             {
                 File.WriteAllText(path, rules.ToJson());
                 stamp = File.GetLastWriteTimeUtc(path);
                 notes.Add("The rules file was from an older version: written again with the new settings, yours kept.");
             }
-            return new Reading(generation, stamp, rules, notes);
+            return new Reading(generation, stamp, rules, notes, problem);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            return new Reading(generation, stamp, null, notes, $"config.json can't be read, {LenientJson.Where(ex)} {(seen == default ? "ALL RULES ARE AT THEIR DEFAULTS" : "The rules from before stay in force")} until it is mended and saved: it is read again at once, no restart needed.");
         }
         catch (Exception ex)
         {

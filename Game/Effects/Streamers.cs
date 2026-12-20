@@ -93,7 +93,9 @@ internal sealed class Streamers : IDisposable
     {
         if (ship == _ship && now < _lookAgain)
             return;
-        _lookAgain = now + 1;
+        bool same = ship == _ship;
+        _wait = same ? _wait : 1;
+        _lookAgain = now + _wait;
         if (ship.TryGet<CubeGridComponent>() is not { } grid)
         {
             (_ship, _points) = (ship, []);
@@ -101,6 +103,9 @@ internal sealed class Streamers : IDisposable
         }
         if (ship == _ship && _points.Count > 0 && _blocks.All(b => grid.GetBlock(b) != null))
             return;
+        // Looked over from bow to stern only when a block one hung on is gone, and less and less often: in the dark passage they go all the time.
+        if (same)
+            _lookAgain = now + (_wait = Math.Min(16, 2 * _wait));
         var boxes = new List<BoundingBox>();
         var cells = new List<Vector3I>();
         grid.VisitAllBlocksWithComponent<CubeBlockComponent>(block =>
@@ -119,7 +124,7 @@ internal sealed class Streamers : IDisposable
     private Entity? _ship;
     private IReadOnlyList<Vector3D> _points = [];
     private IReadOnlyList<Vector3I> _blocks = [];
-    private double _lookAgain = double.NegativeInfinity;
+    private double _lookAgain = double.NegativeInfinity, _wait = 1;
     private float _length = 12;
 
     private static Vector3D Perpendicular(Vector3D v) => Vector3D.Normalize(Vector3D.Cross(v, Math.Abs(v.Y) < 0.9 ? new Vector3D(0, 1, 0) : new Vector3D(1, 0, 0)));

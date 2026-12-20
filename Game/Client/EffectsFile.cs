@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SE2Core;
 using WormholeDrive.Game.Effects;
+using WormholeDrive.Rules;
 
 namespace WormholeDrive.Game.Client;
 
@@ -15,6 +16,15 @@ internal sealed class EffectsFile
     public EffectSettings Current { get; private set; } = new();
 
     /// <summary>True when the settings changed, so what is drawn must be made again.</summary>
+    private void Complain(string problem)
+    {
+        Problem = problem;
+        Log.Write("PROBLEM: " + problem);
+    }
+
+    /// <summary>What is wrong with the file, until the player has been told.</summary>
+    public string? Problem { get; set; }
+
     public bool Refresh(double now)
     {
         if (now - _checkedAt < 3)
@@ -32,18 +42,25 @@ internal sealed class EffectsFile
             if (stamp == _seen)
                 return false;
             string text = File.ReadAllText(_path);
-            EffectSettings read = JsonSerializer.Deserialize<EffectSettings>(text, Format) ?? new EffectSettings();
-            _seen = stamp; // only once read: a file caught half-saved is read again next time
-            if (!text.Contains(nameof(EffectSettings.Benchmark), StringComparison.OrdinalIgnoreCase))
+            _seen = stamp; // (a broken one isn't read again until it is saved again)
+            EffectSettings read = LenientJson.Read<EffectSettings>(text, Format, out IReadOnlyList<string> wrong);
+            if (wrong.Count > 0)
+                Complain($"effects.json: {string.Join("; ", wrong)}. Everything else in it counts.");
+            else if (!text.Contains(nameof(EffectSettings.Benchmark), StringComparison.OrdinalIgnoreCase))
             {
                 // From before there was as much to set: the new settings are written in beside what the player has chosen.
                 File.WriteAllText(_path, JsonSerializer.Serialize(read, Format));
                 _seen = File.GetLastWriteTimeUtc(_path);
             }
-            if (read.Colour is not { Length: 3 } || read.Colour is [0.35f, 0.68f, 1f]) // (the last: what used to be written there, a little paler than the preview's)
+            if (read.Colour is [0.35f, 0.68f, 1f]) // (what used to be written there, a little paler than the preview's)
                 read.Colour = new EffectSettings().Colour;
-            Current = read;
+            Current = read.Sane();
             return !first;
+        }
+        catch (JsonException ex)
+        {
+            Complain($"effects.json can't be read, {LenientJson.Where(ex)} The settings from before stay in force until it is mended and saved.");
+            return false;
         }
         catch (Exception ex)
         {

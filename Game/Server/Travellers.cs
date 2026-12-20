@@ -47,6 +47,9 @@ internal sealed class Travellers
     /// <summary>Just these, the first of them leading.</summary>
     public static Travellers Of(IReadOnlyList<Entity> these) => new(these[0], these.ToList(), these.Any(IsStatic));
 
+    /// <summary>Only what is fixed, docked or seated to it.</summary>
+    public static Travellers Joined(Session session, Entity root) => Led(root, Connected(session, root));
+
     public static Travellers Gather(Session session, Entity root)
     {
         var found = new HashSet<Entity>(Connected(session, root));
@@ -56,6 +59,11 @@ internal sealed class Travellers
             if (!found.Contains(character) && character.Data.TryGet<RelativeDampeningData>(out var dampening) && bodies.Contains(dampening.Target))
                 found.Add(character);
         AddLoose(session, found);
+        return Led(root, found);
+    }
+
+    private static Travellers Led(Entity root, IReadOnlyCollection<Entity> found)
+    {
         bool hasStatic = found.Any(IsStatic);
         // The biggest grid leads: its pilot steers, and the trip lasts as long as it does.
         Entity lead = found.Where(e => e.TryGet<CubeGridComponent>() != null)
@@ -208,9 +216,11 @@ internal sealed class Travellers
     public IEnumerable<Entity> People => _members.Where(e => !e.Gone() && e.TryGet<CharacterComponent>() != null);
 
     /// <summary>The outline of everything travelling, seen along <paramref name="forward"/>.</summary>
-    public ShipProfile Measure(Vector3D forward)
+    /// <param name="turn">As if all of it had been turned so, about the leading ship.</param>
+    public ShipProfile Measure(Vector3D forward, Quaternion? turn = null)
     {
         var corners = new List<Vector3D>();
+        Vector3D about = turn != null && !Root.Gone() ? Root.Data.GetWorldTransform().Position : default;
         Span<Vector3> eight = stackalloc Vector3[8];
         foreach (Entity e in _members)
         {
@@ -220,7 +230,10 @@ internal sealed class Travellers
                 ? data.BoundingBox : BoundingBox.CreateFromHalfExtent(Vector3.Zero, 0.6f);
             box.GetCorners(eight);
             foreach (Vector3 corner in eight)
-                corners.Add(at.Position + Vector3D.Transform((Vector3D)corner, at.Orientation));
+            {
+                Vector3D spot = at.Position + Vector3D.Transform((Vector3D)corner, at.Orientation);
+                corners.Add(turn is { } by ? about + Vector3D.Transform(spot - about, by) : spot);
+            }
         }
         return ShipProfile.Measure(forward, corners);
     }
@@ -377,10 +390,11 @@ internal sealed class Travellers
     }
 
     /// <summary>Its hull, block by block, for its <see cref="Bubble"/>: seen from <paramref name="middle"/>, with the way of travel as z.</summary>
-    public List<(Vector3D At, double Half)> Hull(Vector3D middle, Quaternion way)
+    /// <param name="turn">As if it had been turned so about its middle.</param>
+    public List<(Vector3D At, double Half)> Hull(Vector3D middle, Quaternion way, Quaternion? turn = null)
     {
         var cells = new Dictionary<Vector3I, (Vector3D At, double Half)>(); // one for each 2.5 m, or a great ship would take too long
-        Quaternion back = Quaternion.Inverse(way);
+        Quaternion back = Quaternion.Inverse(way) * (turn ?? Quaternion.Identity);
         foreach (Entity grid in Grids)
         {
             WorldTransform at = grid.Data.GetWorldTransform();

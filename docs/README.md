@@ -112,7 +112,8 @@ while it closes. The exit stays open until the last ship through has come out.
 - **Never go in from behind.** The back of a ship's wormhole, entrance or exit, burns orange, and it lets you in. That tunnel is
   dark, thick with cloud, and lightning never rests in it: for as long as the way through the front takes, bolts and blasts
   tear at the ship, about half of which is gone at the end. More and stronger ones for a bigger ship; on one longer than 25 m they
-  keep away from the people aboard. There is no steering out. It ends somewhere at random within 10,000 km, clear of every
+  keep away from the people aboard. You can steer out early as in any tunnel (`DarkSteering`), but not where you aim: it
+  throws you out somewhere near. Else it ends somewhere at random within 10,000 km, clear of every
   planet, the wreckage drifting out with you. Station gates have no back.
 - Any number of ships can go through the same wormhole while it is open. The exit can't be entered.
 
@@ -174,20 +175,23 @@ wormhole open or cools. Station drives need no cooling: they pay in power.
 
 `%APPDATA%\SpaceEngineers2\WormholeDrive\config.json` (on a dedicated server: `profile/WormholeDrive/config.json`) is written with every setting on first start. The game that runs
 the world (single player, the host, or the dedicated server) uses its own copy; players who join follow the server.
-Edit it while the game runs: it is read again within 5 seconds. Values out of range are pulled back into range.
+Edit it while the game runs: it is read again within 5 seconds. Values out of range are pulled back into range. A value that makes no
+sense leaves only that setting at its default; a file that can't be read at all (a missing comma) changes nothing. Either way the server's
+console and log say `PROBLEM:` with the line and what is wrong, and in your own game it shows on screen.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `Debug` | false | `true` shows the debug part of every drive's panel: see *Debug* below. Anyone who can use a drive can use it, so leave it off on a server people play on |
 | `ShipMaxKm` / `ShipMinKm` | 2000 / 10 | Longest and shortest ship jump |
 | `StationMaxKm` | 4000 | Longest station gate |
-| `SecondsPer1000Km` | 120 | Travel time: every distance goes by this |
+| `SecondsPer1000Km` | 10 | Travel time: every distance goes by this |
 | `MinTripSeconds` | 6 | Shortest ride |
 | `GraceSeconds` | 2 | Nothing takes the ship out this soon after going in |
 | `SteerHoldSeconds` | 1.5 | How long the throttle must be held, after letting it go, to leave early |
 | `CruiseSpeed` | 100 | How fast ships fly on inside the tunnel, so it is a flight and not a standstill (m/s, 0 to 110). Doesn't change how long a trip takes |
 | `PullSpeed` | 50 | Once a ship's nose is through, the wormhole draws it in until it goes at least this fast (m/s; 0 = it doesn't) |
 | `MinExitSpeed` / `ExitHoldSeconds` | 50 / 5 | Ships leave as fast as they entered, but at least this fast (m/s; 0 = no minimum), and how long that speed is kept once they are out |
+| `ShipExitSpeed` / `StationExitSpeed` | 0 / 0 | How fast everything comes out of ships' wormholes, and out of station gates (m/s, up to 300). 0 = as fast as it went in |
 | `OpenSeconds` | 20 | How long a ship's wormhole stays open |
 | `MetresAhead` | 100 | Distance in front of the ship's nose |
 | `MouthScale` | 2.5 | Wormhole width as a multiple of the ship's |
@@ -202,6 +206,7 @@ Edit it while the game runs: it is read again within 5 seconds. Values out of ra
 | `StationGateFromCentreMetres` | 1000 | Each gate stands this far from the station centre (1 km). 0 = sit just outside the force field instead |
 | `DarkPassage` | true | Whether a ship's wormhole can be entered from behind |
 | `DarkTimeFactor` / `DarkMaxKm` | 1 / 10000 | How many times as long that takes, and how far off it may end |
+| `DarkSteering` | true | Whether a pilot can steer out of it early, coming out somewhere near where they had got to. Off: it has to be sat out |
 | `DarkDamage` | 0.5 | About how much of the ship is lost in there (0 to 0.9; 0 = no blasts) |
 | `TunnelSharing` | "everyone" | Who shares a tunnel: `"everyone"` who takes the same wormhole, only those of one `"faction"`, or each ship alone (`"private"`). Anyone can take any wormhole, and all come out at the same exit |
 | `RingBlast` | 1 | How big the blasts are where a closing wormhole touches a ship, against a small warhead (0 = none) |
@@ -240,7 +245,7 @@ With `"Debug": true` the panel of every drive also has:
 
 ## Look and sound on your PC: effects.json
 
-In the same folder. Read again within 3 seconds of saving.
+In the same folder. Read again within 3 seconds of saving. Numbers out of range are pulled back into it.
 
 | Setting | Default | |
 |---|---|---|
@@ -284,9 +289,6 @@ In the same folder. Read again within 3 seconds of saving.
 
 ## Known limits
 
-- **Not yet run in the game.** It was built against the game's code and checked offline: the block loads through the
-  game's own content code, every hook applies, the shader compiles in every variant the game uses, and the rules have
-  tests. How it looks, sounds and feels in flight has not been seen yet.
 - Players without the plugin get errors when a world with wormhole drives reaches them. The server logs players running
   another version, but doesn't turn anyone away yet.
 - The fast travel button on the map stays visible; it just won't start a trip.

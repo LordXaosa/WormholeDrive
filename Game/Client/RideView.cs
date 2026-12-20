@@ -35,7 +35,7 @@ internal sealed class RideView : IDisposable
     private int _lane = -1;
     private Vector3D _axis, _aside;
     private bool _through, _over, _awoke;
-    private double _toldAt = double.NaN;
+    private double _toldAt = double.NaN, _awaySince = double.NaN;
     private SoundBoard.Voice? _drone;
     private NotificationViewModel? _toast;
     private IDisposable? _toastShown;
@@ -189,8 +189,12 @@ internal sealed class RideView : IDisposable
             _tunnel.Hide();
             _drone?.FadeOut(0.5f);
             _drone = null;
-            return true;
+            // Nowhere near the ship's way in any more, however that came: dead and back to life, off the ship, the ship blown up.
+            bool near = Math.Abs(depth) < 4 * going.HalfLength + 250 + 2 * mouth.Radius && off < 4 * going.HalfLength + 100 + 3 * mouth.Radius;
+            _awaySince = near ? double.NaN : double.IsNaN(_awaySince) ? now : _awaySince;
+            return !(now - _awaySince > 3);
         }
+        _awaySince = double.NaN;
         _axis = way;
         _radius = Math.Max(mouth.Radius, off / Roomy);
         Drone();

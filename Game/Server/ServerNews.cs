@@ -27,10 +27,16 @@ internal sealed class ServerNews(Session session)
     public void To(ClientId client, News news) => Send(client, news.ToJson());
 
     /// <summary>To the players whose characters are among <paramref name="people"/>.</summary>
-    public void ToPeople(IEnumerable<Entity> people, News news)
+    public void ToPeople(IEnumerable<Entity> people, News news) => ToPlayers(Players(people), news);
+
+    /// <summary>The players whose characters these are.</summary>
+    public IReadOnlyList<ClientId> Players(IEnumerable<Entity> people) => people.Select(p => Identities.TryGetClientFromEntity(p)).OfType<ClientId>().Distinct().ToList();
+
+    /// <summary>To these players, whatever has become of their characters.</summary>
+    public void ToPlayers(IEnumerable<ClientId> players, News news)
     {
         string json = news.ToJson();
-        foreach (ClientId client in people.Select(p => Identities.TryGetClientFromEntity(p)).OfType<ClientId>().Distinct())
+        foreach (ClientId client in players)
             Send(client, json);
     }
 

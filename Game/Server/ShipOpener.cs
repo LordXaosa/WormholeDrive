@@ -90,7 +90,8 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
     public double CostOf(WormholeDriveComponent drive)
     {
         WormholeConfig rules = config().For(drive.Size);
-        ShipProfile ship = Travellers.Gather(session, drive.Grid.Entity).Measure(Heading(drive));
+        // (The ship and what is joined to it: looking for whoever floats about aboard means going through every grid in the world.)
+        ShipProfile ship = Travellers.Joined(session, drive.Grid.Entity).Measure(Heading(drive));
         return new PowerPrice(rules).ToOpen(Kilometres(drive, rules), Math.Min(rules.MaxMouthMetres, 2 * MouthRadius(ship, rules)));
     }
 
@@ -176,7 +177,17 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
     /// Which way a ship faces. Passengers' seats are cockpits to the game too, and may look anywhere: of the seats in use, or
     /// of all if none is, the one its thrusters push along the hardest.
     /// </summary>
-    internal static Quaternion Facing(CubeGridComponent ship, Quaternion otherwise)
+    internal static Quaternion Facing(CubeGridComponent ship, Quaternion otherwise) => Seat(ship, otherwise) ?? otherwise;
+
+    /// <summary>Which way is up aboard a ship, as whoever flies it sits, in its grid's own directions. Null without a seat.</summary>
+    internal static Vector3? UpAboard(CubeGridComponent ship)
+    {
+        Quaternion grid = ship.Entity.Data.GetWorldTransform().Orientation;
+        return Seat(ship, grid) is { } seat ? Vector3.Transform(Vector3.Transform(Vector3.Up, seat), Quaternion.Inverse(grid)) : null;
+    }
+
+    /// <summary>How the seat a ship is flown from is turned; null if it has none.</summary>
+    private static Quaternion? Seat(CubeGridComponent ship, Quaternion otherwise)
     {
         var seats = new List<(Quaternion Turn, bool Used)>();
         var thrust = new List<(Vector3D Way, double Power)>();
@@ -190,9 +201,9 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
                 thrust.Add(((Vector3D)entity.Data.GetWorldTransform().Orientation.GetForward(), thruster.Definition.ThrustPower));
         }
         if (seats.Count == 0)
-            return otherwise;
+            return null;
         Vector3D along = Longest(ship, otherwise);
-        return SeatRule.Front(seats.Select(s => ((Vector3D)s.Turn.GetForward(), s.Used)).ToList(), thrust, along) is var best ? seats[best].Turn : otherwise;
+        return SeatRule.Front(seats.Select(s => ((Vector3D)s.Turn.GetForward(), s.Used)).ToList(), thrust, along) is var best and >= 0 ? seats[best].Turn : null;
     }
 
     private static Vector3D Longest(CubeGridComponent ship, Quaternion otherwise)

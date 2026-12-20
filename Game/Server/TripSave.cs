@@ -11,6 +11,7 @@ using Keen.VRage.DCS.Builders;                              // EntityBuilder
 using Keen.VRage.DCS.Components;                            // Component
 using Keen.VRage.Library.Filesystem;                        // FileHandleWritable
 using Keen.VRage.Library.Filesystem.StorageManagers;        // Container<T>
+using SE2Core;
 using VTask = Keen.VRage.Library.Threading.Task;
 
 namespace WormholeDrive.Game.Server;
@@ -49,9 +50,11 @@ internal static class TripSave
         slot.Dump = dump;
         if (slot.Loaded)
             return (true, slot.Json);
-        if (Loose.Loaded)
-            return (true, Loose.Json);
-        return (false, null);
+        if (!Loose.Loaded)
+            return (false, null);
+        string? json = Loose.Json;
+        (Loose.Loaded, Loose.Json) = (false, null); // for this world only, never for the next one
+        return (true, json);
     }
 
     /// <summary>Harmony postfix on GameWorldBuilder.CreateBaseGame: puts the save listener on a server world as it is built.</summary>
@@ -67,7 +70,16 @@ internal static class TripSave
         {
             Session? session = Entity.Get<WorldSessionComponent>()?.OwnedSession;
             // Dump to bytes BEFORE the first await: the game has just captured the world, so both describe the same moment.
-            byte[] data = Encoding.UTF8.GetBytes(Of(session).Dump?.Invoke() ?? "");
+            string dump = "";
+            try
+            {
+                dump = Of(session).Dump?.Invoke() ?? "";
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"The trips under way couldn't be written into this save; the world itself is saved: {ex.Message}");
+            }
+            byte[] data = Encoding.UTF8.GetBytes(dump);
             Container<WorldSessionSaveGameMetaData> container = ((FileContainerAdapter<WorldSessionSaveGameMetaData>)serializer.Container).Container;
             FileHandleWritable file = await container.GetWritableFileHandleAsync(File);
             file.CreateDirectories();

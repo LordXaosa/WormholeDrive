@@ -5,6 +5,7 @@ using Keen.VRage.Core.Game.Data;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Multiplayer;
 using Keen.VRage.Physics.Data;
 using WormholeDrive.Rules;
 
@@ -27,6 +28,8 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         public double? CutAt { get; set; }
         /// <summary>How deep behind the opening its stern has to be before it is taken.</summary>
         public double? Deep { get; set; }
+        /// <summary>Who was told that they are about to go in, and has to be told if they don't: their character may be dead by then, or off the ship.</summary>
+        public IReadOnlyList<ClientId> Told { get; init; } = [];
         /// <summary>Every grid there was that isn't its own, just before.</summary>
         public HashSet<Entity> Others { get; set; } = [];
     }
@@ -79,8 +82,9 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
                 Refused?.Invoke(group, "Too wide to fit through, or too far off the middle.");
             return;
         }
-        _going.Add(new Boarder(mouth, group, ship.HalfLength, now));
-        news.ToPeople(group.People, new News { Boarding = new BoardingNews(mouth.Id, ship.HalfLength, On: true, mouth.Dark ? mouth.Door.Axis : null) });
+        var boarder = new Boarder(mouth, group, ship.HalfLength, now) { Told = news.Players(group.People) };
+        _going.Add(boarder);
+        news.ToPlayers(boarder.Told, new News { Boarding = new BoardingNews(mouth.Id, ship.HalfLength, On: true, mouth.Dark ? mouth.Door.Axis : null) });
         news.ToAll(new News { Passing = new MouthPassing(mouth.Id, On: true, mouth.Dark) });
         if (mouth.Dark)
             news.ToPeople(group.People, new News { Notice = new Notice("Wormhole", "This is the wrong side of it. Turn away while you can.", Tone.Refused) });
@@ -152,8 +156,7 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             {
                 Remove(b);
                 b.Dampers?.Release();
-                if (!gone)
-                    news.ToPeople(b.Group.People, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: false) });
+                news.ToPlayers(b.Told, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: false) });
             }
         }
         foreach (var key in _askAgain.Where(p => p.Value < now - 10).Select(p => p.Key).ToList())

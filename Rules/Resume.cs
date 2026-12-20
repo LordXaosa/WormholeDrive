@@ -8,6 +8,8 @@ namespace WormholeDrive.Rules;
 public sealed record TripNote(double Entered, double Seconds, double Cruise, double Home, double Behind, double Wide, double Size, int Seed, double SpeedIn, double SpeedOut,
     bool Dark, Spot Entrance, double Radius, double ExitSpeed, double Kilometres, string[] GyrosOff, string[] Dampened)
 {
+    /// <summary>It is what was left of a ship the wormhole shut on.</summary>
+    public bool Wreck { get; init; }
     public Course Course => new(Home, Behind, Seconds, Wide, Size, Seed) { SpeedIn = SpeedIn, SpeedOut = SpeedOut };
     /// <summary>Where it is along its lane so long after the tunnel was dug.</summary>
     public double Along(double since) => Cruise * since + Course.Along(since - Entered, free: false);

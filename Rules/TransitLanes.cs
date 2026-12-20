@@ -18,6 +18,15 @@ public sealed class TransitLanes
     private readonly HashSet<int> _taken = new();
     private int _next;
 
+    /// <summary>Ships never get further than this along their lane: well short of the next one, with everything that flies about them.</summary>
+    public const double Room = 0.42 * Spacing;
+
+    /// <summary>How fast a lane may fly on (m/s), so that a trip this long stays in it.</summary>
+    public static double Cruise(double wanted, double seconds) => Math.Min(wanted, 0.9 * Room / Math.Max(1, seconds));
+
+    /// <summary>Whether a trip this long may still join a tunnel dug so long ago: it flies on as long as anyone is in it, and one that never empties would run out of its lane.</summary>
+    public static bool MayJoin(double cruise, double sinceDug, double seconds) => cruise * (Math.Max(0, sinceDug) + seconds) <= Room;
+
     public TransitLanes(int next = 0) => _next = ((next % Capacity) + Capacity) % Capacity;
 
     public int Next => _next;

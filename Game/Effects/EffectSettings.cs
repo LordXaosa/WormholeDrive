@@ -35,4 +35,25 @@ public sealed class EffectSettings
     /// enough to go by. The result is in benchmark.txt beside this file.
     /// </summary>
     public bool Benchmark { get; set; }
+
+    /// <summary>Holds every number inside what the picture can take, whatever was typed.</summary>
+    public EffectSettings Sane()
+    {
+        var d = new EffectSettings();
+        Brightness = In(Brightness, 0.01f, 20, d.Brightness);
+        TunnelGlow = In(TunnelGlow, 0, 10, d.TunnelGlow);
+        HullLight = In(HullLight, 0, 10, d.HullLight);
+        Streamers = In(Streamers, 0, 3, d.Streamers);
+        LightStrength = In(LightStrength, 0, 10, d.LightStrength);
+        Volume = In(Volume, 0, 2, d.Volume);
+        ViewStretch = In(ViewStretch, 0, 2, d.ViewStretch);
+        Rumble = In(Rumble, 0, 3, d.Rumble);
+        Flash = In(Flash, 0, 2, d.Flash);
+        LoadAheadKm = In(LoadAheadKm, 0, 20, d.LoadAheadKm);
+        Steps = Math.Clamp(Steps, 8, 64);
+        Colour = Colour is { Length: 3 } c ? c.Select((v, i) => In(v, 0, 1, d.Colour[i])).ToArray() : d.Colour;
+        return this;
+    }
+
+    private static float In(float value, float low, float high, float otherwise) => float.IsFinite(value) ? Math.Clamp(value, low, high) : otherwise;
 }

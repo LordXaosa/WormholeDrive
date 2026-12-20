@@ -42,6 +42,8 @@ internal sealed class Trip(long id, Travellers group, int lane, Quaternion frame
     public bool Wreck { get; init; }
     /// <summary>How the leading ship was turned as it was put in the lane, and where it is from the middle of everything.</summary>
     public Quaternion Turned { get; init; }
+    /// <summary>How it is turned once it has been righted (<see cref="Straighten"/>).</summary>
+    public Quaternion Straight { get; init; }
     public Vector3D FromMiddle { get; init; }
     /// <summary>As it begins to leave: whether nobody is ahead, so it may run on. Decided once.</summary>
     public bool? Runs { get; set; }

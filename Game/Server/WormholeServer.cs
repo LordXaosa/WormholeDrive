@@ -98,6 +98,16 @@ internal sealed class WormholeServer
         _warheads.Collapse += Collapse;
         _watch.Touched += (mouth, at) => _news.ToAll(new News { Touched = new MouthTouched(mouth.Id, at) });
         _opener.Refused += Tell;
+        _config.Problem += Complain;
+    }
+
+    /// <summary>Something is wrong with the rules file: in the server's console, in the log and, where the one who plays is the one who wrote it, on screen.</summary>
+    private void Complain(string problem)
+    {
+        WormholeDrive.WormholePlugin.Say("PROBLEM: " + problem);
+        Console.WriteLine("[WormholeDrive] PROBLEM: " + problem);
+        if (!PluginPaths.DedicatedServer)
+            _news.ToAll(new News { Notice = new Notice("WormholeDrive", problem, Tone.Refused) });
     }
 
     private WormholeConfig Rules => _config.Current;
@@ -118,8 +128,9 @@ internal sealed class WormholeServer
         {
             WormholeServer server = Running.GetValue(session, s =>
             {
+                var made = new WormholeServer(s);
                 WormholeDrive.WormholePlugin.Say("Wormholes running in this world.");
-                return new WormholeServer(s);
+                return made;
             });
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
             server.Tick();
@@ -184,6 +195,8 @@ internal sealed class WormholeServer
         Guard("boarding", () => _boarding.Tick(now, seconds));
         if (Rules.WarheadsCollapse)
             Guard("warheads", () => _warheads.Tick(_holes, _trips.HoleOf, now));
+        else
+            _blasts.Great.Clear(); // (what went off meanwhile is no concern of a wormhole's later on)
         if (_rebuilding.Count > 0)
             Guard("rebuild", () => Rebuild(now));
         Guard("trips", () => _trips.Tick(now, seconds));
@@ -223,7 +236,7 @@ internal sealed class WormholeServer
         // and start empty, so a copy can't double a gate or bring free charge.
         foreach (var same in _drives.GroupBy(d => d.GateId).Where(g => g.Count() > 1))
         {
-            WormholeDriveComponent keeper = same.FirstOrDefault(d => Holding(d) != null) ?? same.FirstOrDefault(_panels.ContainsKey) ?? same.First();
+            WormholeDriveComponent keeper = same.FirstOrDefault(d => _holes.Any(h => !h.Closing && (h.Drive == d || h.Partner == d))) ?? same.FirstOrDefault(_panels.ContainsKey) ?? same.First();
             foreach (WormholeDriveComponent copy in same.Where(d => d != keeper))
             {
                 copy.Rename();
@@ -232,7 +245,11 @@ internal sealed class WormholeServer
         }
         Guard("one drive", OneEach);
         foreach (WormholeDriveComponent drive in _drives)
-            Guard("price", () => drive.NeededKwh = Needed(drive));
+            if (!_priced.TryGetValue(drive, out var last) || last.Km != drive.JumpKm || GateLinks.OnStation(drive) || now - last.At > PriceEvery)
+            {
+                _priced[drive] = (drive.JumpKm, now - PriceEvery * 0.5 * Seeds.NextDouble()); // (not all of them in the same frame)
+                Guard("price", () => drive.NeededKwh = Needed(drive));
+            }
         // A gate whose drive was unloaded, ground down or replaced is closed; ships already inside still come out.
         var present = _drives.ToHashSet();
         foreach (Wormhole hole in _holes.Where(h => h.IsGate && !h.Standing && !h.Closing && (!present.Contains(h.Drive!) || !present.Contains(h.Partner!))).ToList())
@@ -245,8 +262,13 @@ internal sealed class WormholeServer
                 _news.ToAll(new News { Alarm = new AlarmNews(gone.GateId, default, null) });
             _opener.Cancel(gone);
             _coolant.Forget(gone);
+            _priced.Remove(gone);
         }
     }
+
+    /// <summary>When each drive's jump was last priced, and for how far. Measuring a ship goes through all that is docked to it.</summary>
+    private readonly Dictionary<WormholeDriveComponent, (float Km, double At)> _priced = new();
+    private const double PriceEvery = 5;
 
     /// <summary>What a drive is set to do costs this much, in kWh.</summary>
     private double Needed(WormholeDriveComponent drive)
@@ -609,11 +631,17 @@ internal sealed class WormholeServer
         foreach (var r in _rebuilding.Where(r => r.At <= now).ToList())
         {
             _rebuilding.Remove(r);
-            if (r.Drive.Entity.Gone())
+            if (r.Drive.Entity.Gone() || Holding(r.Drive) != null || _opener.Plotting(r.Drive))
+                continue; // (its drive has gone, or has opened another meanwhile)
+            if (!Apart.Clear(r.AC, r.Radius, Standing()) || !Apart.Clear(r.BC, r.Radius, Standing()))
+            {
+                Tell(r.Drive, "The wormhole can't build itself again: another stands in its place now.");
                 continue;
+            }
             var hole = new Wormhole(_nextId++, r.Drive, null, r.Km);
             Broadcast(hole.Add(_nextId++, r.AC, r.AA, MouthCycle.Standard(r.Radius, MouthCycle.ShipOpeningSeconds + Rules.OpenSeconds, Seeds.Next(64)), MouthKind.Entrance, now));
             Broadcast(hole.Add(_nextId++, r.BC, r.BA, MouthCycle.Standard(r.Radius, double.PositiveInfinity, Seeds.Next(64)), MouthKind.Exit, now));
+            AddBacks(hole);
             _holes.Add(hole);
             Log.Write($"Wormhole {hole.Id} built itself again after a warhead: {r.Km:N0} km.");
         }
@@ -736,6 +764,8 @@ internal sealed class WormholeServer
         if (newsVersion != News.Version)
             Log.Write($"Player {client.Id} runs a different version of WormholeDrive (news {newsVersion}, server {News.Version}): wormholes may look wrong for them.");
         _news.To(client, new News { Rules = new RulesNews(Rules.ReplaceFastTravel) { Recipes = Rules.Recipes } });
+        if (!PluginPaths.DedicatedServer && _config.Wrong is { } problem)
+            _news.To(client, new News { Notice = new Notice("WormholeDrive", problem, Tone.Refused) });
         foreach (Mouth mouth in _holes.SelectMany(h => h.Mouths).Where(m => !m.Dark && m.Cycle.PhaseAt(m.Age(_now)) != MouthPhase.Closed))
             _news.To(client, new News { Mouth = mouth.News(_now) });
         // A player rejoining mid-tunnel gets their ride back at once, not only once their camera has drifted back into the lane.

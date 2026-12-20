@@ -170,8 +170,11 @@ public sealed class WormholePlugin : IPlugin, IDisposable
 
     public void Dispose()
     {
+        bool idle = _disposed; // the second copy of two: what is patched is the first one's
         _disposed = true;
         _timer.Dispose();
+        if (idle)
+            return;
         try
         {
             _harmony.UnpatchAll(Hooks.HarmonyId);

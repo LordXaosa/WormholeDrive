@@ -303,6 +303,11 @@ internal sealed class WormholeClient : IDisposable
         double seconds = Math.Clamp(now - _now, 0, 0.5);
         _now = now;
         bool changed = _effects.Refresh(now); // first of all: what is made below is made with these settings
+        if (_effects.Problem is { } problem && _session.Get<InGameUI>() is { } screen)
+        {
+            _effects.Problem = null;
+            screen.DisplayNotification(new NotificationViewModel("WormholeDrive", problem, TimeSpan.FromSeconds(20)));
+        }
         if (_effects.Current.CheckForUpdates && !_updateShown && _session.Get<InGameUI>() is { } ui && UpdateChecker.Shared.Poll(ref _updateTold) is { } tag)
         {
             _updateShown = true; // once a game: the server's console keeps reminding its admin
@@ -491,6 +496,15 @@ internal sealed class WormholeClient : IDisposable
 
     private void Show(MouthNews news, double? openedAtAlready = null)
     {
+        // Told again of one that stands already (the server has greeted us twice): nothing starts over.
+        if (openedAtAlready == null && _known.TryGetValue(news.Id, out var known) && _mouths.TryGetValue(news.Id, out ShownMouth? same)
+            && known.News with { Age = 0, ClosesAt = 0 } == news with { Age = 0, ClosesAt = 0 } && Math.Abs(known.OpenedAt - (_now - news.Age)) < 1)
+        {
+            if (news.ClosesAt != known.News.ClosesAt && double.IsFinite(news.ClosesAt))
+                same.Cycle.ClosesNowAt(news.ClosesAt);
+            _known[news.Id] = (news, known.OpenedAt);
+            return;
+        }
         if (_mouths.Remove(news.Id, out ShownMouth? old))
         {
             old.Hum?.FadeOut(0.3f);
@@ -750,30 +764,37 @@ internal sealed class WormholeClient : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        _benchmark?.Dispose();
-        _ride?.Dispose();
+        // First what the rest of the game would go on living with: its sun, its exposure, the player's view. And each on its own:
+        // one that fails as the world comes down must not keep the others from being let go.
+        Release("the sun", _tunnelLight);
+        Release("the exposure", _tone);
+        Release("the view", _screen);
+        Release("those who pass", _who);
+        Release("the benchmark", _benchmark);
+        Release("the ride", _ride);
+        Release("the tunnel kept ready", _warm);
+        Release("the far end", _ahead?.Place);
+        foreach (ShownMouth mouth in _mouths.Values)
+            Release("a mouth", mouth.View);
+        _mouths.Clear();
+        Release("the mouths' materials", _mouthMaterials);
+        Release("the tunnel's material", _tunnelMaterial);
+        Release("the dark tunnel's material", _darkMaterial);
+        Release("the bolts", _bolts);
+        Release("the streamers", _streamers);
+        _streamers = null;
+        Release("the sounds", _sounds);
+    }
+
+    private static void Release(string what, IDisposable? thing)
+    {
         try
         {
-            _who.Dispose();
-            _tunnelLight?.Dispose(); // puts the sun back
-            _tone?.Dispose();
+            thing?.Dispose();
         }
         catch (Exception ex)
         {
-            Log.Write($"The sun wasn't put back: {ex.Message}");
+            Log.Write($"As the world closed, {what} couldn't be put away: {ex.Message}");
         }
-        _warm?.Dispose();
-        _ahead?.Place.Dispose();
-        foreach (ShownMouth mouth in _mouths.Values)
-            mouth.View.Dispose();
-        _mouths.Clear();
-        _mouthMaterials?.Dispose();
-        _tunnelMaterial?.Dispose();
-        _darkMaterial?.Dispose();
-        _bolts?.Dispose();
-        _streamers?.Dispose();
-        _streamers = null;
-        _sounds.Dispose();
-        _screen.Dispose();
     }
 }

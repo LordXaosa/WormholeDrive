@@ -8,7 +8,7 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 12;   // 11: TunnelFlight, 12: Benchmark
+    private const int Newest = 13;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering
     /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
@@ -30,6 +30,10 @@ public sealed record WormholeConfig
     public double SteerHoldSeconds { get; init; } = 1.5;
     /// <summary>A ship comes out as fast as it went in, but never slower than this, so it clears the exit.</summary>
     public double MinExitSpeed { get; init; } = 50;
+    /// <summary>How fast everything comes out of a ship's wormhole (m/s), however fast it went in. 0: as fast as it went in.</summary>
+    public double ShipExitSpeed { get; init; }
+    /// <summary>The same for station gates, prebuilt ones too.</summary>
+    public double StationExitSpeed { get; init; }
     /// <summary>Once a ship's nose is through, the wormhole draws it in until it goes at least this fast, so none ever stalls in an opening. 0: it doesn't.</summary>
     public double PullSpeed { get; init; } = 50;
     /// <summary>The ship keeps its exit speed this long, its dampeners waiting, so it isn't braked the moment it is out. Steering takes over at once.</summary>
@@ -71,6 +75,8 @@ public sealed record WormholeConfig
     public double DarkTimeFactor { get; init; } = 1;
     /// <summary>It comes out anywhere within this distance of where it went in.</summary>
     public double DarkMaxKm { get; init; } = 10_000;
+    /// <summary>Whether a pilot can steer out of it early, as out of any other tunnel: out somewhere near where they had got to. Off: it has to be sat out.</summary>
+    public bool DarkSteering { get; init; } = true;
     /// <summary>About how much of the ship is gone when it does, 0 to 0.9.</summary>
     public double DarkDamage { get; init; } = 0.5;
 
@@ -177,14 +183,19 @@ public sealed record WormholeConfig
     public bool NeedsCooling(bool station) => Cooling != "off" && (!station || StationCooling);
 
     /// <summary>How fast something comes out that went in at <paramref name="entered"/> m/s.</summary>
-    public double ExitSpeedFor(double entered) => Math.Max(MinExitSpeed, double.IsFinite(entered) ? entered : 0);
+    /// <param name="gate">Out of a station gate.</param>
+    public double ExitSpeedFor(double entered, bool gate) =>
+        (gate ? StationExitSpeed : ShipExitSpeed) is var set and > 0 ? set : Math.Max(MinExitSpeed, double.IsFinite(entered) ? entered : 0);
 
     public static WormholeConfig Parse(string json) => Parse(json, out _);
+    public static WormholeConfig Parse(string json, out bool updated) => Parse(json, out updated, out _);
 
     /// <param name="updated">The file is from an older version: some defaults changed since, and it should be written again.</param>
-    public static WormholeConfig Parse(string json, out bool updated)
+    /// <param name="wrong">Settings whose value makes no sense, and what is wrong with them: those are at their defaults, all the others count.</param>
+    /// <exception cref="JsonException">It can't be read at all (a comma or a quote is missing): nothing of it counts.</exception>
+    public static WormholeConfig Parse(string json, out bool updated, out IReadOnlyList<string> wrong)
     {
-        var read = JsonSerializer.Deserialize<WormholeConfig>(json, Format) ?? new WormholeConfig();
+        WormholeConfig read = LenientJson.Read<WormholeConfig>(json, Format, out wrong);
         using JsonDocument text = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         int from = 1;
         if (text.RootElement.ValueKind == JsonValueKind.Object)
@@ -255,6 +266,8 @@ public sealed record WormholeConfig
             CriticalBlast = In(CriticalBlast, 0.1, 5, d.CriticalBlast),
             OverloadSeconds = In(OverloadSeconds, 5, 3600, d.OverloadSeconds),
             MinExitSpeed = In(MinExitSpeed, 0, 300, d.MinExitSpeed),
+            ShipExitSpeed = In(ShipExitSpeed, 0, 300, d.ShipExitSpeed),
+            StationExitSpeed = In(StationExitSpeed, 0, 300, d.StationExitSpeed),
             CruiseSpeed = In(CruiseSpeed, 0, 110, d.CruiseSpeed),
             PullSpeed = In(PullSpeed, 0, 300, d.PullSpeed),
             ExitHoldSeconds = In(ExitHoldSeconds, 0, 30, d.ExitHoldSeconds),

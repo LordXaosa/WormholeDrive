@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Keen.Game2.Client.GameSystems.UI3D;
 using Keen.VRage.Library.Mathematics;
 using WormholeDrive.Rules;
@@ -14,7 +15,7 @@ internal static class GateOutline
 
     private const int Segments = 48;
     private const double FadesFor = 2, BoxDepth = 10;
-    private static readonly Dictionary<string, Shown> All = new();
+    private static readonly ConcurrentDictionary<string, Shown> All = new(); // (told of in one part of the game's frame, drawn in another)
 
     private static double Now => Environment.TickCount64 / 1000.0;
 
@@ -30,7 +31,7 @@ internal static class GateOutline
             return;
         double now = Now;
         foreach (string over in All.Where(g => g.Value.Until <= now).Select(g => g.Key).ToList())
-            All.Remove(over);
+            All.TryRemove(over, out _);
         foreach (Shown shown in All.Values)
             Draw(lines, shown.Gate, (float)Math.Clamp((shown.Until - now) / FadesFor, 0, 1));
     }

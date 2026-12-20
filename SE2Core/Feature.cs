@@ -8,10 +8,6 @@ using Keen.VRage.Library.Utils;
 
 namespace SE2Core;
 
-/// <summary>Marks the class whose static <c>Declare()</c> defines the plugin's features.</summary>
-[AttributeUsage(AttributeTargets.Class)]
-internal sealed class FeatureDeclarationsAttribute : Attribute { }
-
 /// <summary>
 /// One player-visible piece of a plugin ("Hold P to dock", "Ship class tab") together with every
 /// game hook and game internal it needs. This is what lets a plugin survive game updates:

@@ -27,7 +27,6 @@ public sealed record News
     public BoardingNews? Boarding { get; init; }
     public RideNews? Ride { get; init; }
     public StrikeNews? Strike { get; init; }
-    public RideOver? Over { get; init; }
     public Notice? Notice { get; init; }
     public RulesNews? Rules { get; init; }
     public AlarmNews? Alarm { get; init; }
@@ -113,8 +112,6 @@ public sealed record AlarmNews(string Drive, Spot At, double? Left)
 
 /// <summary>Where a station's gate would stand, to draw as a hologram for a while.</summary>
 public sealed record GateShown(string Drive, Spot From, Spot Centre, Spot Axis, double Radius, double Seconds);
-
-public sealed record RideOver(long Id, bool Early);
 
 public enum Tone { Info, Refused }
 
