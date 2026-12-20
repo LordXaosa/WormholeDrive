@@ -32,6 +32,13 @@ public sealed class CoreHeat(WormholeConfig rules)
     /// <summary>The same for each end of a station gate.</summary>
     public double HoldingGate(double kilometres) => Bearable(rules.StationHoldHeatPerMW * (rules.GateHoldBaseMW + rules.GateHoldMWPer1000Km * Math.Max(0, kilometres) / 1000));
 
+    /// <summary>What is still to come, in degrees, until it is cold again.</summary>
+    /// <param name="running">Degrees a second an open wormhole adds, for this many more <paramref name="seconds"/>.</param>
+    public static double ToCome(HeatState now, double running, double seconds) => now.Degrees + Math.Max(0, running) * Math.Max(0, seconds);
+
+    /// <summary>Whether a gate that isn't cooled has to shut itself down now, while there is time.</summary>
+    public bool MustShut(HeatState now) => rules.GateFailsafe && now.Overloading && Left(now) < 0.5 * rules.OverloadSeconds;
+
     private double Bearable(double degrees) => Math.Min(degrees, 0.8 * rules.CoolingPerSecond);
 
     /// <summary>The same with what a wormhole this wide asks of the coolant.</summary>

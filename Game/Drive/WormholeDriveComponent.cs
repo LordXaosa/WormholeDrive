@@ -81,6 +81,11 @@ public partial class WormholeDriveComponent : GameComponent, IInSceneListener
     public CubeGridComponent Grid => _block.Grid;
     public bool Working => _block.Working;
     public string Name => string.IsNullOrEmpty(_block.DisplayName.RawText) ? _block.Definition.LocalizableBlockTypeDisplayName.EvaluateText() : _block.DisplayName.EvaluateText();
+    /// <summary>Something it goes by was changed in its panel, or its charge all at once: what the panel says is worked out again at once.</summary>
+    public bool Changed { get; set; }
+    /// <summary>When a player last had its panel open (Environment.TickCount64).</summary>
+    public long WatchedAt { get; set; } = long.MinValue / 2;
+    public bool Watched => Environment.TickCount64 - WatchedAt < 2000;
     /// <summary>What it is set to do now costs this much, in kWh. Worked out by the server once a second.</summary>
     public double NeededKwh { get; set; }
 

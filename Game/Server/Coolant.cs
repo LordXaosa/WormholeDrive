@@ -76,6 +76,14 @@ internal sealed class Coolant
         return CoolantPlan.Found(Ice() is { } ice && Holds(found, ice) > 0, found.Tanks.Any(t => Open(t) && t.CurrentChargeValue > 0));
     }
 
+    /// <summary>What there is aboard: ice joined to the drive, hydrogen in the tanks.</summary>
+    /// <param name="within">How old the list of tanks and containers may be, in seconds.</param>
+    public (double Ice, double Hydrogen) Aboard(WormholeDriveComponent drive, double now, double within)
+    {
+        Found found = Known(drive, now, within);
+        return (Ice() is { } ice ? Holds(found, ice) : 0, found.Tanks.Where(Open).Sum(t => (double)t.CurrentChargeValue));
+    }
+
     /// <summary>How many degrees what is at hand could take away in all, at the rules' figure for each.</summary>
     /// <param name="roughly">For the panel, which every drive has up to date all the time.</param>
     public double Holds(WormholeDriveComponent drive, CoolantPlan plan, WormholeConfig rules, double now, bool roughly = false)

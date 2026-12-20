@@ -8,7 +8,7 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 14;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate
+    private const int Newest = 15;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate, 15: what gates are let off, StationCooling on in new files
     /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
@@ -132,15 +132,19 @@ public sealed record WormholeConfig
     // Heat: a ship's drive has to be cooled after each wormhole
     /// <summary>What cools it: "either" (each drive's panel says which, and whether it may turn to the other), "hydrogen" only (from the ship's tanks), "ice" only (from containers joined to the drive), or "off": no heat, only the wait of CooldownSeconds.</summary>
     public string Cooling { get; init; } = "either";
-    /// <summary>Whether station drives heat up too. Off: they pay in power, as long as the gate is open.</summary>
-    public bool StationCooling { get; init; }
+    /// <summary>Whether the station drives players build need cooling too, for as long as their gate stands. Off: they pay in power alone. (The gates a server stands between its own stations have no drive: they never take power or coolant.)</summary>
+    public bool StationCooling { get; init; } = true;
+    /// <summary>A station gate that runs out of coolant shuts itself down in time, and its core cools off by itself. Off: the core goes critical like a ship's.</summary>
+    public bool GateFailsafe { get; init; } = true;
+    /// <summary>How much less coolant the gates between players' stations take, in percent: 0 the full amount, 100 none.</summary>
+    public double GateCoolantReduction { get; init; }
     /// <summary>Degrees a wormhole adds: to begin with, and for each 1,000 km.</summary>
     public double HeatBase { get; init; } = 150;
     public double HeatPer1000Km { get; init; } = 500;
     /// <summary>Degrees a second that an open wormhole goes on adding, for each MW that holds it (ShipHold..., before its width is counted).</summary>
     public double HoldHeatPerMW { get; init; } = 0.1;
     /// <summary>The same for each end of a station gate (GateHold...), where station drives need cooling.</summary>
-    public double StationHoldHeatPerMW { get; init; } = 0.02;
+    public double StationHoldHeatPerMW { get; init; } = 0.005;
     public double CriticalHeat { get; init; } = 2000;
     /// <summary>Degrees the coolant takes away each second.</summary>
     public double CoolingPerSecond { get; init; } = 10;
@@ -187,6 +191,15 @@ public sealed record WormholeConfig
     public double GateHoldBaseMW { get; init; } = 12;
     public double GateHoldMWPer1000Km { get; init; } = 18;
     public double GateHoldSizeExponent { get; init; } = 1.5;
+    /// <summary>How much less power the gates between players' stations take, to open and to hold, in percent: 0 the full amount, 100 none.</summary>
+    public double GatePowerReduction { get; init; }
+    /// <summary>A gate nobody is using takes less: GateIdleReduction percent less power (and the heat that comes with it) once nobody has been in it for GateIdleSeconds.</summary>
+    public bool GateIdleSaving { get; init; }
+    public double GateIdleReduction { get; init; } = 75;
+    public double GateIdleSeconds { get; init; } = 30;
+
+    /// <summary>How often, in seconds, a drive whose panel someone has open looks again at what it needs and what there is.</summary>
+    public double PanelCheckSeconds { get; init; } = 1;
 
     // Cost to build
     /// <summary>The parts of each drive, by the names the game shows them with. "Needed" makes it work, "Finishing" completes it.</summary>
@@ -264,6 +277,11 @@ public sealed record WormholeConfig
                 SmallHeatFactor = read.SmallHeatFactor == 1.5 ? d.SmallHeatFactor : read.SmallHeatFactor,
                 Recipes = (read.Recipes ?? d.Recipes).Renewed(),
             };
+        if (updated && from == 14 && read.StationHoldHeatPerMW == 0.02)
+            read = read with { StationHoldHeatPerMW = d.StationHoldHeatPerMW };
+        // (A world whose gates stand already isn't made to cool them from one day to the next: that is for its admin to switch on.)
+        if (updated && from < 15 && !text.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(StationCooling), StringComparison.OrdinalIgnoreCase)) && text.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(FileVersion), StringComparison.OrdinalIgnoreCase)))
+            read = read with { StationCooling = false };
         return read.Sane();
     }
 
@@ -298,6 +316,11 @@ public sealed record WormholeConfig
             HeatBase = In(HeatBase, 0, 1e6, d.HeatBase),
             HeatPer1000Km = In(HeatPer1000Km, 0, 1e6, d.HeatPer1000Km),
             HoldHeatPerMW = In(HoldHeatPerMW, 0, 1000, d.HoldHeatPerMW),
+            GateCoolantReduction = In(GateCoolantReduction, 0, 100, d.GateCoolantReduction),
+            GatePowerReduction = In(GatePowerReduction, 0, 100, d.GatePowerReduction),
+            GateIdleReduction = In(GateIdleReduction, 0, 100, d.GateIdleReduction),
+            GateIdleSeconds = In(GateIdleSeconds, 0, 86_400, d.GateIdleSeconds),
+            PanelCheckSeconds = In(PanelCheckSeconds, 0.5, 60, d.PanelCheckSeconds),
             StationHoldHeatPerMW = In(StationHoldHeatPerMW, 0, 1000, d.StationHoldHeatPerMW),
             CriticalHeat = In(CriticalHeat, 1, 1e7, d.CriticalHeat),
             CoolingPerSecond = In(CoolingPerSecond, 0.01, 1e5, d.CoolingPerSecond),

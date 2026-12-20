@@ -23,6 +23,8 @@ internal sealed class Wormhole
     public bool Standing { get; init; }
     public double Kilometres { get; }
     public double HoldKw { get; set; }
+    /// <summary>When someone was last in it, or on their way in or out.</summary>
+    public double UsedAt { get; set; } = double.NegativeInfinity;
     /// <summary>Ships that went in and haven't come out yet. A wormhole stays until they all have.</summary>
     public int Riding { get; set; }
     /// <summary>What it cost; null for gates and the dark.</summary>

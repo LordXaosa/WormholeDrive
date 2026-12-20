@@ -128,7 +128,7 @@ public class BalanceTests
     public void An_older_file_follows_the_new_balance_but_keeps_what_was_set_by_hand()
     {
         WormholeConfig old = WormholeConfig.Parse("""
-            { "FileVersion": 12, "OpenSizeExponent": 0.5, "GateHoldBaseMW": 5, "GateHoldMWPer1000Km": 7.5, "GateOpenCostFactor": 0.5, "IcePerDegree": 5, "HeatBase": 200, "SmallHeatFactor": 1.5,
+            { "FileVersion": 12, "OpenSizeExponent": 0.5, "GateHoldBaseMW": 5, "GateHoldMWPer1000Km": 7.5, "GateOpenCostFactor": 0.5, "IcePerDegree": 5, "HeatBase": 200, "StationCooling": true, "SmallHeatFactor": 1.5,
               "Recipes": { "Small": { "Needed": { "Ultra-Resistant Plate": 10, "Gravity Core": 2, "Mainframe": 2, "Ion Accelerator": 1, "Advanced Compressor": 1, "Laser": 2, "Superconductor": 4 }, "Finishing": { "Ultra-Resistant Plate": 6 } } } }
             """, out bool updated);
         Assert.True(updated);

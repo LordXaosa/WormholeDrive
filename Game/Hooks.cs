@@ -28,6 +28,7 @@ internal static class Hooks
     public static Feature SpeedLines = null!;
     public static Feature Seamless = null!;
     public static Feature Outline = null!;
+    public static Feature Details = null!;
     public static Feature Hotbar = null!;
     public static Feature Dangers = null!;
     public static Feature StationNetwork = null!;
@@ -98,6 +99,12 @@ internal static class Hooks
             f.Postfix(Lines, "UpdateTransform", typeof(Hooks), nameof(AfterLinesReady));
             f.NeedMethod("Keen.Game2.Client.GameSystems.UI3D.UI3DDefaultRendering", "DrawSensorField");
         });
+        Details = Feature.Define("What a drive needs, beside its panel (players)", f =>
+        {
+            const string Views = "Keen.Game2.Client.UI.TerminalScreen.ControlPanel.BlockDetails.";
+            f.Postfix(Views + "BlockDetailViewLocator", "Build", typeof(Hooks), nameof(AfterDetailsBuilt));
+            f.NeedType(Views + "BlockStatusViewLocator");
+        });
         // Nothing is patched for these: they only say in the log if the game no longer has what they need.
         StationNetwork = Feature.Define("Prebuilt station gates (server)", f =>
         {
@@ -139,6 +146,14 @@ internal static class Hooks
     private static void AfterCameraUpdate(object __instance) => Effects.Run(() => ClientHooks.Frame(__instance));
 
     private static void BeforeCameraUpdate(object __instance) => Effects.Run(() => ClientHooks.Before(__instance));
+
+    private static void AfterDetailsBuilt(object __instance, object? data, ref object? __result)
+    {
+        object? made = __result;
+        if (made == null)
+            Details.Run(() => made = ClientHooks.Details(__instance, data));
+        __result = made;
+    }
 
     private static void AfterLinesReady(object __instance) => Outline.Run(() => ClientHooks.Lines(__instance));
 

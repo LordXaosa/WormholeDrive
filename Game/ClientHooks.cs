@@ -5,6 +5,11 @@ namespace WormholeDrive.Game;
 /// <summary>The only way into the client code, kept in its own class so a dedicated server never compiles a call into it.</summary>
 internal static class ClientHooks
 {
+    /// <summary>Our details for a drive, where the game has no view of its own for them.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static object? Details(object locator, object? about) =>
+        about is Drive.WormholeDriveDetailModel && locator is Keen.Game2.Client.UI.TerminalScreen.ControlPanel.BlockDetails.BlockStatusViewLocator ? Client.DriveStatusView.Create(about) : null;
+
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static void Frame(object camera) => Client.WormholeClient.Frame((Keen.Game2.Client.GameSystems.CameraSystems.CameraComponent)camera);
 

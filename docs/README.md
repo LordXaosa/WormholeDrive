@@ -86,6 +86,12 @@ alarm** plays it.
 Both buttons also go on the cockpit hotbar. The panel shows the drive's charge, what the jump costs and why it can't
 open, if it can't.
 
+**The details beside the panel** say what the jump, as you have set it, needs and what there is: power in the drive and the batteries, the
+ice or hydrogen it takes to cool the core all the way down again, and the backup. **Orange** means only just enough, or only with the
+backup; **red** means not enough, and how much is missing. They change as you change a setting, and are looked at again every second while
+you have the panel open (`PanelCheckSeconds`), so ice that a generator eats meanwhile shows at once. For a gate they say how long its
+coolant will last.
+
 **A ship's wormhole** opens 100 m in front of where the pilot looks (further ahead if the ship is moving fast, so it
 can't overshoot while it forms). It is 2.5 times as wide as the ship, docked craft included, as seen from the front. It
 opens slowly, over 10 s: space warps and gathers for about 4 s, rips with a horn blast, then the ring is torn open point by
@@ -192,8 +198,8 @@ of them (`Cooling`), that is used and the two choices aren't shown.
 
 Without either the core runs away: an alarm sounds from the drive, and after 60 s at the least it blows up like a large warhead.
 Coolant that arrives in time stops it. A wormhole whose drive goes critical falls shut. Only one drive works on a ship; any other stands by while that one charges, has a
-wormhole open or cools. Station drives need no
-cooling unless the server has them cooled (`StationCooling`): then a gate uses coolant at both ends for as long as it stands.
+wormhole open or cools. Station drives
+need cooling too (see below).
 
 **What it costs to be careless**
 
@@ -212,6 +218,24 @@ to open, and then this much **at each end**, for as long as they stand:
 | 500 km | 21 MW | 59 MW | 168 MW |
 | 1,000 km | 30 MW | 85 MW | 240 MW |
 | 4,000 km | 84 MW | 238 MW | 672 MW |
+
+With `StationCooling` (on in a new config.json; a server that had gates before 0.8.1 keeps it off until its admin switches it on) a gate
+also uses coolant at each end, all the time, ice or hydrogen:
+
+| Distance, an hour | 25 m gate | 50 m gate | 100 m gate |
+|---|---|---|---|
+| 500 km | 1.7 t / 6,100 L | 2.4 t / 8,627 L | 3.4 t / 12,200 L |
+| 1,000 km | 2.4 t / 8,714 L | 3.5 t / 12,324 L | 4.9 t / 17,428 L |
+| 4,000 km | 6.8 t / 24,400 L | 9.7 t / 34,507 L | 13.7 t / 48,800 L |
+
+A gate that runs out of coolant sounds its alarm and then **shuts itself down** before its core goes critical (`GateFailsafe`), so nobody
+comes home to a crater.
+
+An admin can let the players' gates off part of it: `GatePowerReduction` and `GateCoolantReduction` (percent). With `GateIdleSaving` a gate
+takes 75% less while nobody has been in it for half a minute, and the full amount again the moment someone flies up to it.
+
+**The gates a server stands between its own stations** (`StationGateNetwork`) have no drive. They never need power or coolant, whatever these
+settings say.
 
 ## Server rules: config.json
 
@@ -259,9 +283,13 @@ console and log say `PROBLEM:` with the line and what is wrong, and in your own 
 | `WarheadsRebuild` / `RebuildSeconds` | true / 6 | A collapsed wormhole whose drive (or station) survives builds itself again after this long; anyone inside is dropped out where they had got to, in open space |
 | `PassThroughBystanders` | true | Ships going through pass through ships behind the opening. Off: they only push them aside |
 | `Cooling` | "either" | `"either"`: each drive's panel says which, with the other as a backup. `"hydrogen"` or `"ice"`: only that, for everyone. `"off"`: no heat at all, only the wait of `CooldownSeconds` |
-| `StationCooling` | false | Whether station drives heat up too |
+| `StationCooling` | true | Whether the station drives players build need cooling, for as long as their gate stands. Never the gates of `StationGateNetwork` |
+| `GateFailsafe` | true | A gate that runs out of coolant shuts itself down in time. Off: its core goes critical like a ship's |
+| `GatePowerReduction` / `GateCoolantReduction` | 0 / 0 | How much less power, and coolant, players' station gates take, in percent (0 = full, 50 = half, 100 = none) |
+| `GateIdleSaving`, `GateIdleReduction`, `GateIdleSeconds` | false, 75, 30 | Whether a gate nobody is using takes less, by how many percent, and after how many seconds without anyone |
+| `PanelCheckSeconds` | 1 | How often the details beside an open drive panel are looked at again (0.5 to 60) |
 | `HeatBase`, `HeatPer1000Km`, `CriticalHeat` | 150, 500, 2000 | Degrees a wormhole adds as it opens, and where the core goes critical |
-| `HoldHeatPerMW` / `StationHoldHeatPerMW` | 0.1 / 0.02 | Degrees a second it goes on adding while it is open, for each MW that holds it (a ship's, and each end of a gate where station drives are cooled) |
+| `HoldHeatPerMW` / `StationHoldHeatPerMW` | 0.1 / 0.005 | Degrees a second it goes on adding while it is open, for each MW that holds it (a ship's, and each end of a gate where station drives are cooled) |
 | `CoolingPerSecond`, `HydrogenPerDegree`, `IcePerDegree` | 10, 25, 7 | How fast it cools, and what a degree costs in litres or in ice, for a wormhole `OpenReferenceMetres` wide (0 = nothing) |
 | `CoolantSizeExponent` | 0.5 | How much a wormhole's width counts for that: x (width/reference)^this (0 = not at all) |
 | `CoolantWarning` | true | A drive whose ship hasn't enough coolant warns first, and opens when told to a second time |

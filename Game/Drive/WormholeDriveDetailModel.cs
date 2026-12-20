@@ -15,12 +15,32 @@ namespace WormholeDrive.Game.Drive;
 /// stations see a gate size and a list of stations to link to. Both buttons also go on cockpit hotbars.
 /// </summary>
 [Replicate]
-[BlockDetailDisplayMode(DisplayMode.Controls)]
+[BlockDetailDisplayMode(DisplayMode.Controls | DisplayMode.StatusInfo)]
 [NoTextKeyValidation]
 public partial class WormholeDriveDetailModel : BlockDetailModel
 {
     [Notify, InheritAllToProperty, Label("Wormhole drive"), Multiline, ReadOnlyInInspector]
     private string _status = "";
+
+    // The details beside the panel (Game/Client/DriveStatusView.cs): what it needs and what there is, each with how it stands (Rules/Need.cs).
+    [Notify, InheritAllToProperty, HideInInspector]
+    private string _detailTitle = "";
+    [Notify, InheritAllToProperty, HideInInspector]
+    private string _detail1 = "";
+    [Notify, InheritAllToProperty, HideInInspector]
+    private int _level1;
+    [Notify, InheritAllToProperty, HideInInspector]
+    private string _detail2 = "";
+    [Notify, InheritAllToProperty, HideInInspector]
+    private int _level2;
+    [Notify, InheritAllToProperty, HideInInspector]
+    private string _detail3 = "";
+    [Notify, InheritAllToProperty, HideInInspector]
+    private int _level3;
+    [Notify, InheritAllToProperty, HideInInspector]
+    private string _detail4 = "";
+    [Notify, InheritAllToProperty, HideInInspector]
+    private int _level4;
 
     [Notify, InheritAllToProperty, HideInInspector]
     private bool _isStation;

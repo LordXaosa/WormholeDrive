@@ -36,7 +36,7 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
         (GateRight, GateUp, GateAhead, GateTurn) = (_drive.GatePlace.Right, _drive.GatePlace.Up, _drive.GatePlace.Ahead, _drive.GatePlace.Turn);
         _copying = false;
         Refresh();
-        _refresh = _drive.World.Get<ITimer>().StartTimer(TimeSpan.FromSeconds(0.5), Refresh);
+        _refresh = _drive.World.Get<ITimer>().StartTimer(TimeSpan.FromSeconds(0.25), Refresh);
         PropertyChanged += OnPropertyChanged;
     }
 
@@ -51,8 +51,14 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
         _copying = true;
         try
         {
+            _drive.WatchedAt = Environment.TickCount64;
             Server.PanelView view = Server.PanelView.Of(_drive);
             Status = view.Status;
+            DetailTitle = view.NeedsFor;
+            (Detail1, Level1) = Line(view, 0);
+            (Detail2, Level2) = Line(view, 1);
+            (Detail3, Level3) = Line(view, 2);
+            (Detail4, Level4) = Line(view, 3);
             IsStation = view.IsStation;
             MaxJumpKm = view.MaxJumpKm;
             MaxGateMetres = view.MaxGateMetres;
@@ -82,6 +88,8 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             _copying = false;
         }
     }
+
+    private static (string Text, int Level) Line(Server.PanelView view, int at) => at < view.Needs.Count ? (view.Needs[at].Text, (int)view.Needs[at].Level) : ("", 0);
 
     private void ShowCoolant(Server.PanelView view)
     {
@@ -125,6 +133,7 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
     {
         if (_copying)
             return;
+        _drive.Changed = true;
         switch (e.PropertyName)
         {
             // Players' games send these: held to the slider's range here, so a broken or modified game can't send nonsense.

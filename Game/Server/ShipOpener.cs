@@ -226,7 +226,7 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
         return ship.Centre + forward * (ship.HalfLength + rules.MetresAhead + speed * (FormingSeconds + 1));
     }
 
-    public static string Energy(double kwh) => kwh >= 1000 ? $"{kwh / 1000:0.00} MWh" : $"{kwh:0} kWh";
+    public static string Energy(double kwh) => Need.Energy(kwh);
     private static Vector3 Up(Vector3D forward) => Math.Abs(forward.Y) < 0.9 ? Vector3.Up : Vector3.Right;
 
     private static bool Fail(string reason, out string why)
