@@ -64,6 +64,8 @@ public class SettingNotesTests
         string root = AppContext.BaseDirectory.Split(Path.DirectorySeparatorChar + "tests" + Path.DirectorySeparatorChar)[0];
         string wiki = File.ReadAllText(Path.Combine(root, "docs", "wiki.html"));
         Assert.DoesNotContain("{{", wiki);
+        string version = File.ReadAllText(Path.Combine(root, "WormholeDrive.csproj")).Split("<Version>")[1].Split('<')[0];
+        Assert.Contains($"For version {version}<", wiki); // the one that is being released
         JsonElement config = JsonSerializer.SerializeToElement(new WormholeConfig()), effects = JsonSerializer.SerializeToElement(new EffectSettings());
         foreach ((IReadOnlyList<SettingGroup> groups, JsonElement defaults) in new[] { (SettingNotes.Config, config), (SettingNotes.Effects, effects) })
             foreach (SettingNote note in groups.SelectMany(g => g.Notes))
