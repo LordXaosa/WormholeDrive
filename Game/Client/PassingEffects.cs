@@ -32,6 +32,8 @@ internal sealed class PassingEffects : IDisposable
     private readonly List<Opening> _openings = new();
     /// <summary>Those who go through, by what their effects hang on.</summary>
     private readonly Dictionary<DEntity, Passer> _passers = new();
+    /// <summary>Those whose whole picture is off on this screen (<see cref="WhoPasses.Hidden"/>): all they have burning goes with it.</summary>
+    private readonly Dictionary<DEntity, Entity> _wholes = new();
     /// <summary>What has gone in this frame, and on whom it hangs.</summary>
     private readonly Dictionary<ParticleEffectHandle, Entity> _toHide = new();
     /// <summary>What is hidden now, on whom it hangs, and whether the game had it going when last looked at (it lights it then).</summary>
@@ -72,14 +74,22 @@ internal sealed class PassingEffects : IDisposable
         }
     }
 
-    /// <summary>Once a frame, after every mouth: hides and shows what has changed.</summary>
-    public void Settle()
+    /// <summary>Once a frame, after every mouth and after <see cref="WhoPasses.Settle"/>: hides and shows what has changed.</summary>
+    /// <param name="wholes">
+    /// Those <see cref="WhoPasses"/> has taken out of the picture whole. The renderer keeps drawing their effects all the same: it
+    /// doesn't ask whether what they hang on is shown, and it no longer moves that along, so a hidden ship's flames would hang still
+    /// where it was hidden.
+    /// </param>
+    public void Settle(IReadOnlySet<Entity> wholes)
     {
         if (_broken)
             return;
         try
         {
-            if (_openings.Count > 0)
+            foreach (Entity whole in wholes)
+                if (!whole.Gone())
+                    _wholes[whole.DEntity] = whole;
+            if (_openings.Count + _wholes.Count > 0)
                 Find();
             if (_toHide.Count + _hidden.Count > 0)
                 Apply();
@@ -93,6 +103,7 @@ internal sealed class PassingEffects : IDisposable
         {
             _openings.Clear();
             _passers.Clear();
+            _wholes.Clear();
             _toHide.Clear();
         }
     }
@@ -104,6 +115,7 @@ internal sealed class PassingEffects : IDisposable
         Log.Write($"The flames, fire and smoke of ships going through wormholes can't be hidden in this game, so they may show past the opening: {ex.Message}");
         _openings.Clear();
         _passers.Clear();
+        _wholes.Clear();
         _toHide.Clear();
         ShowAll();
     }
@@ -112,16 +124,24 @@ internal sealed class PassingEffects : IDisposable
     {
         _openings.Clear();
         _passers.Clear();
+        _wholes.Clear();
         _toHide.Clear();
         ShowAll();
     }
 
-    /// <summary>Which of the effects that hang on those who pass have gone in, for this viewer.</summary>
+    /// <summary>Which of the effects that hang on those who pass have gone in, for this viewer; and all of those who are out of the picture whole.</summary>
     private void Find()
     {
         foreach ((ParticleEffectHandle effect, EffectPlaces.Place place) in EffectPlaces.All)
         {
-            if (effect.RootEntity is not { } owner || !_passers.TryGetValue(owner, out Passer? on) || !Alive(effect))
+            if (effect.RootEntity is not { } owner || !Alive(effect))
+                continue;
+            if (_wholes.TryGetValue(owner, out Entity? whole))
+            {
+                _toHide[effect] = whole;
+                continue;
+            }
+            if (!_passers.TryGetValue(owner, out Passer? on))
                 continue;
             var onIt = (Vector3D)place.OnIt.Position;
             Vector3D spot = on.At.Position + (place.Upright ? onIt : Vector3D.Transform(onIt, on.At.Orientation));

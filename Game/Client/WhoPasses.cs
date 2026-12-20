@@ -82,6 +82,9 @@ internal sealed class WhoPasses(Session session) : IDisposable
         return (Math.Min(Deepest, deep + (deep > 0 ? 0.06 : 0)), Math.Min(Widest, wide + 0.04));
     }
 
+    /// <summary>Those whose whole picture is off on this screen now, as of the last <see cref="Settle"/>.</summary>
+    public IReadOnlySet<Entity> Hidden => _hidden;
+
     /// <summary>Who goes through a mouth, or is on the way to it: all that was met there but what merely stands behind it. After <see cref="Room"/> for it.</summary>
     public IEnumerable<Entity> Passers(long mouth) => _met.TryGetValue(mouth, out Dictionary<Entity, bool>? met) ? met.Where(m => !m.Value && !m.Key.Gone()).Select(m => m.Key) : [];
 

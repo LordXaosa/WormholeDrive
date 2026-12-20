@@ -806,7 +806,7 @@ internal sealed class WormholeClient : IDisposable
                 mouth.Hum.Place = mouth.View.Centre;
         }
         _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
-        _passingEffects.Settle();
+        _passingEffects.Settle(_who.Hidden);
         _probe.Settle(_mouths.ContainsKey);
         _rocks.Settle();
         if (TransitLanes.LaneAt(eye) >= 0)

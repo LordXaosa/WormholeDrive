@@ -169,7 +169,9 @@ frame, from every seat). How it works round the server's two moves of the ship:
    game only averages them with its sky, and over open sky the shroud draws nothing at all. Each one that hangs on a ship going
    through and has gone in is hidden on its own (`PassingEffects`, by `Rules/GoneIn.cs`), on that screen only, with its light and
    glare, and shown again as it comes out or is seen through the opening. Where on the ship each one hangs is noted as the game
-   starts it (`EffectPlaces`, a hook on the game's one place for that), since the game keeps it only in its renderer.
+   starts it (`EffectPlaces`, a hook on the game's one place for that), since the game keeps it only in its renderer. A ship
+   `WhoPasses` takes out of the picture whole loses its effects the same way: the renderer draws them whether what they hang
+   on is shown or not, and stops moving that along, so they would hang still where the ship was hidden.
 
 9. **The view.** A mouse-steered cockpit loses its camera mode while no gyro works, and the game then resets the camera's angle
    and distance; with ours off for a trip that happened twice. The mode is held (`CameraMode`). Round each move the view is also
