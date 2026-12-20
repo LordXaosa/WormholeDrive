@@ -14,7 +14,14 @@ namespace Keen.Game2.Client.UI.Shared.SystemNotification
 
 namespace WormholeDrive.Game.Effects
 {
-    internal sealed class FieldMaterial;
+    /// <summary>A material, and what it was made for: the dark tunnel, and the sky beyond the exit (Rules/FarSky.cs).</summary>
+    internal sealed class FieldMaterial(bool dark = false, Quaternion? farSky = null) : IDisposable
+    {
+        public bool Dark => dark;
+        public Quaternion? FarSky => farSky;
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+    }
 
     internal sealed class SoundBoard
     {
@@ -36,8 +43,17 @@ namespace WormholeDrive.Game.Effects
     internal sealed class TunnelView : IDisposable
     {
         public static TunnelView? Last;
-        public TunnelView(FieldMaterial _) => Last = this;
+        public TunnelView(FieldMaterial material) => (Last, Material) = (this, material);
         public bool Shown { get; private set; }
+        /// <summary>What it is drawn with now, and how often that changed.</summary>
+        public FieldMaterial Material { get; private set; }
+        public int Changes { get; private set; }
+        public bool Use(FieldMaterial material)
+        {
+            if (material != Material)
+                (Material, Changes) = (material, Changes + 1);
+            return true;
+        }
         public bool Paused { get; set; }
         public Vector3D At, Axis;
         public float Size;

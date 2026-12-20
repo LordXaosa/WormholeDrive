@@ -138,6 +138,72 @@ public class RideTests
         Assert.False(ride.InTunnel);  // and a metre past it: the markers are back
     }
 
+    /// <summary>
+    /// In the lane the tunnel is drawn with the sky beyond its exit turned in (Rules/FarSky.cs) as soon as that exit is known, made once
+    /// for the ride; out in the world it keeps that material, for a change of it on the frame the ship is moved could show; and it is
+    /// put away with the ride.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_tunnel_shows_the_sky_beyond_its_exit_from_the_lane_on(bool dark)
+    {
+        const double radius = 50, half = 6, seconds = 12, speed = 50;
+        Vector3D leaves = Vector3D.Normalize(new Vector3D(0.6, 0.2, 0.5));
+        MouthView entrance = new(new Vector3D(1e6, 2e5, -3e5), Way, radius), exit = new(new Vector3D(1e6, 2e5, -13e5), leaves, radius);
+        bool open = false;
+        MouthView? Mouths(long id) => id == 1 ? entrance : id == 2 && open ? exit : null;
+        var made = new List<FieldMaterial>();
+        FieldMaterial plain = new(), darkOne = new(dark: true);
+        var ride = new RideView(plain, new SoundBoard(), null, 1f, darkOne, exitFade: 1f, farSky: (inDark, turn) => { var m = new FieldMaterial(inDark, turn); made.Add(m); return m; });
+        double deep = half + Doorway.Deep(radius), back = -20;
+        Vector3D lane = TransitLanes.PositionOf(7);
+        ride.Board(new BoardingNews(1, half, true));
+        ride.Begin(new RideNews(9, 7, Way, 1, 2, -Way * deep, deep, radius, radius, speed, speed, 1000, seconds, 0) { Dark = dark });
+        TunnelView tunnel = TunnelView.Last!;
+        for (double t = 0; t < seconds; t += Dt)
+        {
+            open = t > 2; // the exit opens on the way
+            ride.Tick(100 + t, lane + Way * back, Mouths, out _);
+            if (!open)
+                Assert.Same(dark ? darkOne : plain, tunnel.Material);
+            else
+                Assert.Equal<Quaternion?>(FarSky.Turn(Way, leaves), tunnel.Material.FarSky);
+        }
+        Assert.Equal(dark, tunnel.Material.Dark);
+        (FieldMaterial inLane, int changes) = (tunnel.Material, tunnel.Changes);
+        for (double t = 0; t < 1.5; t += Dt)
+        {
+            ride.Tick(100 + seconds + t, exit.Stands + leaves * (speed * t - deep + back), Mouths, out _);
+            Assert.True(tunnel.Shown);
+            Assert.Same(inLane, tunnel.Material);
+        }
+        Assert.Equal(changes, tunnel.Changes);
+        Assert.Single(made);
+        ride.Dispose();
+        Assert.True(made[0].Disposed);
+        Assert.False(plain.Disposed || darkOne.Disposed); // (the game's own, shared by every ride)
+    }
+
+    /// <summary>Where it can't be made, the tunnel goes on with its own material, and the exit is as it always was.</summary>
+    [Fact]
+    public void Without_the_sky_beyond_the_exit_the_tunnel_goes_on_as_it_was()
+    {
+        MouthView entrance = new(new Vector3D(1e6, 2e5, -3e5), Way, 50), exit = new(new Vector3D(1e6, 2e5, -13e5), Right, 50);
+        MouthView? Mouths(long id) => id == 1 ? entrance : id == 2 ? exit : null;
+        int asked = 0;
+        FieldMaterial plain = new();
+        var ride = new RideView(plain, new SoundBoard(), null, 1f, farSky: (_, _) => { asked++; return null; });
+        TunnelView tunnel = TunnelView.Last!;
+        ride.Begin(new RideNews(9, 7, Way, 1, 2, -Way * 60, 60, 50, 50, 50, 50, 1000, 12, 0));
+        for (double t = 0; t < 12; t += Dt)
+        {
+            ride.Tick(100 + t, TransitLanes.PositionOf(7), Mouths, out _);
+            Assert.Same(plain, tunnel.Material);
+        }
+        Assert.Equal(1, asked); // asked once, not every frame
+    }
+
     /// <summary>The ripple on the exit's surface is there as the view goes through it, whatever the ship, and runs on without starting over.</summary>
     [Theory]
     [InlineData(50, 6, 50, 20)]      // a fighter

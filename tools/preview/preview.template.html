@@ -64,7 +64,7 @@ void Over(inout vec3 back, vec4 front){ back = back*(1.-front.w)+front.xyz; }
 void main(){
   vec2 px=(gl_FragCoord.xy-.5*size)/(.5*size.y); vec3 ray=normalize(view*vec3(px*tan(fov*.5),1.));
   WormholeLook look; look.rimTint=vec3(.10,.42,1.); look.deepTint=vec3(.20,.13,.42); look.lightTint=vec3(1.,.74,.66);
-  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.clearAt=4.; look.cleared=cleared; look.sees=vec2(-1e5,1e5); look.ride=scene>=1?1.:0.;
+  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.clearAt=4.; look.cleared=cleared; look.farSky=1.; look.sees=vec2(-1e5,1e5); look.ride=scene>=1?1.:0.;   // (farSky: the far side's own sky is drawn behind the exit's hole, below, as the game does)
   look.dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   vec3 c;
   if(scene>=1){   // (the ride is the same tunnel with no ends in sight)

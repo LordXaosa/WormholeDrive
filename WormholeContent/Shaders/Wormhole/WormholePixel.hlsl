@@ -16,6 +16,8 @@
 //   UVScale.xy, HighlightStrength the tint of the rim (red, green, blue)
 //   EdgeSmoothness,              a mouth and its cards: where rock begins on the side its tunnel runs to, and on the other: in radii and 1
 //     TransitionCloseDistance      more, and 16 for every eighth to where it has closed; 0: there is none (Rules/RockFace.cs Told)
+//     (TransitionFarDistance)    the tunnel: all three, how the sky beyond its exit stands to it, the x, y and z of a turn whose w is never
+//                                below 0 (Rules/FarSky.cs, one ride's material: Game/Effects/FarSkyMaterial.cs); past 1 (2e6): not known
 //   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-13, 0..2.6), its seed
 //                                (14-19), the bolt's direction (20-25) and life (26-31, 0 = none); see MouthView.cs Pack
 //                                tunnel: how far along the trip (bits 0-17, 1/32 radii) and where the end it shows is (18-31)
@@ -76,6 +78,43 @@ float3 SkyAlong(float3 dir, float lod)
     if (StormNow > 0.5f)
         return dot(AsInTheDemo(sky), float3(0.30f, 0.50f, 0.40f)) * float3(1.90f, 0.070f, 0.030f) * SkyGain;
     return AsInTheDemo(sky * Environment_.BackGroundColor.Values.rgb) * SkyGain;
+}
+
+// ---- The sky beyond the exit ----
+// In the lane the exit's hole shows the sky the ship will see once it is out: the game's own skybox, as bright as the game draws it,
+// only turned the way the view will be turned then (Rules/FarSky.cs). After the move it is the sky round the view itself, laid over
+// what really stands there and fading away (FarCover).
+
+// Turns v by the turn (q, w), as Vector3D.Transform does with a quaternion.
+float3 Turned(float3 v, float3 q, float w)
+{
+    float3 t = 2.0f * cross(q, v);
+    return v + w * t + cross(q, t);
+}
+
+// Where in the game's skybox a line of sight finds that sky: its way in the tunnel's own directions (x across, y up, z back towards
+// the eye, as the mesh has them), turned by the x, y and z of a turn whose w is never below 0, and back out into the world's.
+float3 FarSkyWay(float3 sight, float3 across, float3 upward, float3 normal, float3 turn)
+{
+    float3 local = Turned(float3(dot(sight, across), dot(sight, upward), dot(sight, normal)), turn, sqrt(saturate(1.0f - dot(turn, turn))));
+    return ApplySkyboxOrientation(-normalize(ViewToWorld(across * local.x + upward * local.y + normal * local.z)));
+}
+
+// The game's own sky there, as bright as it draws it behind everything (PostProcess/SkyboxMotionVectorsPixel.hlsl; SampleSkyboxColor,
+// which the shroud uses, is the same). dx and dy say how finely, as the game samples it.
+float3 FarSkyLight(float3 way, float3 dx, float3 dy)
+{
+    if (Environment_.HideSkybox != 0) return float3(0.0f, 0.0f, 0.0f);
+    return SkyboxColor(way, dx, dy) * Environment_.SkyboxBrightness;
+}
+
+// How much of the exit's hole that sky covers. In the lane all of it, where it is known. Once the ship is out (landed) it lies over
+// what really stands there and fades away (cleared: 0 to 1 over ExitFade), so that stations, rocks and ships seem to fade in out of
+// it; and it is gone before the eye reaches the opening (toExit, in radii; clearAt: how far behind it the ship was put back).
+float FarCover(bool landed, bool known, float cleared, float toExit, float clearAt)
+{
+    if (!landed) return known ? 1.0f : 0.0f;
+    return (1.0f - smoothstep(0.0f, 1.0f, cleared)) * smoothstep(0.04f * clearAt, 0.4f * clearAt, toExit);
 }
 
 // ---- What reaches the screen ----
@@ -144,7 +183,9 @@ struct WormholeLook
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
     float clearAt;       // how far before the exit ships are back in the world, in radii (Rules/Doorway.cs Deep); 0 = always
-    float cleared;       // how far the light in the exit has cleared since the ship was put back into the world, 0..1; below 0 = it isn't yet
+    float cleared;       // how far the exit has cleared since the ship was put back into the world, 0..1 (over ExitFade); below 0 = it isn't yet
+    float farSky;        // 1: the host draws the sky beyond the exit in its hole, as it will be once the ship is out (Rules/FarSky.cs),
+                         //    so the light there clears as the exit comes near; 0: it isn't known, and the light clears once the ship is out
     float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
     float2 sees;         // along the line of sight, from where it meets this surface, in radii: where the eye is (below 0) and the first solid thing
@@ -827,22 +868,31 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
         {
             float soft = 0.006 + 0.0018 * t;
             hole = smoothstep(R + soft, R - soft, r);
-            // The exit from afar is only light: what lies beyond it isn't round the ship yet, and the sky that is there instead is
-            // another. Once it is really there (Doorway.Deep) the light clears from its middle outwards and shows where it leads.
-            float bright = ray.z > 0.0 && look.clearAt > 0.0 ? smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, frontZ - origin.z + 0.6 * r) : 0.0;   // (by nearness, at the latest)
+            // The exit from afar is light. Where the sky beyond it is known (look.farSky: the host draws that sky in the hole, turned as
+            // the view will be once the ship is out), the light clears from its middle outwards as the exit comes near, and is gone a
+            // moment before the ship is put back into the world (Doorway.Deep, look.clearAt): from some three seconds before that to one.
+            // Where it isn't, what showed through the hole would be the lane's own sky, another: there it clears only once the ship is
+            // really out (look.cleared), as it always did.
+            float toExit = frontZ - origin.z, bright = 0.0;   // (in radii)
+            if (ray.z > 0.0 && look.clearAt > 0.0)
+            {
+                float gone = 1.25 * look.clearAt + 1.0, begins = gone + 6.0 + 2.0 * look.clearAt;
+                bright = look.farSky > 0.5 ? 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, saturate((begins - toExit) / (begins - gone)))
+                                            : smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, toExit + 0.6 * r);   // (by nearness, at the latest)
+            }
             if (look.cleared >= 0.0) bright = min(bright, 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, look.cleared));
             if (bright > 0.0)
             {
-                // Rays of it streaming out of the middle, where it is white, into the tunnel's own colour by the ring.
+                // Rays of it streaming out of the middle, where it is white (in the dark passage: ember), into the tunnel's own colour by the ring.
                 float rays = Cloud(float3(dir2(around + 0.35 * r) * 1.3 + 0.3, r * 0.55 - look.time * 0.55));
                 float core = exp(-r * r * 3.2);
-                light += clear * hole * bright * lerp(look.rimTint * 1.15, float3(0.90, 0.96, 1.0), saturate(0.18 + 0.75 * core + 0.20 * rays))
+                light += clear * hole * bright * lerp(look.rimTint * 1.15, lerp(float3(0.90, 0.96, 1.0), float3(1.0, 0.52, 0.26), STORM), saturate(0.18 + 0.75 * core + 0.20 * rays))
                        * (0.22 + 0.95 * core + 0.34 * rays * (1.0 - core));
                 hole *= 1.0 - bright;
             }
             float flick = 0.55 + 0.9 * Cloud(float3(cos(around) * 2.2, sin(around) * 2.2, look.time * 1.7));
             float line1 = exp(-(r - R) * (r - R) / (soft * soft * 2.0));
-            float3 white = float3(0.85, 0.93, 1.0);
+            float3 white = lerp(float3(0.85, 0.93, 1.0), float3(1.0, 0.55, 0.30), STORM);   // the rim's own light: ember in the dark passage
             // Its glow lies on the wall round it as well, dying away: cut off where the wall begins, it drew a second, perfect circle.
             light += seen * (white * line1 * flick * 3.2
                             + look.rimTint * exp(-abs(r - R) * 5.0 / (1.0 + 0.04 * t)) * (0.55 + 0.3 * flick) * (1.0 - 0.55 * hole) * smoothstep(0.0, 0.9, t))
@@ -2050,6 +2100,7 @@ void __MaterialPixel(
     look.flies = 0.0f;
     look.clearAt = 0.0f;
     look.cleared = -1.0f;
+    look.farSky = 0.0f;
     // A new pattern every frame: the game's own anti-aliasing then blends it away.
     look.dither = frac(52.9829189f * frac(dot(input.PositionScreenSpace.xy, float2(0.06711056f, 0.00583715f))) + float(Engine_.FrameId & 255u) * 0.618034f);
 
@@ -2058,6 +2109,14 @@ void __MaterialPixel(
     float3 upward = cross(normal, across);
     // The axis points at the viewer, and the tunnel runs the other way.
     float3 ray = float3(dot(eyeRay, across), dot(eyeRay, upward), -dot(eyeRay, normal));
+    // The sky beyond a tunnel's exit (FarSkyWay), found here, before anything branches, so that the skybox is sampled as finely as the
+    // game samples it. While the ship is in the lane the tunnel's material may say how it stands to the tunnel: three numbers of a turn,
+    // none past 1 (else nothing is known). Once the ship is out (the same bits as "landed" below) it is the sky round the view itself.
+    float3 farTurn = float3(materialInstance.EdgeSmoothness, materialInstance.TransitionCloseDistance, materialInstance.TransitionFarDistance);
+    bool farKnown = isTunnel && max(abs(farTurn.x), max(abs(farTurn.y), abs(farTurn.z))) <= 1.0f;
+    float3 farBy = farKnown && (sizeBits & 0x20FCu) != 0x2000u ? farTurn : float3(0.0f, 0.0f, 0.0f);
+    float3 farWay = FarSkyWay(eyeRay, across, upward, normal, farBy);
+    float3 farDX = ddx(farWay), farDY = ddy(farWay);
     float surfaceAt = input.PositionScreenSpace.w * length(screenRay) / entityInstanceCustomData.Scale;
     float solidAt = SolidAt(input.PositionScreenSpace.xy, screenRay, entityInstanceCustomData.Scale);
     look.sees = float2(-surfaceAt, solidAt - surfaceAt);
@@ -2162,7 +2221,7 @@ void __MaterialPixel(
             // The box stands on an end of the tunnel while that is near, else on the ship. held: where the end is in the gas.
             uint stands = sizeBits & 3u;
             // (With nothing along the way and yet "flies": the ship is out in the world again, its box on the exit itself, and the
-            // field says how far the light in there has cleared. Rules/TunnelRoute.cs PackOut.)
+            // field says how far the exit has cleared since, over ExitFade. Rules/TunnelRoute.cs PackOut.)
             bool landed = (sizeBits & 0x20FCu) == 0x2000u;
             // (On the way in through an opening that isn't at rest that field is its stage and its seed instead. Rules/TunnelRoute.cs PackStage.)
             bool tinted = (sizeBits & 0x22FCu) == 0x200u;
@@ -2192,6 +2251,7 @@ void __MaterialPixel(
             look.flies = (sizeBits & 0x2000u) != 0u && !landed ? 1.0f : 0.0f;
             if (landed) look.cleared = float(packed >> 18) / 16383.0f;
             look.clearAt = Deep(entityInstanceCustomData.Scale);
+            look.farSky = farKnown ? 1.0f : 0.0f;
             // The ripple the ship sent over the entrance as it went in runs on behind it (Wake.Lasting: some 2.7 s old by now, as shown).
             if (look.cells > 0.5f && stands == 0u) look.wakeAge = 2.7f + look.path * 0.1f;
             if (look.cells < 0.5f)
@@ -2224,6 +2284,17 @@ void __MaterialPixel(
             // Wide open space: nothing of the wall that may have been here a moment ago.
             float open1 = 1.0f - result.w;
             Forget = max(0.2f, smoothstep(0.02f, 0.30f, open1));
+#ifndef PASS_UNLIT
+            // Through the exit, what is open of its hole shows the sky beyond it (FarSkyWay), the ripples on its surface bending it as they
+            // bend what is behind (below). Only here, over the scene: in the mask it would stand in the scene as something solid would.
+            float farShare = ray.z > 0.0f && frontZ < 900.0f ? open1 * FarCover(landed, farKnown, look.cleared, frontZ - eye.z, look.clearAt) : 0.0f;
+            if (farShare > 0.001f)
+            {
+                float3 farSight = eyeRay + across * lean.x + upward * lean.y;
+                result.rgb += min(FarSkyLight(FarSkyWay(farSight, across, upward, normal, farBy), farDX, farDY) / max(materialInstance.EmissivityStrength, 0.001f), 4.0f) * farShare;
+                result.w += farShare;
+            }
+#endif
             // Through an end is what really stands there: the stars, the ship's bow. The ripples on its surface bend it.
 #ifdef USES_LBUFFER
             float away = (1.0f - result.w) * smoothstep(0.0f, 0.004f, length(lean));

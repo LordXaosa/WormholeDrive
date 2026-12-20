@@ -5,6 +5,7 @@ using Keen.VRage.Library.Utils;
 using Keen.VRage.Render.Contracts;
 using Keen.VRage.Render.Data;
 using Keen.VRage.Render.EngineComponents;
+using SE2Core;
 using WormholeDrive.Rules;
 
 namespace WormholeDrive.Game.Effects;
@@ -22,7 +23,9 @@ internal sealed class TunnelView : IDisposable
     private readonly IRuntimeMeshData _mesh;
     private readonly RuntimeModel _model;
     private readonly ModelEntity _box;
+    private FieldMaterial _material;
     private bool _shown, _paused;
+    private static bool _cantChange; // the material couldn't be changed once: said in the log, and not tried again this game
 
     public TunnelView(FieldMaterial material)
     {
@@ -31,9 +34,35 @@ internal sealed class TunnelView : IDisposable
         _mesh = FieldMesh.Tunnel(material.Definition);
         _model = render.CreateRuntimeModel(_mesh, RenderRuntimeDataType.Unknown);
         _box = render.CreateModelEntity("WormholeTunnel", _model, RelativeTransform.Identity, _root, Flags);
+        _material = material;
     }
 
     public bool Shown => _shown;
+
+    /// <summary>
+    /// Draws it with another material from now on: the same tunnel, with the sky beyond its exit in it (<see cref="FarSkyMaterial"/>),
+    /// as a mouth is given one of its own where rock stands behind it.
+    /// </summary>
+    /// <returns>Whether it is drawn with that material now. If not, it goes on as it was.</returns>
+    public bool Use(FieldMaterial material)
+    {
+        if (ReferenceEquals(material, _material))
+            return true;
+        if (_cantChange)
+            return false;
+        try
+        {
+            _box.SetMaterial(FieldMesh.Part, material.Definition);
+            _material = material;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _cantChange = true;
+            Log.Write($"The sky beyond an exit can't be shown before the ship is out (the tunnel's material can't be changed), so the exit stays light until then: {ex.Message}");
+            return false;
+        }
+    }
 
     /// <summary>Left out of the picture for now (<see cref="Client.Benchmark"/>), though everything else goes on as if it were there.</summary>
     public bool Paused

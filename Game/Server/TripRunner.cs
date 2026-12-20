@@ -556,7 +556,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         Vector3D shift = trip.Landing is { } looked && !Emerges(trip) ? looked.Shift : Vector3D.Zero; // out of an opening it comes through the middle of it
         Vector3D centre = ArrivalCentre(trip, trip.ComeOut, axis) + shift;
 
-        Quaternion outFrame = trip.ExitMouth != null && Vector3D.Dot(axis, Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame)) < 0.9999
+        // (The players' games draw the sky in the exit by the same rule before the ship is out: Rules/FarSky.cs.)
+        Quaternion outFrame = trip.ExitMouth != null && Flying.Turns(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame), axis)
             ? Flying.Out(Vector3D.Transform(new Vector3D(0, 0, -1), trip.Frame), axis, trip.Frame) : trip.Frame;
         var velocity = (Vector3)(axis * trip.ExitSpeed);
         // What was blown off it comes out with it and drifts on as it did; only the ship and its crew are flown out.

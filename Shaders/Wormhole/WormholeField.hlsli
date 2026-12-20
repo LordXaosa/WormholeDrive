@@ -31,7 +31,9 @@ struct WormholeLook
     float routeSeed;     // which route
     float bend;          // how much the tunnel winds on the ride: 1 far from its mouths, 0 (straight) near one
     float clearAt;       // how far before the exit ships are back in the world, in radii (Rules/Doorway.cs Deep); 0 = always
-    float cleared;       // how far the light in the exit has cleared since the ship was put back into the world, 0..1; below 0 = it isn't yet
+    float cleared;       // how far the exit has cleared since the ship was put back into the world, 0..1 (over ExitFade); below 0 = it isn't yet
+    float farSky;        // 1: the host draws the sky beyond the exit in its hole, as it will be once the ship is out (Rules/FarSky.cs),
+                         //    so the light there clears as the exit comes near; 0: it isn't known, and the light clears once the ship is out
     float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
     float2 sees;         // along the line of sight, from where it meets this surface, in radii: where the eye is (below 0) and the first solid thing
@@ -714,22 +716,31 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
         {
             float soft = 0.006 + 0.0018 * t;
             hole = smoothstep(R + soft, R - soft, r);
-            // The exit from afar is only light: what lies beyond it isn't round the ship yet, and the sky that is there instead is
-            // another. Once it is really there (Doorway.Deep) the light clears from its middle outwards and shows where it leads.
-            float bright = ray.z > 0.0 && look.clearAt > 0.0 ? smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, frontZ - origin.z + 0.6 * r) : 0.0;   // (by nearness, at the latest)
+            // The exit from afar is light. Where the sky beyond it is known (look.farSky: the host draws that sky in the hole, turned as
+            // the view will be once the ship is out), the light clears from its middle outwards as the exit comes near, and is gone a
+            // moment before the ship is put back into the world (Doorway.Deep, look.clearAt): from some three seconds before that to one.
+            // Where it isn't, what showed through the hole would be the lane's own sky, another: there it clears only once the ship is
+            // really out (look.cleared), as it always did.
+            float toExit = frontZ - origin.z, bright = 0.0;   // (in radii)
+            if (ray.z > 0.0 && look.clearAt > 0.0)
+            {
+                float gone = 1.25 * look.clearAt + 1.0, begins = gone + 6.0 + 2.0 * look.clearAt;
+                bright = look.farSky > 0.5 ? 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, saturate((begins - toExit) / (begins - gone)))
+                                            : smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, toExit + 0.6 * r);   // (by nearness, at the latest)
+            }
             if (look.cleared >= 0.0) bright = min(bright, 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, look.cleared));
             if (bright > 0.0)
             {
-                // Rays of it streaming out of the middle, where it is white, into the tunnel's own colour by the ring.
+                // Rays of it streaming out of the middle, where it is white (in the dark passage: ember), into the tunnel's own colour by the ring.
                 float rays = Cloud(float3(dir2(around + 0.35 * r) * 1.3 + 0.3, r * 0.55 - look.time * 0.55));
                 float core = exp(-r * r * 3.2);
-                light += clear * hole * bright * lerp(look.rimTint * 1.15, float3(0.90, 0.96, 1.0), saturate(0.18 + 0.75 * core + 0.20 * rays))
+                light += clear * hole * bright * lerp(look.rimTint * 1.15, lerp(float3(0.90, 0.96, 1.0), float3(1.0, 0.52, 0.26), STORM), saturate(0.18 + 0.75 * core + 0.20 * rays))
                        * (0.22 + 0.95 * core + 0.34 * rays * (1.0 - core));
                 hole *= 1.0 - bright;
             }
             float flick = 0.55 + 0.9 * Cloud(float3(cos(around) * 2.2, sin(around) * 2.2, look.time * 1.7));
             float line1 = exp(-(r - R) * (r - R) / (soft * soft * 2.0));
-            float3 white = float3(0.85, 0.93, 1.0);
+            float3 white = lerp(float3(0.85, 0.93, 1.0), float3(1.0, 0.55, 0.30), STORM);   // the rim's own light: ember in the dark passage
             // Its glow lies on the wall round it as well, dying away: cut off where the wall begins, it drew a second, perfect circle.
             light += seen * (white * line1 * flick * 3.2
                             + look.rimTint * exp(-abs(r - R) * 5.0 / (1.0 + 0.04 * t)) * (0.55 + 0.3 * flick) * (1.0 - 0.55 * hole) * smoothstep(0.0, 0.9, t))

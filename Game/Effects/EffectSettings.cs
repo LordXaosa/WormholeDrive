@@ -26,7 +26,10 @@ public sealed class EffectSettings
     public float Flash { get; set; } = 1f;
     /// <summary>Draws wormholes into the scene itself first, so nothing on their far side is left in the picture, not even by a station's shield.</summary>
     public bool HideOutside { get; set; } = true;
-    /// <summary>How long the white light in an exit takes to clear once the ship is back in the world, in seconds. Near the opening it is gone in any case.</summary>
+    /// <summary>
+    /// How long the sky drawn in an exit takes to fade once the ship is back in the world, in seconds: what stands on the far side
+    /// (stations, asteroids, ships) seems to fade in out of it. Near the opening it is gone in any case.
+    /// </summary>
     public float ExitFade { get; set; } = 0.9f;
     /// <summary>Leaves out the markers on the screen (places, signals, ore) while the player is in a wormhole: they fade out as the player passes through its opening, and back in at the exit.</summary>
     public bool HideMarkers { get; set; } = true;

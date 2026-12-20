@@ -21,6 +21,12 @@ public static class Flying
         Quaternion.Normalize(Frame(leaves) * Quaternion.Inverse(Frame(entered)) * turned);
 
     /// <summary>
+    /// Whether a ship is turned as it leaves (<see cref="Out"/>): not where its exit faces all but the way it went in. The server
+    /// goes by this as it lets a ship out, and so does the sky the players' games draw in the exit before that (<see cref="FarSky"/>).
+    /// </summary>
+    public static bool Turns(Vector3D entered, Vector3D leaves) => Vector3D.Dot(Vector3D.Normalize(entered), Vector3D.Normalize(leaves)) < 0.9999;
+
+    /// <summary>
     /// Where a pilot aims once their ship has been moved: the same way off its nose as before, and level with the ship. The tunnel
     /// rights a ship that went in tilted, but not the pilot's aim, and a ship rolls to its aim as soon as its gyros are back.
     /// </summary>

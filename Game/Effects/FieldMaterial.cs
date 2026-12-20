@@ -35,7 +35,9 @@ internal sealed class FieldMaterial : IDisposable
     public static FieldMaterial Cards(EffectSettings settings, MouthKind kind, bool dark = false, (float Ahead, float Back) rock = default) =>
         Create(settings, Surface.Cards, Way(kind, dark), settings.Steps, rock);
     // The tunnel fills the whole screen, so it marches fewer steps than a mouth.
-    public static FieldMaterial Tunnel(EffectSettings settings, bool dark = false) => Create(settings, Surface.Tunnel, dark ? 3f : 1f, (int)(settings.Steps * 0.65f));
+    /// <param name="farSky">How the sky beyond its exit stands to it (<see cref="FarSky.Turn"/>), for one ride's tunnel; null while that isn't known.</param>
+    public static FieldMaterial Tunnel(EffectSettings settings, bool dark = false, Quaternion? farSky = null) =>
+        Create(settings, Surface.Tunnel, dark ? 3f : 1f, (int)(settings.Steps * 0.65f), farSky: farSky);
     public static FieldMaterial Bolt(EffectSettings settings) => Create(settings, Surface.Bolt, 1f, 8);
     public static FieldMaterial Streamer(EffectSettings settings, bool dark = false) => Create(settings, Surface.Streamer, dark ? 3f : 1f, 8);
 
@@ -53,7 +55,7 @@ internal sealed class FieldMaterial : IDisposable
 
     private enum Surface { Mouth, Cards, Tunnel, Shroud, Bolt, Streamer }
 
-    private static FieldMaterial Create(EffectSettings settings, Surface surface, float flow, int steps, (float Ahead, float Back) rock = default)
+    private static FieldMaterial Create(EffectSettings settings, Surface surface, float flow, int steps, (float Ahead, float Back) rock = default, Quaternion? farSky = null)
     {
         var b = DefinitionHelper.CreateObjectBuilder<SafeZoneFieldMaterialDefinitionObjectBuilder>();
         b.AnimationSpeedFar = Vector2.Zero;
@@ -75,6 +77,10 @@ internal sealed class FieldMaterial : IDisposable
             b.CollisionHighlightDistance = Math.Clamp(steps, 8, 64);
             b.EmissivityStrength = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
             (b.EdgeSmoothness, b.TransitionCloseDistance) = rock; // where rock begins on either side
+            // A tunnel has no rock: there the same numbers, and one more, say how the sky beyond its exit stands to it. Left as they
+            // are (the last 2e6), nothing is known of that sky.
+            if (farSky is { } turn)
+                (b.EdgeSmoothness, b.TransitionCloseDistance, b.TransitionFarDistance) = FarSky.Packed(turn);
         }
         else
         {

@@ -564,7 +564,26 @@ internal sealed class WormholeClient : IDisposable
     {
         _tunnelMaterial ??= FieldMaterial.Tunnel(_effects.Current);
         _darkMaterial ??= FieldMaterial.Tunnel(_effects.Current, dark: true);
-        return _ride ??= new RideView(_tunnelMaterial, _sounds, _session.Get<InGameUI>(), _effects.Current.Volume, _darkMaterial, _effects.Current.ExitFade);
+        return _ride ??= new RideView(_tunnelMaterial, _sounds, _session.Get<InGameUI>(), _effects.Current.Volume, _darkMaterial, _effects.Current.ExitFade, FarSkyTunnel);
+    }
+
+    private bool _farSkyBroken;
+
+    /// <summary>A ride's own tunnel material, with the sky beyond its exit turned in (Rules/FarSky.cs); null if it can't be made.</summary>
+    private FieldMaterial? FarSkyTunnel(bool dark, Quaternion turn)
+    {
+        if (_farSkyBroken)
+            return null;
+        try
+        {
+            return FieldMaterial.Tunnel(_effects.Current, dark, turn);
+        }
+        catch (Exception ex)
+        {
+            _farSkyBroken = true; // said once; exits stay light until the ship is out, as before
+            Log.Write($"The sky beyond an exit can't be shown before the ship is out, so the exit stays light until then: {ex.Message}");
+            return null;
+        }
     }
 
     private static double _rushing;

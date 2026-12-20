@@ -17,6 +17,7 @@
     <Compile Include="..\..\Rules\**\*.cs" LinkBase="Rules" />
     <!-- The player's view of a trip, run for real against stand-ins (RideStubs.cs). -->
     <Compile Include="..\..\Game\Client\RideView.cs" LinkBase="Game" />
+    <Compile Include="..\..\Game\Effects\FarSkyMaterial.cs" LinkBase="Game" />
     <Compile Include="..\..\Game\Effects\FieldMesh.cs" LinkBase="Game" />
     <Compile Include="..\..\Game\Effects\EffectSettings.cs" LinkBase="Game" />
     <Reference Include="VRage.Render"><HintPath>$(Game2Dir)\VRage.Render.dll</HintPath></Reference>

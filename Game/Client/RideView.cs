@@ -25,6 +25,7 @@ internal sealed class RideView : IDisposable
     private TunnelView _tunnel;
     private FieldMaterial _material;
     private FieldMaterial? _darkMaterial;
+    private readonly FarSkyMaterial? _farSky; // the tunnel's material with the sky beyond its exit in it, once that is known
     private readonly SoundBoard _sounds;
     private readonly InGameUI? _ui;
     private readonly float _volume, _exitFade;
@@ -53,10 +54,12 @@ internal sealed class RideView : IDisposable
         _tunnel = new TunnelView(dark && _darkMaterial != null ? _darkMaterial : _material);
     }
 
-    public RideView(FieldMaterial material, SoundBoard sounds, InGameUI? ui, float volume, FieldMaterial? dark = null, float exitFade = 0.9f)
+    /// <param name="farSky">Makes the tunnel's material, plain or dark, with the sky beyond the exit turned in (Rules/FarSky.cs); null if it can't. Without it the exit stays light until the ship is out.</param>
+    public RideView(FieldMaterial material, SoundBoard sounds, InGameUI? ui, float volume, FieldMaterial? dark = null, float exitFade = 0.9f, Func<bool, Quaternion, FieldMaterial?>? farSky = null)
     {
         (_material, _darkMaterial) = (material, dark);
         _tunnel = new TunnelView(material);
+        _farSky = farSky == null ? null : new FarSkyMaterial(farSky);
         _sounds = sounds;
         _ui = ui;
         _volume = volume;
@@ -69,7 +72,16 @@ internal sealed class RideView : IDisposable
         (_material, _darkMaterial) = (material, dark);
         _tunnel.Dispose();
         _tunnel = new TunnelView(Dark && dark != null ? dark : material);
+        _farSky?.Forget(); // (only now that no tunnel is drawn with it)
     }
+
+    /// <summary>
+    /// In the lane the tunnel shows the sky beyond its exit, turned as the view will be once the ship is out, as soon as that exit is
+    /// known (Rules/FarSky.cs). Out in the world it keeps that material: what it shows there is the sky that really is round the view.
+    /// </summary>
+    private void DressForTheExit(Func<long, MouthView?> mouths) =>
+        _farSky?.Dress(_tunnel, Dark && _darkMaterial != null ? _darkMaterial : _material, Dark,
+            _ride is { } ride && mouths(ride.Exit) is { } exit ? FarSky.Turn(ride.Axis, exit.Axis) : null);
 
     /// <summary>Told of the next wormhole while still coming out of this one: for the ride that follows.</summary>
     public BoardingNews? Next { get; private set; }
@@ -398,6 +410,7 @@ internal sealed class RideView : IDisposable
             Quaternion box = Flying.Frame(_axis); // (the box faces as TunnelView.Facing has it)
             at -= (Vector3D.Transform(new Vector3D(1, 0, 0), box) * bent.X + Vector3D.Transform(new Vector3D(0, 1, 0), box) * bent.Y) * _radius;
         }
+        DressForTheExit(mouths);
         Draw(at, shape.Anchor, shape.Held, null, stretches, flown);
         return new RideFrame(way_in != null ? _ride?.Entrance ?? _boarding?.Mouth : null, null, crossed, false);
     }
@@ -466,7 +479,8 @@ internal sealed class RideView : IDisposable
             Drone();
             // The server's ripple when it has reached us, otherwise one timed from the crossing, so the wave is seen from within whatever the netcode's timing.
             double? ripple = double.IsNaN(_wokeExitAt) ? null : Wake.Lasting(now - _wokeExitAt);
-            // What lies beyond is really there from now on: the light in the opening clears at once, not only as the ship comes up to it.
+            // What lies beyond is really there from now on. The sky drawn in the opening until now lies over it and fades away over
+            // ExitFade, so that stations, rocks and ships come out of it; any light still left in there clears at once.
             _tunnel.Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true, masked: Masked),
                 TunnelRoute.PackOut(ripple, TunnelRoute.Cleared(since, _exitFade)));
             frame = new RideFrame(_ride.Exit, null, false, false);
@@ -532,5 +546,6 @@ internal sealed class RideView : IDisposable
         _drone?.FadeOut(1.2f);
         EndToast();
         _tunnel.Dispose();
+        _farSky?.Dispose(); // (after the tunnel that was drawn with it)
     }
 }
