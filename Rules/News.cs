@@ -17,7 +17,7 @@ public readonly record struct Spot(double X, double Y, double Z)
 public sealed record News
 {
     /// <summary>Raised whenever a message changes shape, so mismatched plugins say so instead of misreading each other.</summary>
-    public const int Version = 10;
+    public const int Version = 11;
 
     public int V { get; init; } = Version;
     public MouthNews? Mouth { get; init; }
@@ -99,6 +99,10 @@ public sealed record RideNews(long Id, int Lane, Spot Axis, long Entrance, long 
     public bool Alone { get; init; }
     /// <summary>The server flies the ship through the tunnel itself (<see cref="TunnelFlight"/>): the view isn't turned as well.</summary>
     public bool Flies { get; init; }
+    /// <summary>Where it will come out. The exit itself may not be open yet.</summary>
+    public Spot? ExitAt { get; init; }
+    /// <summary>Whether the pilot can leave early by holding the throttle.</summary>
+    public bool Steers { get; init; } = true;
     /// <summary>The ship is too wide to pass a bridge: there are none in its tunnel.</summary>
     public bool Wide { get; init; }
 }

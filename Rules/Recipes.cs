@@ -26,12 +26,22 @@ public sealed record DriveRecipe
 public sealed record Recipes
 {
     // The same amounts as in tools/content/recipes.json, which the blocks themselves are made with.
-    public DriveRecipe Small { get; init; } = new() { Needed = new() { ["Ultra-Resistant Plate"] = 10, ["Gravity Core"] = 2, ["Mainframe"] = 2, ["Ion Accelerator"] = 1, ["Advanced Compressor"] = 1, ["Laser"] = 2, ["Superconductor"] = 4 },
-        Finishing = new() { ["Ultra-Resistant Plate"] = 6 } };
+    public DriveRecipe Small { get; init; } = new() { Needed = new() { ["Ultra-Resistant Plate"] = 8, ["Gravity Core"] = 1, ["Mainframe"] = 2, ["Ion Accelerator"] = 1, ["Advanced Compressor"] = 1, ["Laser"] = 2, ["Superconductor"] = 4 },
+        Finishing = new() { ["Ultra-Resistant Plate"] = 4 } };
     public DriveRecipe Large { get; init; } = new() { Needed = new() { ["Ultra-Resistant Plate"] = 36, ["Gravity Core"] = 7, ["Mainframe"] = 6, ["Ion Accelerator"] = 3, ["Advanced Compressor"] = 4, ["Laser"] = 6, ["Superconductor"] = 20, ["Titanium Blades"] = 4, ["Radiation Shielding"] = 6, ["Enriched Uranium"] = 6 },
         Finishing = new() { ["Ultra-Resistant Plate"] = 18 } };
-    public DriveRecipe Station { get; init; } = new() { Needed = new() { ["Ultra-Resistant Plate"] = 50, ["Gravity Core"] = 12, ["Mainframe"] = 10, ["Ion Accelerator"] = 6, ["Advanced Compressor"] = 8, ["Laser"] = 10, ["Superconductor"] = 32, ["Titanium Blades"] = 6, ["Radiation Shielding"] = 10, ["Enriched Uranium"] = 12, ["Reactor Core"] = 4 },
-        Finishing = new() { ["Ultra-Resistant Plate"] = 30 } };
+    public DriveRecipe Station { get; init; } = new() { Needed = new() { ["Ultra-Resistant Plate"] = 36, ["Gravity Core"] = 12, ["Mainframe"] = 10, ["Ion Accelerator"] = 6, ["Advanced Compressor"] = 8, ["Laser"] = 10, ["Superconductor"] = 32, ["Titanium Blades"] = 6, ["Radiation Shielding"] = 10, ["Enriched Uranium"] = 12, ["Reactor Core"] = 4 },
+        Finishing = new() { ["Ultra-Resistant Plate"] = 20 } };
+
+    /// <summary>With today's amounts where a file still holds what used to be the default (before 0.8.0).</summary>
+    public Recipes Renewed()
+    {
+        static int Plates(Dictionary<string, int>? list) => list?.GetValueOrDefault("Ultra-Resistant Plate") ?? 0;
+        var d = new Recipes();
+        bool oldSmall = Small is { } s && s.Needed?.GetValueOrDefault("Gravity Core") == 2 && (Plates(s.Needed), Plates(s.Finishing)) == (10, 6);
+        bool oldStation = Station is { } t && t.Needed?.GetValueOrDefault("Gravity Core") == 12 && (Plates(t.Needed), Plates(t.Finishing)) == (50, 30);
+        return this with { Small = oldSmall ? d.Small : Small!, Station = oldStation ? d.Station : Station! };
+    }
 
     public DriveRecipe For(DriveSize size) => size switch { DriveSize.Small => Small, DriveSize.Station => Station, _ => Large };
 

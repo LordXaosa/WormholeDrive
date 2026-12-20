@@ -48,7 +48,7 @@ short.
 | 1.1 | G menu, search for `wormhole` (or Movement > Gravity) | **Wormhole Jump Drive** has its own tile, with its icon |
 | 1.2 | Build a small ship (about 30 m): cockpit, thrusters all ways, a gyro, a reactor or battery, the drive | The drive can be placed, has its model, and its rotors turn when it has power |
 | 1.3 | Open the drive's panel (K) | Charge climbing, "Jump 500 km, about 60 s inside" |
-| 1.4 | Set the jump distance to **1000 km** | Says about 120 s. Wait for some charge (at the real prices: 1.5 MWh) |
+| 1.4 | Set the jump distance to **1000 km** | Says about 10 s, and what it costs. Wait for some charge (at the real prices: 1.7 MWh for a 60 m wormhole) |
 
 ## 2. Summon one from the cockpit
 

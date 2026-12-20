@@ -9,9 +9,25 @@ internal sealed class Mouth(long id, Doorway door, MouthCycle cycle, MouthKind k
     public Doorway Door { get; } = door;
     public MouthCycle Cycle { get; } = cycle;
     public MouthKind Kind { get; } = kind;
-    public double OpenedAt { get; } = openedAt;
+    public double OpenedAt { get; private set; } = openedAt;
+    /// <summary>It is to open later: its place is kept, and nobody sees anything of it yet.</summary>
+    public bool Waiting { get; private set; }
     public Wormhole Hole { get; } = hole;
-    public double Age(double now) => now - OpenedAt;
+    public double Age(double now) => Waiting ? -1 : now - OpenedAt;
+
+    public void Wait() => Waiting = true;
+
+    public void Open(double now) => (Waiting, OpenedAt) = (false, now);
+
+    /// <summary>Nobody comes: it never opens.</summary>
+    public void CallOff()
+    {
+        if (!Waiting)
+            return;
+        (Waiting, OpenedAt) = (false, -1e9);
+        Cycle.CloseAt(0);
+    }
+
     public bool Enterable => Kind != MouthKind.Exit || Dark;
 
     /// <summary>The back of another mouth (the same id, its own way in), leading into the dark.</summary>

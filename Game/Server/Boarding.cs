@@ -46,6 +46,8 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
     /// <summary>Says whether a ship is coming out of a mouth now, so that nobody can go in there meanwhile.</summary>
     public Func<Mouth, bool> ComingOut { get; set; } = _ => false;
 
+    /// <summary>A ship is about to go in.</summary>
+    public event Action<Mouth>? Begins;
     /// <summary>Its stern is through: take it in, with its dampeners, held since its nose was.</summary>
     public event Action<Mouth, Travellers, Dampeners?>? Through;
     /// <summary>The opening shut on it: this much of it is inside and goes on as a wreck.</summary>
@@ -84,6 +86,7 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         }
         var boarder = new Boarder(mouth, group, ship.HalfLength, now) { Told = news.Players(group.People) };
         _going.Add(boarder);
+        Begins?.Invoke(mouth);
         news.ToPlayers(boarder.Told, new News { Boarding = new BoardingNews(mouth.Id, ship.HalfLength, On: true, mouth.Dark ? mouth.Door.Axis : null) });
         news.ToAll(new News { Passing = new MouthPassing(mouth.Id, On: true, mouth.Dark) });
         if (mouth.Dark)

@@ -25,6 +25,12 @@ internal sealed class Wormhole
     public double HoldKw { get; set; }
     /// <summary>Ships that went in and haven't come out yet. A wormhole stays until they all have.</summary>
     public int Riding { get; set; }
+    /// <summary>What it cost; null for gates and the dark.</summary>
+    public JumpQuote? Quote { get; init; }
+    /// <summary>Its entrance is to close behind the first ship through.</summary>
+    public bool CloseBehind { get; init; }
+    /// <summary>A ship is through it, and its entrance closes as soon as nobody else is on their way in.</summary>
+    public bool Through { get; set; }
     /// <summary>Told to close (or collapsed). Its mouths shrink away; it is no longer what its drives hold.</summary>
     public bool Closing { get; set; }
     public IReadOnlyList<Mouth> Mouths => _mouths;

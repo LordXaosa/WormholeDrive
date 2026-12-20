@@ -459,7 +459,7 @@ internal sealed class RideView : IDisposable
         double t = now - _inLaneSince, left = Math.Max(0, ride.Seconds - t);
         string line = $"{ride.Kilometres * Math.Clamp(t / ride.Seconds, 0, 1):N0} of {ride.Kilometres:N0} km at {ride.Kilometres / ride.Seconds:N0} km/s, {left:0} s to the exit.\nThe ship is held on course. To leave early, let go of the throttle, then hold it.";
         if (ride.Dark)
-            line = $"You went in the wrong way. There is no steering here, and no telling where it ends.\nHold on: {left:0} s.";
+            line = $"You went in the wrong way, and there is no telling where it ends. {left:0} s.\n{(ride.Steers ? "Let go of the throttle, then hold it, to break out early." : "There is no steering here: hold on.")}";
         if (_toast == null || _toastShown == null) // (nothing is shown while a menu is open: tried again)
         {
             _toast = new NotificationViewModel("Wormhole", line, null);

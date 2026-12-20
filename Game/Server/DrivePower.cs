@@ -48,6 +48,9 @@ internal sealed class DrivePower(WormholeDriveComponent drive, WormholeConfig co
         return config.DrainBatteries && TryTake(missingKwh);
     }
 
+    /// <summary>Gives back what wasn't used after all, as far as there is room for it.</summary>
+    public void Return(double kwh) => drive.StoredKj = Math.Max(drive.StoredKj, Math.Min(CapacityKj, drive.StoredKj + Math.Max(0, kwh) * PowerPrice.KilojoulesPerKwh));
+
     public void FillUp() => drive.StoredKj = Math.Max(drive.StoredKj, CapacityKj);
 
     /// <summary>Asks the grid for what it takes to fill up and to keep a gate open.</summary>

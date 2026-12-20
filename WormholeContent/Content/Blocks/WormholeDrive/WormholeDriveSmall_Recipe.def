@@ -12,14 +12,14 @@
         "Key": "ca909301-336d-523d-9f2f-26f6613154ed",
         "Value": {
           "Item": "62bca1f8-0804-4b60-bc36-86b7ee574162",
-          "Amount": 10
+          "Amount": 8
         }
       },
       {
         "Key": "f0631d90-722e-55b9-b35a-c364e061dada",
         "Value": {
           "Item": "9acbe3d1-5f4f-498c-a9d2-b6dad770eae1",
-          "Amount": 2
+          "Amount": 1
         }
       },
       {
@@ -63,7 +63,7 @@
         "Key": "c9dd4c90-6235-5659-9224-81aed22a373c",
         "Value": {
           "Item": "62bca1f8-0804-4b60-bc36-86b7ee574162",
-          "Amount": 6
+          "Amount": 4
         }
       }
     ],

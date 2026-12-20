@@ -12,7 +12,7 @@ public class HeatTests
     [Fact]
     public void Cooled_it_takes_as_long_as_the_jump_was_far()
     {
-        Assert.Equal(1200, Core.ToOpen(2000));
+        Assert.Equal(1150, Core.ToOpen(2000));
         var state = new HeatState(Core.ToOpen(2000));
         double t = 0, used = 0;
         while (state.Hot)
@@ -23,8 +23,8 @@ public class HeatTests
             Assert.False(critical || state.Overloading);
             t += Dt;
         }
-        Assert.InRange(t, 119, 121);
-        Assert.Equal(1200, used, 1);
+        Assert.InRange(t, 114, 116);
+        Assert.Equal(1150, used, 1);
     }
 
     [Theory]
@@ -94,7 +94,8 @@ public class DriveSizeTests
         Assert.Equal((500, 5, 100), (small.ShipMaxKm, small.ChargeMW, small.MaxMouthMetres));
         Assert.True(new PowerPrice(small).ToOpen(500, 50) < new PowerPrice(rules).ToOpen(500, 50));
         Assert.True(new PowerPrice(small).Capacity(new PowerPrice(small).ToOpen(500, 100)) >= new PowerPrice(small).ToOpen(500, 100));
-        Assert.Equal(675, new CoreHeat(small).ToOpen(500));
+        Assert.Equal(440, new CoreHeat(small).ToOpen(500), 6);
+        Assert.Equal((80, 12), rules.For(DriveSize.Station) is var station ? (station.ChargeMW, station.CapacitorMWh) : default);
     }
 }
 

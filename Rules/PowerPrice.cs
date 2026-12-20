@@ -10,8 +10,16 @@ public sealed class PowerPrice(WormholeConfig config)
 
     /// <summary>Taken at once when a ship opens a wormhole this long and this wide.</summary>
     public double ToOpen(double kilometres, double mouthMetres) =>
-        1000 * (config.OpenBaseMWh + config.OpenMWhPer1000Km * Math.Pow(Math.Max(0, kilometres) / 1000, config.OpenDistanceExponent))
+        1000 * config.PowerFactor * (config.OpenBaseMWh + config.OpenMWhPer1000Km * Math.Pow(Math.Max(0, kilometres) / 1000, config.OpenDistanceExponent))
              * Math.Pow(Math.Max(1, mouthMetres) / config.OpenReferenceMetres, config.OpenSizeExponent);
+
+    /// <summary>Drawn all the while a ship's wormhole stands open, in kW: the further it reaches and the wider it is, the more it takes to keep it from falling shut.</summary>
+    public double ToHold(double kilometres, double mouthMetres) =>
+        1000 * config.PowerFactor * (config.ShipHoldBaseMW + config.ShipHoldMWPer1000Km * Math.Max(0, kilometres) / 1000)
+             * Math.Pow(Math.Max(1, mouthMetres) / config.OpenReferenceMetres, config.ShipHoldSizeExponent);
+
+    /// <summary>What it takes to hold a ship's wormhole open for so long, in kWh. Put by as it opens, so it never falls shut on anyone for want of power.</summary>
+    public double ToHold(double kilometres, double mouthMetres, double seconds) => ToHold(kilometres, mouthMetres) * Math.Max(0, seconds) / 3600;
 
     /// <summary>
     /// How much a drive holds: the rules' figure, or what it is set to do if that takes more, with a little over for a ship that
@@ -24,6 +32,6 @@ public sealed class PowerPrice(WormholeConfig config)
 
     /// <summary>Drawn all the time, by each of the two drives, while a gate is open.</summary>
     public double ToHoldGate(double kilometres, double gateMetres) =>
-        1000 * (config.GateHoldBaseMW + config.GateHoldMWPer1000Km * Math.Max(0, kilometres) / 1000)
+        1000 * config.PowerFactor * (config.GateHoldBaseMW + config.GateHoldMWPer1000Km * Math.Max(0, kilometres) / 1000)
              * Math.Pow(Math.Max(1, gateMetres) / 25, config.GateHoldSizeExponent);
 }

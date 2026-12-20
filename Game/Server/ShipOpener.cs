@@ -18,10 +18,10 @@ namespace WormholeDrive.Game.Server;
 /// <summary>A ship's wormhole being planned: the far end is loading and being checked for room.</summary>
 /// <param name="Forward">The way the wormhole leads.</param>
 /// <param name="Ahead">Where it opens, seen from the ship: the same way, or the opposite when it opens with its back to the ship.</param>
-internal sealed record Plot(WormholeDriveComponent Drive, Travellers Group, Vector3D Forward, Vector3D Ahead, double Kilometres, double Radius, double CostKwh, Landing Landing);
+internal sealed record Plot(WormholeDriveComponent Drive, Travellers Group, Vector3D Forward, Vector3D Ahead, double Radius, JumpQuote Quote, Landing Landing);
 
 /// <summary>
-/// Opens wormholes for ships: checks the jump can be made, plans where it comes out, then opens both ends at once, 100 m in
+/// Opens wormholes for ships: checks the jump can be made, plans where it comes out, then opens its near end, 100 m in
 /// front of the ship (more if it is moving, so it can't overshoot the opening while it forms).
 /// </summary>
 internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, Planets planets)
@@ -38,8 +38,9 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
     public bool Plotting(WormholeDriveComponent drive) => _plots.Any(p => p.Drive == drive);
 
     /// <summary>Checks a jump and starts planning it. False, with the reason for the pilot, when it can't be made.</summary>
+    /// <param name="lastly">Asked when nothing else stands in the way: a reason not to after all.</param>
     /// <param name="backwards">For testing: in front of the ship as ever, but with its back to it, so flying on goes in from behind.</param>
-    public bool TryPlot(WormholeDriveComponent drive, DrivePower power, double now, bool backwards, out string why)
+    public bool TryPlot(WormholeDriveComponent drive, DrivePower power, double now, bool backwards, Func<string?> lastly, out string why)
     {
         WormholeConfig rules = config().For(drive.Size);
         Entity grid = drive.Grid.Entity;
@@ -70,13 +71,16 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
 
         if (!Apart.Clear(path.Entrance, radius, Standing()))
             return Fail("Another wormhole stands too near. Move on a little or wait until it has closed.", out why);
-        double cost = new PowerPrice(rules).ToOpen(km, radius * 2);
-        if (power.AvailableKwh < cost)
-            return Fail($"Not enough charge: needs {Energy(cost)}, has {Energy(power.AvailableKwh)}.", out why);
+        JumpQuote quote = JumpQuote.For(rules, km, radius * 2, drive.OpenSeconds);
+        if (power.AvailableKwh < quote.TotalKwh)
+            return Fail($"Not enough charge: needs {Energy(quote.TotalKwh)}, has {Energy(power.AvailableKwh)}.", out why);
+
+        if (lastly() is { } wait)
+            return Fail(wait, out why);
 
         var landing = new Landing(session, path.Exit + forward * (ship.HalfLength + radius), Quaternion.CreateFromForwardUp((Vector3)forward, Up(forward)),
             new Vector3D(radius, radius, ship.HalfLength + radius), 300, now); // small search: a wide one wakes every voxel chunk it covers
-        _plots.Add(new Plot(drive, group, forward, ahead, km, radius, cost, landing));
+        _plots.Add(new Plot(drive, group, forward, ahead, radius, quote, landing));
         why = "";
         return true;
     }
@@ -86,13 +90,13 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
 
     private static double MouthRadius(ShipProfile ship, WormholeConfig rules) => Math.Max(rules.MinMouthMetres, Math.Max(ship.Width, 2) * rules.MouthScale) / 2;
 
-    /// <summary>What the jump a ship's drive is set to costs now, in kWh.</summary>
-    public double CostOf(WormholeDriveComponent drive)
+    /// <summary>What the jump a ship's drive is set to costs now.</summary>
+    public JumpQuote Quote(WormholeDriveComponent drive)
     {
         WormholeConfig rules = config().For(drive.Size);
         // (The ship and what is joined to it: looking for whoever floats about aboard means going through every grid in the world.)
         ShipProfile ship = Travellers.Joined(session, drive.Grid.Entity).Measure(Heading(drive));
-        return new PowerPrice(rules).ToOpen(Kilometres(drive, rules), Math.Min(rules.MaxMouthMetres, 2 * MouthRadius(ship, rules)));
+        return JumpQuote.For(rules, Kilometres(drive, rules), Math.Min(rules.MaxMouthMetres, 2 * MouthRadius(ship, rules)), drive.OpenSeconds);
     }
 
     /// <summary>Plans whose far end is ready. Each is opened by the caller, or dropped if the ship can't pay any more.</summary>
@@ -125,7 +129,7 @@ internal sealed class ShipOpener(Session session, Func<WormholeConfig> config, P
                 continue;
             }
             Vector3D entrance = Entrance(ship, plot.Ahead, plot.Group.Root, rules);
-            Vector3D exit = entrance + plot.Forward * plot.Kilometres * 1000 + plot.Landing.Shift;
+            Vector3D exit = entrance + plot.Forward * plot.Quote.Kilometres * 1000 + plot.Landing.Shift;
             plot.Landing.Dispose();
             // (Looked at again: another may have opened meanwhile. The far end just goes a little further on.)
             var standing = Standing();

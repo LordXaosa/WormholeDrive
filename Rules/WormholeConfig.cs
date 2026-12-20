@@ -8,7 +8,7 @@ namespace WormholeDrive.Rules;
 /// </summary>
 public sealed record WormholeConfig
 {
-    private const int Newest = 13;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering
+    private const int Newest = 14;   // 11: TunnelFlight, 12: Benchmark, 13: exit speeds, DarkSteering, 14: the new balance, open time, ExitOpensLate
     /// <summary>Which defaults the file was written with. Leave it alone: without it, values that were never changed are brought up to date.</summary>
     public int FileVersion { get; init; } = Newest;
     /// <summary>For testing: every drive's panel shows buttons and switches that charge, heat, cool, call test ships and change these rules. Anyone who can use a drive can use them.</summary>
@@ -43,7 +43,14 @@ public sealed record WormholeConfig
     public double CruiseSpeed { get; init; } = 100;
 
     // Mouths
+    /// <summary>How long a ship's wormhole stands open unless its pilot sets another time in the drive's panel.</summary>
     public double OpenSeconds { get; init; } = 20;
+    /// <summary>The longest a pilot can set. Every second costs power (ShipHold...). 0: nobody can, it is always <see cref="OpenSeconds"/>.</summary>
+    public double MaxOpenSeconds { get; init; } = 120;
+    /// <summary>The far end of a ship's wormhole opens only when the first ship in the tunnel nears it, in time to stand steady as it comes out. Off: both ends open together.</summary>
+    public bool ExitOpensLate { get; init; } = true;
+    /// <summary>How long it has to have stood steady by then.</summary>
+    public double ExitSpareSeconds { get; init; } = 2;
     /// <summary>How far in front of the ship's nose the wormhole opens.</summary>
     public double MetresAhead { get; init; } = 100;
     /// <summary>A ship's wormhole is this many times as wide as the ship.</summary>
@@ -118,24 +125,32 @@ public sealed record WormholeConfig
     public double SmallCapacitorMWh { get; init; } = 0.75;
     /// <summary>What a wormhole costs it, and how hot it gets, against what it would be for the large drive.</summary>
     public double SmallPowerFactor { get; init; } = 0.6;
-    public double SmallHeatFactor { get; init; } = 1.5;
+    public double SmallHeatFactor { get; init; } = 1.1;
     /// <summary>Whether ship drives built on a station can open station gates too. Off: it takes a station drive.</summary>
     public bool ShipDrivesMakeGates { get; init; }
 
     // Heat: a ship's drive has to be cooled after each wormhole
-    /// <summary>What cools it: "either", "hydrogen" (from the ship's tanks), "ice" (from a container joined to the drive), or "off": no heat, only the wait of CooldownSeconds.</summary>
+    /// <summary>What cools it: "either" (each drive's panel says which, and whether it may turn to the other), "hydrogen" only (from the ship's tanks), "ice" only (from containers joined to the drive), or "off": no heat, only the wait of CooldownSeconds.</summary>
     public string Cooling { get; init; } = "either";
     /// <summary>Whether station drives heat up too. Off: they pay in power, as long as the gate is open.</summary>
     public bool StationCooling { get; init; }
     /// <summary>Degrees a wormhole adds: to begin with, and for each 1,000 km.</summary>
-    public double HeatBase { get; init; } = 200;
+    public double HeatBase { get; init; } = 150;
     public double HeatPer1000Km { get; init; } = 500;
+    /// <summary>Degrees a second that an open wormhole goes on adding, for each MW that holds it (ShipHold..., before its width is counted).</summary>
+    public double HoldHeatPerMW { get; init; } = 0.1;
+    /// <summary>The same for each end of a station gate (GateHold...), where station drives need cooling.</summary>
+    public double StationHoldHeatPerMW { get; init; } = 0.02;
     public double CriticalHeat { get; init; } = 2000;
     /// <summary>Degrees the coolant takes away each second.</summary>
     public double CoolingPerSecond { get; init; } = 10;
     /// <summary>What one degree costs, in litres of hydrogen or in kilograms of ice.</summary>
     public double HydrogenPerDegree { get; init; } = 25;
-    public double IcePerDegree { get; init; } = 5;
+    public double IcePerDegree { get; init; } = 7;
+    /// <summary>How strongly the width of a wormhole counts for the coolant it takes (width / OpenReferenceMetres, to this power). 0: not at all.</summary>
+    public double CoolantSizeExponent { get; init; } = 0.5;
+    /// <summary>A drive whose ship hasn't the coolant for the jump says so first, and opens only when told to a second time.</summary>
+    public bool CoolantWarning { get; init; } = true;
     /// <summary>Uncooled, a core takes at least this long to become critical, and up to twice as long the cooler it was.</summary>
     public double OverloadSeconds { get; init; } = 60;
     /// <summary>A critical core blows up like a large warhead. Off: it only shuts down until it has cooled by itself.</summary>
@@ -146,8 +161,13 @@ public sealed record WormholeConfig
     public bool OneDrivePerShip { get; init; } = true;
 
     // Power
+    /// <summary>Everything a wormhole costs in power, times this: opening and holding, ships' and stations'. 0: it is free.</summary>
+    public double PowerFactor { get; init; } = 1;
     public double CapacitorMWh { get; init; } = 4;
     public double ChargeMW { get; init; } = 20;
+    /// <summary>The same for a station drive.</summary>
+    public double StationCapacitorMWh { get; init; } = 12;
+    public double StationChargeMW { get; init; } = 80;
     /// <summary>When the drive's own charge isn't enough, take the rest from the ship's batteries.</summary>
     public bool DrainBatteries { get; init; } = true;
     /// <summary>The ship that comes with "Escort ships (testing)": a workshop number or the name of a blueprint of yours. Empty: a small one you have installed.</summary>
@@ -157,10 +177,15 @@ public sealed record WormholeConfig
     public double OpenDistanceExponent { get; init; } = 1.2;
     /// <summary>The mouth width the prices above are for, and how strongly other widths change them.</summary>
     public double OpenReferenceMetres { get; init; } = 60;
-    public double OpenSizeExponent { get; init; } = 0.5;
-    public double GateOpenCostFactor { get; init; } = 0.5;
-    public double GateHoldBaseMW { get; init; } = 5;
-    public double GateHoldMWPer1000Km { get; init; } = 7.5;
+    public double OpenSizeExponent { get; init; } = 0.75;
+    /// <summary>What a ship's wormhole draws while it stands open: to begin with, and for each 1,000 km, at OpenReferenceMetres wide.</summary>
+    public double ShipHoldBaseMW { get; init; } = 10;
+    public double ShipHoldMWPer1000Km { get; init; } = 20;
+    public double ShipHoldSizeExponent { get; init; } = 1;
+    /// <summary>A station gate's opening against a ship's wormhole as long and as wide.</summary>
+    public double GateOpenCostFactor { get; init; } = 3;
+    public double GateHoldBaseMW { get; init; } = 12;
+    public double GateHoldMWPer1000Km { get; init; } = 18;
     public double GateHoldSizeExponent { get; init; } = 1.5;
 
     // Cost to build
@@ -173,12 +198,23 @@ public sealed record WormholeConfig
     };
 
     /// <summary>The rules as they are for one kind of drive.</summary>
-    public WormholeConfig For(DriveSize size) => size != DriveSize.Small ? this : this with
+    public WormholeConfig For(DriveSize size) => size == DriveSize.Station ? this with { ChargeMW = StationChargeMW, CapacitorMWh = StationCapacitorMWh } : size != DriveSize.Small ? this : this with
     {
         ShipMaxKm = SmallMaxKm, ShipMinKm = Math.Min(ShipMinKm, SmallMaxKm), MaxMouthMetres = Math.Max(MinMouthMetres, Math.Min(MaxMouthMetres, SmallMaxShipMetres * MouthScale)),
         ChargeMW = SmallChargeMW, CapacitorMWh = SmallCapacitorMWh, OpenBaseMWh = OpenBaseMWh * SmallPowerFactor, OpenMWhPer1000Km = OpenMWhPer1000Km * SmallPowerFactor,
-        HeatBase = HeatBase * SmallHeatFactor, HeatPer1000Km = HeatPer1000Km * SmallHeatFactor,
+        ShipHoldBaseMW = ShipHoldBaseMW * SmallPowerFactor, ShipHoldMWPer1000Km = ShipHoldMWPer1000Km * SmallPowerFactor,
+        HeatBase = HeatBase * SmallHeatFactor, HeatPer1000Km = HeatPer1000Km * SmallHeatFactor, HoldHeatPerMW = HoldHeatPerMW * SmallHeatFactor,
     };
+
+    /// <summary>The shortest time a pilot can set a wormhole to stand open.</summary>
+    public const double LeastOpenSeconds = 5;
+
+    /// <summary>How long a ship's wormhole stands open.</summary>
+    /// <param name="wanted">What its pilot has set; 0: nothing.</param>
+    public double OpenFor(double wanted) => wanted > 0 && double.IsFinite(wanted) && MaxOpenSeconds > 0 ? Math.Clamp(wanted, LeastOpenSeconds, Math.Max(LeastOpenSeconds, MaxOpenSeconds)) : OpenSeconds;
+
+    /// <summary>How long a trip this far takes.</summary>
+    public double TripSeconds(double kilometres) => Math.Max(MinTripSeconds, kilometres / 1000 * SecondsPer1000Km);
 
     public bool NeedsCooling(bool station) => Cooling != "off" && (!station || StationCooling);
 
@@ -216,10 +252,18 @@ public sealed record WormholeConfig
             read = read with { MouthScale = d.MouthScale };
         if (updated && from < 6 && read.DarkTimeFactor == 4)
             read = read with { DarkTimeFactor = d.DarkTimeFactor };
-        if (updated && from < 5 && read.SecondsPer1000Km == 10)
-            read = read with { SecondsPer1000Km = d.SecondsPer1000Km };
-        if (updated && from < 5 && read is { GateHoldBaseMW: 1, GateHoldMWPer1000Km: 3 })
-            read = read with { GateHoldBaseMW = d.GateHoldBaseMW, GateHoldMWPer1000Km = d.GateHoldMWPer1000Km };
+        if (updated && from < 14) // the balance was gone over against the game's own blocks: whatever nobody had changed follows
+            read = read with
+            {
+                OpenSizeExponent = read.OpenSizeExponent == 0.5 ? d.OpenSizeExponent : read.OpenSizeExponent,
+                GateOpenCostFactor = read.GateOpenCostFactor == 0.5 ? d.GateOpenCostFactor : read.GateOpenCostFactor,
+                GateHoldBaseMW = read.GateHoldBaseMW is 1 or 5 ? d.GateHoldBaseMW : read.GateHoldBaseMW,
+                GateHoldMWPer1000Km = read.GateHoldMWPer1000Km is 3 or 7.5 ? d.GateHoldMWPer1000Km : read.GateHoldMWPer1000Km,
+                HeatBase = read.HeatBase == 200 ? d.HeatBase : read.HeatBase,
+                IcePerDegree = read.IcePerDegree == 5 ? d.IcePerDegree : read.IcePerDegree,
+                SmallHeatFactor = read.SmallHeatFactor == 1.5 ? d.SmallHeatFactor : read.SmallHeatFactor,
+                Recipes = (read.Recipes ?? d.Recipes).Renewed(),
+            };
         return read.Sane();
     }
 
@@ -253,6 +297,8 @@ public sealed record WormholeConfig
             StationGateFromCentreMetres = In(StationGateFromCentreMetres, 0, 100_000, d.StationGateFromCentreMetres),
             HeatBase = In(HeatBase, 0, 1e6, d.HeatBase),
             HeatPer1000Km = In(HeatPer1000Km, 0, 1e6, d.HeatPer1000Km),
+            HoldHeatPerMW = In(HoldHeatPerMW, 0, 1000, d.HoldHeatPerMW),
+            StationHoldHeatPerMW = In(StationHoldHeatPerMW, 0, 1000, d.StationHoldHeatPerMW),
             CriticalHeat = In(CriticalHeat, 1, 1e7, d.CriticalHeat),
             CoolingPerSecond = In(CoolingPerSecond, 0.01, 1e5, d.CoolingPerSecond),
             HydrogenPerDegree = In(HydrogenPerDegree, 0, 1e6, d.HydrogenPerDegree),
@@ -272,6 +318,15 @@ public sealed record WormholeConfig
             PullSpeed = In(PullSpeed, 0, 300, d.PullSpeed),
             ExitHoldSeconds = In(ExitHoldSeconds, 0, 30, d.ExitHoldSeconds),
             OpenSeconds = In(OpenSeconds, 3, 600, d.OpenSeconds),
+            MaxOpenSeconds = In(MaxOpenSeconds, 0, 600, d.MaxOpenSeconds),
+            ExitSpareSeconds = In(ExitSpareSeconds, 0, 60, d.ExitSpareSeconds),
+            CoolantSizeExponent = In(CoolantSizeExponent, 0, 3, d.CoolantSizeExponent),
+            PowerFactor = In(PowerFactor, 0, 100, d.PowerFactor),
+            StationCapacitorMWh = In(StationCapacitorMWh, 0, 10_000, d.StationCapacitorMWh),
+            StationChargeMW = In(StationChargeMW, 0.1, 10_000, d.StationChargeMW),
+            ShipHoldBaseMW = In(ShipHoldBaseMW, 0, 10_000, d.ShipHoldBaseMW),
+            ShipHoldMWPer1000Km = In(ShipHoldMWPer1000Km, 0, 10_000, d.ShipHoldMWPer1000Km),
+            ShipHoldSizeExponent = In(ShipHoldSizeExponent, 0, 5, d.ShipHoldSizeExponent),
             MetresAhead = In(MetresAhead, 20, 5000, d.MetresAhead),
             MouthScale = In(MouthScale, 1.1, 10, d.MouthScale),
             MinMouthMetres = mouthMin,

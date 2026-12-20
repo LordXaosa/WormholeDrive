@@ -17,7 +17,7 @@ public class PriceTests
     public void Far_costs_more_than_twice_near_and_big_costs_more_than_small()
     {
         Assert.True(Price.ToOpen(2000, 60) > 2 * Price.ToOpen(1000, 60) - 1000 * Defaults.OpenBaseMWh);
-        Assert.Equal(2, Price.ToOpen(500, 240) / Price.ToOpen(500, 60), 6);
+        Assert.Equal(Math.Pow(4, Defaults.OpenSizeExponent), Price.ToOpen(500, 240) / Price.ToOpen(500, 60), 6);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class PriceTests
 
     [Fact]
     public void A_full_drive_can_open_the_longest_default_gate() =>
-        Assert.True(Price.ToOpenGate(Defaults.StationMaxKm, Defaults.GateDefaultMetres) < 1000 * Defaults.CapacitorMWh);
+        Assert.True(Price.ToOpenGate(Defaults.StationMaxKm, Defaults.GateDefaultMetres) < 1000 * Defaults.For(DriveSize.Station).CapacitorMWh);
 
     [Fact]
     public void A_config_survives_being_written_and_read() => Assert.Equal(Defaults, WormholeConfig.Parse(Defaults.ToJson()));

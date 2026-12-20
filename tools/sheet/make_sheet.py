@@ -15,16 +15,18 @@ def icon(file, size=32, alt=""):
 n = lambda v: f"{v:,.0f}"
 e = html.escape
 # The figures are those of a fresh config.json (Rules/WormholeConfig.cs). A server may have others.
-opening = lambda km, ring, f=1: f * (0.25 + 1.25 * (km / 1000) ** 1.2) * (ring / 60) ** 0.5
+opening = lambda km, ring, f=1: f * ((0.25 + 1.25 * (km / 1000) ** 1.2) * (ring / 60) ** 0.75 + (10 + 20 * km / 1000) * ring / 60 * 20 / 3600) # 20 s open
+gate_open = lambda km, ring: 3 * (0.25 + 1.25 * (km / 1000) ** 1.2) * (ring / 60) ** 0.75
+coolant = lambda km, ring, f=1, p=1: (150 + 500 * km / 1000 + (10 + 20 * km / 1000) * p * 0.1 * 20) * f * (ring / 60) ** 0.5  # x 25 L of hydrogen or 7 ice; 20 s open
 DRIVES = [
     dict(key="Small", name="Small drive", block="Wormhole Jump Drive (small)", icon="block_gyroscope_2_5m", size="2.5 m", facts=[
-        ("Reach", "500 km"), ("Time inside", "1 min for 500 km"), ("Ships", "up to 40 m wide"), ("Charge for 500 km, 100 m ring", f"{opening(500, 100, .6):.1f} MWh"), ("Charges with", "5 MW"),
-        ("Cooling after 500 km", "16,900 L hydrogen or 3,400 ice, 68 s")]),
+        ("Reach", "500 km"), ("Time inside", "6 s for 500 km"), ("Ships", "up to 40 m wide"), ("Charge for 500 km, 25 m ring", f"{opening(500, 25, .6):.2f} MWh"), ("Charges with", "5 MW"),
+        ("Cooling after that", f"{coolant(500, 25, 1.1, .6) * 25:,.0f} L hydrogen or {coolant(500, 25, 1.1, .6) * 7:,.0f} ice")]),
     dict(key="Large", name="Large drive", block="Wormhole Jump Drive", icon="block_wormhole_jump_drive_7_5m", size="7.5 m", facts=[
-        ("Reach", "2,000 km"), ("Time inside", "2 min for each 1,000 km"), ("Ships", "up to 400 m wide"), ("Charge for 2,000 km, 100 m ring", f"{opening(2000, 100):.1f} MWh"), ("Charges with", "20 MW"),
-        ("Cooling after 2,000 km", "30,000 L hydrogen or 6,000 ice, 120 s")]),
+        ("Reach", "2,000 km"), ("Time inside", "10 s for each 1,000 km"), ("Ships", "up to 400 m wide"), ("Charge for 2,000 km, 100 m ring", f"{opening(2000, 100):.1f} MWh"), ("Charges with", "20 MW"),
+        ("Cooling after that", f"{coolant(2000, 100) * 25:,.0f} L hydrogen or {coolant(2000, 100) * 7:,.0f} ice")]),
     dict(key="Station", name="Station drive", block="Wormhole Station Drive", icon="block_gravity_generator_5m", size="5 m", facts=[
-        ("Reach", "4,000 km, station to station"), ("Time inside", "2 min for each 1,000 km"), ("Gate", "10 to 200 m wide"), ("Holds a 25 m gate over 4,000 km with", "35 MW at each end"), ("Needs", "a station drive at both ends"), ("Cooling", "none")]),
+        ("Reach", "4,000 km, station to station"), ("Time inside", "10 s for each 1,000 km"), ("Gate", "10 to 200 m wide"), ("Opens a 25 m gate over 4,000 km for", f"{gate_open(4000, 25):.1f} MWh"), ("And holds it with", "84 MW at each end"), ("Needs", "a station drive at both ends"), ("Cooling", "none")]),
 ]
 parts, ores = [], []
 for d in DRIVES:

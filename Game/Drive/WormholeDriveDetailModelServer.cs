@@ -20,15 +20,19 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
     private int _openSeen, _closeSeen, _chargeSeen, _escortSeen, _blockSeen, _showSeen, _backwardsSeen, _heatSeen, _iceSeen, _hydrogenSeen, _drainSeen, _alarmSeen;
     private DateTime _switchedAt;
     private bool _copying;
+    private const string NoBackup = "No backup";
 
     public WormholeDriveDetailModelServer()
     {
         _copying = true;
         JumpKm = _drive.JumpKm;
         GateMetres = _drive.GateMetres;
+        CloseBehind = _drive.CloseBehind;
         foreach (Rules.AlarmSound one in Rules.AlarmSounds.All)
             AlarmChoices.Add(one.Name);
         Alarm = _drive.Alarm;
+        foreach (Rules.CoolantKind kind in Enum.GetValues<Rules.CoolantKind>())
+            CoolantChoices.Add(Rules.CoolantPlan.Name(kind));
         (GateRight, GateUp, GateAhead, GateTurn) = (_drive.GatePlace.Right, _drive.GatePlace.Up, _drive.GatePlace.Ahead, _drive.GatePlace.Turn);
         _copying = false;
         Refresh();
@@ -52,10 +56,15 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             IsStation = view.IsStation;
             MaxJumpKm = view.MaxJumpKm;
             MaxGateMetres = view.MaxGateMetres;
+            // (Where pilots can't set it, the slider has nowhere to go.)
+            MaxOpenSeconds = (float)Math.Max(Rules.WormholeConfig.LeastOpenSeconds + 1, view.Rules.MaxOpenSeconds > 0 ? view.Rules.MaxOpenSeconds : view.Rules.OpenSeconds);
+            if (view.Rules.OpenFor(_drive.OpenSeconds) is var open && Math.Abs(OpenSeconds - open) > 0.01) OpenSeconds = (float)open;
+            if (CloseBehind != _drive.CloseBehind) CloseBehind = _drive.CloseBehind;
             CanOpen = view.CanOpen;
             CanClose = view.CanClose;
             DebugOn = view.Rules.Debug;
             if (Alarm != _drive.Alarm) Alarm = _drive.Alarm;
+            ShowCoolant(view);
             if (DateTime.UtcNow - _switchedAt > TimeSpan.FromSeconds(2)) // (what was just switched here is on its way to the rules)
                 ShowRules(view.Rules);
             CanOpenBackwards = view.CanOpen && view.Rules.Debug && !view.IsStation;
@@ -72,6 +81,23 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
         {
             _copying = false;
         }
+    }
+
+    private void ShowCoolant(Server.PanelView view)
+    {
+        PicksCoolant = view.Rules.NeedsCooling(view.IsStation) && Rules.CoolantPlan.Chosen(view.Rules.Cooling);
+        string? first = _drive.Coolant is { } kind ? Rules.CoolantPlan.Name(kind) : null;
+        if (Coolant != first) Coolant = first;
+        // (The backup is whichever the first one isn't.)
+        string other = Rules.CoolantPlan.Name(Rules.CoolantPlan.Other(_drive.Coolant ?? Rules.CoolantKind.Ice));
+        if (BackupChoices.Count != 2 || BackupChoices[0] != other)
+        {
+            BackupChoices.Clear();
+            BackupChoices.Add(other);
+            BackupChoices.Add(NoBackup);
+        }
+        string backup = _drive.BackupCoolant ? other : NoBackup;
+        if (BackupCoolant != backup) BackupCoolant = backup;
     }
 
     private void ShowRules(Rules.WormholeConfig rules)
@@ -104,6 +130,12 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             // Players' games send these: held to the slider's range here, so a broken or modified game can't send nonsense.
             case nameof(JumpKm):
                 _drive.JumpKm = float.IsFinite(JumpKm) ? Math.Clamp(JumpKm, 1f, MaxJumpKm) : _drive.JumpKm;
+                break;
+            case nameof(OpenSeconds):
+                _drive.OpenSeconds = float.IsFinite(OpenSeconds) ? Math.Clamp(OpenSeconds, (float)Rules.WormholeConfig.LeastOpenSeconds, MaxOpenSeconds) : _drive.OpenSeconds;
+                break;
+            case nameof(CloseBehind):
+                _drive.CloseBehind = CloseBehind;
                 break;
             case nameof(GateMetres):
                 _drive.GateMetres = float.IsFinite(GateMetres) ? Math.Clamp(GateMetres, 10f, MaxGateMetres) : _drive.GateMetres;
@@ -159,6 +191,12 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             case nameof(AlarmPresses) when AlarmPresses != _alarmSeen:
                 _alarmSeen = AlarmPresses;
                 _drive.Order = DriveOrder.TryAlarm;
+                break;
+            case nameof(Coolant) when Rules.CoolantPlan.Named(Coolant) is { } kind:
+                _drive.Coolant = kind;
+                break;
+            case nameof(BackupCoolant) when BackupCoolant != null: // (null: its list is being made anew)
+                _drive.BackupCoolant = BackupCoolant != NoBackup;
                 break;
             case nameof(Alarm):
                 _drive.Alarm = Rules.AlarmSounds.Find(Alarm).Name;

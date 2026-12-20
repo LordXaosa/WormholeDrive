@@ -34,6 +34,15 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     [Notify, SyncFromClients, InheritAllToProperty, Label("Jump distance (km)"), Slider, Range(1f, nameof(MaxJumpKm)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
     private float _jumpKm = 500f;
 
+    [Notify, InheritAllToProperty, HideInInspector]
+    private float _maxOpenSeconds = 120f;
+
+    [Notify, SyncFromClients, InheritAllToProperty, Label("Stays open (s)"), Slider, Range(5f, nameof(MaxOpenSeconds)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    private float _openSeconds = 20f;
+
+    [Notify, SyncFromClients, InheritAllToProperty, Label("Close behind the first ship"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    private bool _closeBehind;
+
     [Notify, SyncFromClients, InheritAllToProperty, Label("Gate size (m)"), Slider, Range(10f, nameof(MaxGateMetres)), ShowInInspectorWhen(nameof(IsStation), ShowWhen.True)]
     private float _gateMetres = 25f;
 
@@ -56,6 +65,24 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
 
     [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(Destinations))]
     private string? _destination;
+
+    /// <summary>Whether the drive's own choice of coolant counts: the server allows either, and this drive needs cooling at all.</summary>
+    [Notify, InheritAllToProperty, HideInInspector]
+    private bool _picksCoolant;
+
+    [Label("Cool with"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
+     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+    public ObservableCollection<string> CoolantChoices { get; } = [];
+
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(CoolantChoices))]
+    private string? _coolant;
+
+    [Label("If that runs out"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false),
+     ShowInInspectorWhen(nameof(PicksCoolant), ShowWhen.True)]
+    public ObservableCollection<string> BackupChoices { get; } = [];
+
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(BackupChoices))]
+    private string? _backupCoolant;
 
     [Label("Alarm of the core"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false)]
     public ObservableCollection<string> AlarmChoices { get; } = [];

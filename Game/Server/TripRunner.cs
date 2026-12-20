@@ -47,6 +47,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     public Func<TripNote, TripEnd, (Mouth Entrance, Mouth Exit)>? Reopen { get; set; }
     /// <summary>Says whether a ship is on its way in through a mouth: at a station gate nobody comes out meanwhile.</summary>
     public Func<long, bool> GoingIn { get; set; } = _ => false;
+    /// <summary>The first ship on its way to an exit that isn't open yet is near enough to it.</summary>
+    public event Action<Mouth>? Nearing;
     private double _checkedStrandedAt, _floatersFailed = double.NegativeInfinity;
 
     public IReadOnlyList<Trip> Trips => _trips;
@@ -68,9 +70,11 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         var path = JumpPath.Between(mouth.Door.Centre, exit.Door.Centre);
         bool dark = mouth.Hole.DarkSeconds != null;
         double grace = dark && !rules.DarkSteering ? double.PositiveInfinity : rules.GraceSeconds;
+        // (Not so short that its exit, only now opening, couldn't have formed by the end of it.)
+        double least = new ExitCue(exit.Cycle.OpeningSeconds, rules.ExitSpareSeconds).Least(exit.Age(now));
         Voyage voyage = mouth.Hole.DarkSeconds is { } dread
             ? new Voyage(path, now, double.MaxValue, dread, grace, rules.SteerHoldSeconds)
-            : new Voyage(path, now, 1e6 / rules.SecondsPer1000Km, rules.MinTripSeconds, grace, rules.SteerHoldSeconds);
+            : new Voyage(path, now, 1e6 / rules.SecondsPer1000Km, Math.Max(rules.MinTripSeconds, least), grace, rules.SteerHoldSeconds);
         int lane = -1;
         List<Trip> shared = InTunnel(group, mouth, rules, voyage.Seconds, now);
         double speed = rules.ExitSpeedFor(group.Speed, exit.Kind == MouthKind.Gate);
@@ -157,7 +161,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             var ride = new RideNews(id, lane, mouth.Door.Axis, mouth.Id, exit.Id, mouth.Door.Centre - profile.Centre, Emerges(mouth.Hole, early: false) ? Inside(flown.HalfLength, exit) : -Clear(flown.HalfLength),
                 mouth.Cycle.Radius, exit.Cycle.Radius, speedIn, speed, path.Distance / 1000, voyage.Seconds, 0)
             {
-                Middle = Vector3D.Transform(to.Position - led.Position, Quaternion.Inverse(led.Orientation)), Start = start, Dark = dark, Alone = !ship,
+                Middle = Vector3D.Transform(to.Position - led.Position, Quaternion.Inverse(led.Orientation)), Start = start, Dark = dark, Alone = !ship, ExitAt = exit.Door.Centre, Steers = !double.IsPositiveInfinity(grace),
                 Flies = rules.TunnelFlight && !wreck && ship && TunnelFlight.Flies(voyage.Seconds),
                 Wide = TunnelFlight.TooWide(Math.Min(mouth.Cycle.Radius, exit.Cycle.Radius), flown.Width / 2),
             };
@@ -357,6 +361,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         }
         trip.Crew?.Keep(now, seconds);
         Fly(trip, rules, now, 0);
+        if (trip.ExitMouth is { Waiting: true } shut && !trip.Early && trip.Voyage is { } bound && new ExitCue(shut.Cycle.OpeningSeconds, rules.ExitSpareSeconds).Due(bound.Remaining(now)))
+            Nearing?.Invoke(shut);
         if (trip.Storm is { } storm && trip.Stage == TripStage.Riding)
             try
             {
@@ -416,6 +422,9 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             trip.Landing = Prepare(trip, ArrivalCentre(trip, trip.ComeOut, trip.OutAxis), trip.OutAxis, now, RoomSearch * (1 + trip.Looked));
             return;
         }
+        // Never out of one that is still forming (the world was saved and loaded just before it, or the rules were changed): the ship waits in the tunnel.
+        if (trip.ExitMouth is { } forming && !trip.Early && forming.Cycle.PhaseAt(forming.Age(now)) == MouthPhase.Opening)
+            return;
         // One at a time out of a mouth: the next waits in the tunnel until the last has cleared it.
         if (trip.ExitMouth is { } way && !trip.Early && (_clearAt.TryGetValue(way.Id, out double clear) && now < clear || way.Kind == MouthKind.Gate && GoingIn(way.Id)))
             return;
@@ -734,7 +743,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 var ride = new RideNews(_nextId++, lane, axis, entrance.Id, exit.Id, -axis * (size.HalfLength + Doorway.Deep(note.Radius)), Inside(size.HalfLength, exit),
                     note.Radius, note.Radius, Math.Max(1, note.Cruise + note.SpeedIn), note.ExitSpeed, note.Kilometres, note.Seconds, elapsed)
                 {
-                    Middle = Vector3D.Transform(size.Centre - led.Position, Quaternion.Inverse(led.Orientation)), Start = note.Along(note.Entered), Dark = note.Dark, Alone = group.Root.TryGet<CubeGridComponent>() == null,
+                    Middle = Vector3D.Transform(size.Centre - led.Position, Quaternion.Inverse(led.Orientation)), Start = note.Along(note.Entered), Dark = note.Dark, ExitAt = exit.Door.Centre, Steers = !note.Dark || rules.DarkSteering, Alone = group.Root.TryGet<CubeGridComponent>() == null,
                     Flies = rules.TunnelFlight && !note.Wreck && ship1 && TunnelFlight.Flies(note.Seconds),
                     Wide = TunnelFlight.TooWide(note.Radius, size.Width / 2),
                 };

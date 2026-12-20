@@ -73,6 +73,9 @@ Open the block's control panel (K):
 | On a ship | On a station |
 |---|---|
 | **Jump distance**: how far the wormhole reaches | **Gate size**: how wide the gate is |
+| **Stays open**: for how many seconds, 5 to 120 | |
+| **Close behind the first ship**: it starts to close as soon as a ship is through | |
+| **Cool with** / **If that runs out**: ice or hydrogen, and whether the other takes over | (the same, on servers that have station drives cooled) |
 | **Open wormhole**: opens it 100 m ahead | **Link to station**: other station drives you share, with the distance |
 | | **Open wormhole** / **Close wormhole**: holds the gate open, or closes it |
 | | **Gate right / up / ahead** (100 m each way from the drive) and **turned**: where the gate stands. While you move them an outline shows the ring, the room it takes and the way in. **Show where the gate opens** shows it again |
@@ -86,9 +89,14 @@ open, if it can't.
 **A ship's wormhole** opens 100 m in front of where the pilot looks (further ahead if the ship is moving fast, so it
 can't overshoot while it forms). It is 2.5 times as wide as the ship, docked craft included, as seen from the front. It
 opens slowly, over 10 s: space warps and gathers for about 4 s, rips with a horn blast, then the ring is torn open point by
-point, unevenly and in jerks, with lightning lashing off it. Ships can fly in once it is fully open. It stays open 20 s,
-then gives way over 10 s, unevenly, and pinches shut with a flash; space where it was wobbles for a few seconds more. Ships that still fit can race through
-while it closes. The exit stays open until the last ship through has come out.
+point, unevenly and in jerks, with lightning lashing off it. Ships can fly in once it is fully open. It stays open for as long
+as you set (20 s at first), then gives way over 10 s, unevenly, and pinches shut with a flash; space where it was wobbles for a few seconds more. Ships that still fit can race through
+while it closes.
+
+**The exit opens later, by itself.** Nothing is to be seen at the far end until the first ship in the tunnel is 12 seconds from it: then it
+tears open, has formed and stands steady as the ship comes out, and stays open until the last one has. Where a trip is too short for that
+it begins as the ship goes in, and that first ship stays in the tunnel the few seconds longer its exit needs. If nobody goes in, it
+never opens. (`ExitOpensLate`)
 
 - Fly in. The ship is taken in once its stern is through, so others see it sink into the wormhole from nose to tail. Everyone
   aboard goes with it: seated, standing, in mid-jump, floating in a corridor, flying alongside with dampeners locked to the
@@ -126,33 +134,66 @@ the world is loaded.
 
 ## Power and balance
 
-The drive has its own charge (4 MWh by default) that it fills from the grid at up to 20 MW. Opening takes the whole cost
-at once, first from the drive and then, if that isn't enough, from the ship's batteries.
+The drive has its own charge (4 MWh by default) that it fills from the grid at up to 20 MW (a station drive 12 MWh and 80 MW). Opening
+takes the whole cost at once, first from the drive and then, if that isn't enough, from the ship's batteries.
+
+What a wormhole costs goes by three things: **how far** it reaches, **how wide** it has to be for the ship, and **how long** it stands
+open. What the ship weighs doesn't count: the drive opens a way, it doesn't move the ship. The drive's panel adds it all up before you open.
 
 For scale: the game's 2.5 m battery holds 4 MWh and gives 9.6 MW, its 2.5 m reactor makes 20 MW, its 7.5 m reactor
-160 MW.
+160 MW, and its hydrogen tanks hold 8,000 L (1.5 m), 32,000 L (5 m) and 1,280,000 L (12.5 m).
 
-**Opening a ship's wormhole** (MWh, by distance and wormhole width; a 30 m wide ship needs a 60 m wormhole):
+**A ship's wormhole that stands open for 20 s** (MWh, by distance and wormhole width; a 24 m wide ship needs a 60 m wormhole):
 
 | Distance | 30 m | 60 m | 120 m | 240 m |
 |---|---|---|---|---|
-| 100 km | 0.23 | 0.33 | 0.47 | 0.66 |
-| 500 km | 0.56 | 0.79 | 1.12 | 1.59 |
-| 1,000 km | 1.06 | 1.50 | 2.12 | 3.00 |
-| 2,000 km | 2.21 | 3.12 | 4.41 | 6.24 |
+| 100 km | 0.23 | 0.40 | 0.69 | 1.20 |
+| 500 km | 0.53 | 0.91 | 1.56 | 2.69 |
+| 1,000 km | 0.98 | 1.67 | 2.86 | 4.91 |
+| 2,000 km | 2.00 | 3.40 | 5.81 | 9.94 |
 
-A small ship with one 2.5 m reactor refills a 1,000 km jump in about 4.5 minutes. Big ships on long jumps need batteries
+**Each further minute it stands open** adds (MWh):
+
+| Distance | 30 m | 60 m | 120 m | 240 m |
+|---|---|---|---|---|
+| 500 km | 0.17 | 0.33 | 0.67 | 1.33 |
+| 1,000 km | 0.25 | 0.50 | 1.00 | 2.00 |
+| 2,000 km | 0.42 | 0.83 | 1.67 | 3.33 |
+
+The power to hold it open is put by as it opens, so it never falls shut on a ship for want of power. Closed sooner, by hand or behind
+the first ship, what wasn't used goes back into the drive.
+
+A small ship with one 2.5 m reactor refills a 1,000 km jump in about 3 to 5 minutes. Big ships on long jumps need batteries
 as well as the drive.
 
-**Heat.** Opening a ship's wormhole heats the drive's core: 200° and 500° for each 1,000 km (a small drive 1.5 times that). It has to
-be cooled before it can open the next one, at 10° a second, with one of these:
+**Heat.** A drive's core heats up with the power that goes through it: at once as the wormhole tears open (150° and 500° for each 1,000 km),
+and then on and on for as long as it is held open (3° a second at 1,000 km, 5° at 2,000 km). Coolant takes it away again, up to 10° a
+second, from the first moment until the core is cold, and only then can the next wormhole be opened. So coolant isn't paid at once: it
+runs while the drive works, and keeps it from going critical. What a whole jump comes to, held open for 20 s, by distance and width:
 
-- **Hydrogen** from the tanks of the ship, 25 L a degree (a full jump of 2,000 km: 30,000 L). Tanks on stockpile are left alone.
-- **Ice** from a container that touches the drive, 5 a degree.
+| Distance | 30 m | 60 m | 120 m | 240 m |
+|---|---|---|---|---|
+| 500 km | 7,800 L / 2,180 | 11,000 L / 3,080 | 15,600 L / 4,360 | 22,000 L / 6,160 |
+| 1,000 km | 12,600 L / 3,510 | 17,800 L / 4,970 | 25,100 L / 7,030 | 35,500 L / 9,940 |
+| 2,000 km | 22,100 L / 6,190 | 31,200 L / 8,750 | 44,200 L / 12,370 | 62,500 L / 17,500 |
+
+(litres of hydrogen / ice: either one does it alone. Each further minute open adds about a quarter. A small drive's longest jump, 500 km
+for a ship 10 m wide, takes one small tank.)
+
+- **Ice** from any container that is joined to the drive: one that touches it, or that conveyors lead to from a conveyor or container that
+  touches it. It needs no tank and no generator, and is worth a little less than the hydrogen made from it.
+- **Hydrogen** from the tanks of the ship. Tanks on stockpile are left alone.
+
+**Cool with** and **If that runs out** in the panel say which is used, and whether the other one takes over or nothing does. A new drive
+picks for itself: ice if there is any in a container joined to it, else hydrogen if there is any aboard. Where a server allows only one
+of them (`Cooling`), that is used and the two choices aren't shown.
+
+**Not enough coolant aboard?** The drive says so instead of opening, and by how much. Told to open again within 15 seconds it goes ahead.
 
 Without either the core runs away: an alarm sounds from the drive, and after 60 s at the least it blows up like a large warhead.
-Coolant that arrives in time stops it. Only one drive works on a ship; any other stands by while that one charges, has a
-wormhole open or cools. Station drives need no cooling: they pay in power.
+Coolant that arrives in time stops it. A wormhole whose drive goes critical falls shut. Only one drive works on a ship; any other stands by while that one charges, has a
+wormhole open or cools. Station drives need no
+cooling unless the server has them cooled (`StationCooling`): then a gate uses coolant at both ends for as long as it stands.
 
 **What it costs to be careless**
 
@@ -163,13 +204,14 @@ wormhole open or cools. Station drives need no cooling: they pay in power.
 - Whoever waits **behind** an opening stays in sight, and a ship going through passes through theirs without touching. A ship on
   wheels and people are pushed gently aside instead.
 
-**Station gates** cost half of the above to open, then draw this much **at each end** while open:
+**Station gates** stand for good and work both ways, and take far more for it: three times the power of a ship's wormhole as long and as wide
+to open, and then this much **at each end**, for as long as they stand:
 
 | Distance | 25 m gate | 50 m gate | 100 m gate |
 |---|---|---|---|
-| 500 km | 8.8 MW | 25 MW | 70 MW |
-| 1,000 km | 12.5 MW | 35 MW | 100 MW |
-| 4,000 km | 35.0 MW | 99 MW | 280 MW |
+| 500 km | 21 MW | 59 MW | 168 MW |
+| 1,000 km | 30 MW | 85 MW | 240 MW |
+| 4,000 km | 84 MW | 238 MW | 672 MW |
 
 ## Server rules: config.json
 
@@ -192,7 +234,8 @@ console and log say `PROBLEM:` with the line and what is wrong, and in your own 
 | `PullSpeed` | 50 | Once a ship's nose is through, the wormhole draws it in until it goes at least this fast (m/s; 0 = it doesn't) |
 | `MinExitSpeed` / `ExitHoldSeconds` | 50 / 5 | Ships leave as fast as they entered, but at least this fast (m/s; 0 = no minimum), and how long that speed is kept once they are out |
 | `ShipExitSpeed` / `StationExitSpeed` | 0 / 0 | How fast everything comes out of ships' wormholes, and out of station gates (m/s, up to 300). 0 = as fast as it went in |
-| `OpenSeconds` | 20 | How long a ship's wormhole stays open |
+| `OpenSeconds` / `MaxOpenSeconds` | 20 / 120 | How long a ship's wormhole stays open unless its pilot sets another time, and the longest they can set (0 = they can't) |
+| `ExitOpensLate` / `ExitSpareSeconds` | true / 2 | The exit opens only as a ship nears it, and has to have stood steady this long by then. Off: both ends open together |
 | `MetresAhead` | 100 | Distance in front of the ship's nose |
 | `MouthScale` | 2.5 | Wormhole width as a multiple of the ship's |
 | `MinMouthMetres` / `MaxMouthMetres` | 20 / 1000 | Wormhole width limits (ships needing more can't jump) |
@@ -215,23 +258,29 @@ console and log say `PROBLEM:` with the line and what is wrong, and in your own 
 | `WarheadsCollapse` | true | Warheads collapse wormholes |
 | `WarheadsRebuild` / `RebuildSeconds` | true / 6 | A collapsed wormhole whose drive (or station) survives builds itself again after this long; anyone inside is dropped out where they had got to, in open space |
 | `PassThroughBystanders` | true | Ships going through pass through ships behind the opening. Off: they only push them aside |
-| `Cooling` | "either" | `"either"`, `"hydrogen"`, `"ice"`, or `"off"`: no heat at all, only the wait of `CooldownSeconds` |
+| `Cooling` | "either" | `"either"`: each drive's panel says which, with the other as a backup. `"hydrogen"` or `"ice"`: only that, for everyone. `"off"`: no heat at all, only the wait of `CooldownSeconds` |
 | `StationCooling` | false | Whether station drives heat up too |
-| `HeatBase`, `HeatPer1000Km`, `CriticalHeat` | 200, 500, 2000 | Degrees a wormhole adds, and where the core goes critical |
-| `CoolingPerSecond`, `HydrogenPerDegree`, `IcePerDegree` | 10, 25, 5 | How fast it cools, and what a degree costs in litres or in ice |
+| `HeatBase`, `HeatPer1000Km`, `CriticalHeat` | 150, 500, 2000 | Degrees a wormhole adds as it opens, and where the core goes critical |
+| `HoldHeatPerMW` / `StationHoldHeatPerMW` | 0.1 / 0.02 | Degrees a second it goes on adding while it is open, for each MW that holds it (a ship's, and each end of a gate where station drives are cooled) |
+| `CoolingPerSecond`, `HydrogenPerDegree`, `IcePerDegree` | 10, 25, 7 | How fast it cools, and what a degree costs in litres or in ice, for a wormhole `OpenReferenceMetres` wide (0 = nothing) |
+| `CoolantSizeExponent` | 0.5 | How much a wormhole's width counts for that: x (width/reference)^this (0 = not at all) |
+| `CoolantWarning` | true | A drive whose ship hasn't enough coolant warns first, and opens when told to a second time |
 | `OverloadSeconds` | 60 | Uncooled, a core takes at least this long to go critical |
 | `CriticalExplodes` / `CriticalBlast` | true / 1.5 | Whether it then blows up (off: it shuts down), and how big against the largest warhead |
 | `OneDrivePerShip` | true | Only one drive works on a ship |
 | `SmallMaxKm`, `SmallMaxShipMetres` | 500, 40 | The small drive's reach, and the widest ship it can open for |
-| `SmallChargeMW`, `SmallCapacitorMWh`, `SmallPowerFactor`, `SmallHeatFactor` | 5, 0.75, 0.6, 1.5 | Its power, and its costs and heat against the large drive's |
+| `SmallChargeMW`, `SmallCapacitorMWh`, `SmallPowerFactor`, `SmallHeatFactor` | 5, 0.75, 0.6, 1.1 | Its power, and its costs and heat against the large drive's |
 | `ShipDrivesMakeGates` | false | Whether ship drives built on a station can open gates too |
 | `Recipes` | as built | What each drive costs: for `Small`, `Large` and `Station` the parts by name, `Needed` to make it work and `Finishing` to complete it |
+| `PowerFactor` | 1 | Everything wormholes cost in power, times this: ships' and stations', opening and holding. 0 = free |
 | `CapacitorMWh` / `ChargeMW` | 4 / 20 | What the drive holds (more if the jump it is set to takes more) and how fast it fills |
+| `StationCapacitorMWh` / `StationChargeMW` | 12 / 80 | The same for a station drive |
 | `DrainBatteries` | true | Take what the drive lacks from batteries |
 | `EscortShip` | "" | The ship **Escort ships (debug)** calls: a workshop number, or the name of a blueprint of yours. Empty: a small one you are subscribed to (UNSC Pelican first), else a copy of your ship |
-| `OpenBaseMWh`, `OpenMWhPer1000Km`, `OpenDistanceExponent`, `OpenReferenceMetres`, `OpenSizeExponent` | 0.25, 1.25, 1.2, 60, 0.5 | Opening cost: (base + per1000 x (km/1000)^exponent) x (width/reference)^sizeExponent |
-| `GateOpenCostFactor` | 0.5 | Gate opening cost compared to a ship's |
-| `GateHoldBaseMW`, `GateHoldMWPer1000Km`, `GateHoldSizeExponent` | 5, 7.5, 1.5 | Gate upkeep at each end: (base + per1000 x km/1000) x (size/25)^exponent |
+| `OpenBaseMWh`, `OpenMWhPer1000Km`, `OpenDistanceExponent`, `OpenReferenceMetres`, `OpenSizeExponent` | 0.25, 1.25, 1.2, 60, 0.75 | Opening cost: (base + per1000 x (km/1000)^exponent) x (width/reference)^sizeExponent |
+| `ShipHoldBaseMW`, `ShipHoldMWPer1000Km`, `ShipHoldSizeExponent` | 10, 20, 1 | What a ship's wormhole draws while it stands open: (base + per1000 x km/1000) x (width/reference)^exponent |
+| `GateOpenCostFactor` | 3 | Gate opening cost compared to a ship's |
+| `GateHoldBaseMW`, `GateHoldMWPer1000Km`, `GateHoldSizeExponent` | 12, 18, 1.5 | Gate upkeep at each end: (base + per1000 x km/1000) x (size/25)^exponent |
 
 ### Debug
 

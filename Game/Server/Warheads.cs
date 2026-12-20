@@ -92,7 +92,7 @@ internal sealed class Warheads(Session session, Blasts blasts)
     }
 
     private static Wormhole? Opening(IReadOnlyList<Wormhole> holes, Vector3D at) =>
-        holes.FirstOrDefault(h => h.Mouths.Any(m =>
+        holes.FirstOrDefault(h => h.Mouths.Where(m => !m.Waiting).Any(m =>
         {
             double depth = m.Door.Depth(at), across = (at - m.Door.Centre - m.Door.Axis * depth).Length();
             return Math.Abs(depth) < Near + Doorway.Deep(m.Cycle.Radius) && across < m.Cycle.Radius + Near;

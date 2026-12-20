@@ -536,10 +536,10 @@ internal sealed class WormholeClient : IDisposable
     {
         _ahead?.Place.Dispose();
         _ahead = null;
-        if (_effects.Current.LoadAheadKm <= 0 || !_mouths.TryGetValue(ride.Exit, out ShownMouth? exit))
+        if (_effects.Current.LoadAheadKm <= 0 || ride.ExitAt is not { } there)
             return;
         double half = Math.Clamp(_effects.Current.LoadAheadKm, 0.5, 20) * 1000;
-        _ahead = (new Landing(_session, exit.View.Stands, Quaternion.Identity, new Vector3D(half, half, half), 0, _now), _now + Math.Max(0, ride.Seconds - ride.Age) + 20);
+        _ahead = (new Landing(_session, there, Quaternion.Identity, new Vector3D(half, half, half), 0, _now), _now + Math.Max(0, ride.Seconds - ride.Age) + 20);
     }
 
     private RideView Riding()

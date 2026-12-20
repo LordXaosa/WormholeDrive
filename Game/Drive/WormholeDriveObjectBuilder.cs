@@ -25,6 +25,16 @@ public partial class WormholeDriveObjectBuilder
     public double Heat;
     public double HeatClimb;
     public bool HeatTripped;
+    /// <summary>How much coolant a degree of it takes.</summary>
+    public double HeatLoad = 1;
+    /// <summary>How long its wormholes stand open, in seconds; 0: as the server's rules have it.</summary>
+    public float OpenSeconds;
+    /// <summary>They close behind the first ship through.</summary>
+    public bool CloseBehind;
+    /// <summary>What cools it: "Ice" or "Hydrogen"; empty while nobody has chosen and neither was found aboard.</summary>
+    public string Coolant = "";
+    /// <summary>It doesn't turn to the other one when that runs out.</summary>
+    public bool NoBackupCoolant;
     /// <summary>Which alarm it sounds (Rules/AlarmSounds.cs).</summary>
     public string Alarm = "";
 }

@@ -1,7 +1,9 @@
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.ResourceDistribution.Resources;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids.ResourceDistribution.Conveyors;
 using Keen.Game2.Simulation.WorldObjects.Items;
+using Keen.VRage.DCS.Accessors;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.Library.Definitions;
 using Keen.VRage.Library.Mathematics;
@@ -12,8 +14,9 @@ using WormholeDrive.Rules;
 namespace WormholeDrive.Game.Server;
 
 /// <summary>
-/// What cools a drive: hydrogen out of the ship's tanks (those on stockpile are left alone), or ice out of any container that
-/// stands against the drive. Hydrogen first, where the rules allow both.
+/// What cools a drive: hydrogen out of the ship's tanks (those on stockpile are left alone), or ice out of any container that is
+/// joined to it: one that stands against the drive, or that conveyors lead to from whatever stands against it. Which of the two,
+/// and which in its place once that runs out, is the drive's <see cref="CoolantPlan"/>.
 /// </summary>
 internal sealed class Coolant
 {
@@ -34,46 +37,61 @@ internal sealed class Coolant
     private ItemDefinition? _ice;
 
     /// <summary>Takes so many degrees away, or as many as there is coolant for.</summary>
+    /// <param name="load">How much coolant each of them takes, against the rules' figure (HeatState.Load).</param>
     /// <param name="with">What did it, for the panel.</param>
-    public double Take(WormholeDriveComponent drive, double degrees, WormholeConfig rules, double now, out string with)
+    public double Take(WormholeDriveComponent drive, double degrees, double load, CoolantPlan plan, WormholeConfig rules, double now, out string with)
     {
-        with = "";
-        if (!_known.TryGetValue(drive, out Found? found))
-            _known[drive] = found = new Found();
-        if (now - found.At > LookAgain)
-            Look(drive, found, now);
+        Found found = Known(drive, now);
         double left = degrees;
-        if (rules.Cooling != "ice")
+        var used = new List<string>();
+        foreach (CoolantKind kind in plan.Backup is { } backup ? new[] { plan.First, backup } : [plan.First])
         {
-            double got = FromTanks(found, left * rules.HydrogenPerDegree);
-            if (got > 0 || rules.HydrogenPerDegree <= 0)
-            {
-                left -= rules.HydrogenPerDegree > 0 ? got / rules.HydrogenPerDegree : left;
-                with = "hydrogen";
-            }
+            if (left <= degrees * 1e-6)
+                break;
+            double each = load * (kind == CoolantKind.Ice ? rules.IcePerDegree : rules.HydrogenPerDegree);
+            double got = each <= 0 ? left : (kind == CoolantKind.Ice ? FromIce(found, left * each) : FromTanks(found, left * each)) / each; // (it may cost nothing on this server)
+            if (got <= 0)
+                continue;
+            left -= got;
+            used.Add(CoolantPlan.Name(kind).ToLowerInvariant());
         }
-        if (rules.Cooling != "hydrogen" && left > degrees * 1e-6)
-        {
-            double got = FromIce(found, left * rules.IcePerDegree);
-            if (got > 0 || rules.IcePerDegree <= 0)
-            {
-                left -= rules.IcePerDegree > 0 ? got / rules.IcePerDegree : left;
-                with = with.Length > 0 ? "hydrogen and ice" : "ice";
-            }
-        }
+        with = string.Join(" and ", used);
         return Math.Clamp(degrees - left, 0, degrees);
     }
 
-    /// <summary>How many degrees what is at hand could take away in all.</summary>
-    public double Holds(WormholeDriveComponent drive, WormholeConfig rules, double now)
+    /// <param name="within">How old what is known may be: going through a whole ship for it isn't free.</param>
+    private Found Known(WormholeDriveComponent drive, double now, double within = LookAgain)
     {
         if (!_known.TryGetValue(drive, out Found? found))
             _known[drive] = found = new Found();
-        if (now - found.At > LookAgain)
+        if (now - found.At > within)
             Look(drive, found, now);
-        double litres = rules.Cooling == "ice" ? 0 : found.Tanks.Where(Open).Sum(t => (double)t.CurrentChargeValue);
-        double ice = rules.Cooling == "hydrogen" || Ice() is not { } item ? 0 : Holds(found, item);
-        return (rules.HydrogenPerDegree > 0 ? litres / rules.HydrogenPerDegree : 0) + (rules.IcePerDegree > 0 ? ice / rules.IcePerDegree : 0);
+        return found;
+    }
+
+    /// <summary>What there is aboard to cool a drive with: ice joined to it, hydrogen in the tanks.</summary>
+    public CoolantKind? Detect(WormholeDriveComponent drive, double now)
+    {
+        Found found = Known(drive, now);
+        return CoolantPlan.Found(Ice() is { } ice && Holds(found, ice) > 0, found.Tanks.Any(t => Open(t) && t.CurrentChargeValue > 0));
+    }
+
+    /// <summary>How many degrees what is at hand could take away in all, at the rules' figure for each.</summary>
+    /// <param name="roughly">For the panel, which every drive has up to date all the time.</param>
+    public double Holds(WormholeDriveComponent drive, CoolantPlan plan, WormholeConfig rules, double now, bool roughly = false)
+    {
+        Found found = Known(drive, now, roughly ? 10 : LookAgain);
+        double degrees = 0;
+        foreach (CoolantKind kind in Enum.GetValues<CoolantKind>())
+        {
+            if (!plan.Uses(kind))
+                continue;
+            double each = kind == CoolantKind.Ice ? rules.IcePerDegree : rules.HydrogenPerDegree;
+            if (each <= 0)
+                return double.PositiveInfinity; // it costs nothing on this server
+            degrees += (kind == CoolantKind.Ice ? Ice() is { } ice ? Holds(found, ice) : 0 : found.Tanks.Where(Open).Sum(t => (double)t.CurrentChargeValue)) / each;
+        }
+        return degrees;
     }
 
     /// <summary>For testing: as much ice as fits, up to so much, into what touches the drive. How much went in, and into how many.</summary>
@@ -130,18 +148,33 @@ internal sealed class Coolant
                     if (tank.ResourceType.Name.Equals(Hydrogen) && !found.Tanks.Contains(tank))
                         found.Tanks.Add(tank);
                 });
-        found.Containers = Beside(drive);
+        found.Containers = Joined(drive);
     }
 
-    /// <summary>Every container that touches the drive, whichever of its walls does.</summary>
-    private static List<Entity> Beside(WormholeDriveComponent drive)
+    /// <summary>The containers that touch the drive, and those that conveyors lead to from anything that does.</summary>
+    private static List<Entity> Joined(WormholeDriveComponent drive)
+    {
+        List<Entity> touching = Touching(drive);
+        var found = touching.Where(b => b.TryGet<InventoryComponent>(Cargo) != null).ToHashSet();
+        if (drive.Grid.Entity.TryGet<ConveyorSystemComponent>() is { } conveyors)
+            foreach (Entity block in touching)
+                foreach (DEntity far in conveyors.TryGetGroup(block.DEntity)?.Blocks ?? [])
+                    if (Entity.TryGetFromDataEntity((Scene: drive.World.Scene, Entity: far)) is { } box && box != drive.Entity && !box.Gone() && box.TryGet<InventoryComponent>(Cargo) != null)
+                        found.Add(box);
+        return found.ToList();
+    }
+
+    private static List<Entity> Beside(WormholeDriveComponent drive) => Touching(drive).Where(b => b.TryGet<InventoryComponent>(Cargo) != null).ToList();
+
+    /// <summary>Every block that touches the drive, whichever of its walls does.</summary>
+    private static List<Entity> Touching(WormholeDriveComponent drive)
     {
         var beside = new HashSet<Entity>();
         BoundingBoxI box = drive.Block.AABB;
         CubeGridComponent grid = drive.Grid;
         void At(int x, int y, int z)
         {
-            if (grid.GetBlock(new Vector3I(x, y, z)) is { } block && block != drive.Entity && block.TryGet<InventoryComponent>(Cargo) != null)
+            if (grid.GetBlock(new Vector3I(x, y, z)) is { } block && block != drive.Entity)
                 beside.Add(block);
         }
         for (int x = box.Min.X; x <= box.Max.X; x++)
