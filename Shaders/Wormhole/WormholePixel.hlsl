@@ -309,6 +309,7 @@ void __MaterialPixel(
     float3 ray = float3(dot(eyeRay, across), dot(eyeRay, upward), -dot(eyeRay, normal));
     float surfaceAt = input.PositionScreenSpace.w * length(screenRay) / entityInstanceCustomData.Scale;
     float solidAt = SolidAt(input.PositionScreenSpace.xy, screenRay, entityInstanceCustomData.Scale);
+    look.sees = float2(-surfaceAt, solidAt - surfaceAt);
     output.NormalView = normal;
     output.Color = (ColorLinearPremultiplied)float4(0.0f, 0.0f, 0.0f, 0.0f);
     output.ColorOpacity = 0.0f;
@@ -494,6 +495,8 @@ void __MaterialPixel(
                 NOTHING_HERE;
             // Just behind the opening; while a ship goes through, behind that.
             further = Further(input.PositionScreenSpace.w + (passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w), input.PositionScreenSpace.w);
+            // (What stands behind the opening is covered, our own mask first of all, and hides nothing of the ring; but for a ship in it.)
+            if (!passing) look.sees.y = 1e5f;
             float front = gate ? 1.0f : step(0.0f, ray.z);
             look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
             float3 seen = float3(ray.xy, abs(ray.z));

@@ -87,6 +87,7 @@ struct WormholeLook
     float cleared;       // how far the light in the exit has cleared since the ship was put back into the world, 0..1; below 0 = it isn't yet
     float flies;         // 1: the server flies the ship through the tunnel itself (Rules/TunnelFlight.cs), so the view isn't turned
     float dither;        // 0..1, different for neighbouring pixels
+    float2 sees;         // along the line of sight, from where it meets this surface, in radii: where the eye is (below 0) and the first solid thing
 };
 
 float2 Turn(float2 v, float a)
@@ -333,10 +334,12 @@ float2 Ripple(float2 xy, float further, WormholeLook look, out float height)
 
 // The tunnel narrows to its mouths, so its walls meet the rim and leave no gap round it; a little way in it is drawn tight
 // once more, the wormhole's throat, before it opens out.
+// Past its end (TunnelTo) it closes in on the torn edge, which stands a little inside the wall.
+#define LIP 0.40
 float Neck(float toEnd)
 {
     float in1 = max(toEnd, 0.0), tight = (in1 - 7.0) / 3.0;
-    return lerp(0.68, 1.0, smoothstep(0.0, 3.5, in1)) * (1.0 - 0.06 * exp(-tight * tight));
+    return lerp(0.68, 1.0, smoothstep(0.0, 3.5, in1)) * (1.0 - 0.06 * exp(-tight * tight)) * (1.0 - 0.20 * smoothstep(0.0, LIP, -toEnd));
 }
 
 // Where a line of sight through the opening comes into the tunnel. The ring stands a little outside the tunnel's own wall there
@@ -582,10 +585,12 @@ float3 WallStars(float2 u, float flow, float t)
 
 // The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
 // none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
-float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, out float clear)
+// lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much gets
+// through the clouds as far as the wall, or the end.
+float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
 {
     float endZ = ray.z < 0.0 ? backZ : frontZ;
-    float tEnd = abs(endZ) < 900.0 && abs(ray.z) > 1e-4 ? (endZ - origin.z) / ray.z : 1e6;
+    float tEnd = abs(endZ) < 900.0 && abs(ray.z) > 1e-4 ? (endZ - origin.z) / ray.z + lip / abs(ray.z) : 1e6;
     if (tEnd <= 0.0) tEnd = 1e6;
 
     // Walk out along the ray, cheaply (no noise), as far each time as there is clear room, to where it meets the wall or a
@@ -657,6 +662,7 @@ float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float b
         }
     }
 
+    seen = clear;
     // The wall, where the ray meets it: the sky beyond, warped, under the faintest skin of drawn-out gas.
     if (tEnd > tOut)
     {
@@ -711,6 +717,11 @@ float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float b
     light += Undercurrent(origin, ray, look);
     return light;
 }
+float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, out float clear)
+{
+    float seen;
+    return TunnelTo(origin, ray, route, look, backZ, frontZ, 0.0, clear, seen);
+}
 
 float3 Ride(float3 origin, float3 ray, WormholeLook look)
 {
@@ -732,22 +743,27 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
 {
     lean = float2(0.0, 0.0);
     look.bend = smoothstep(16.0, 90.0, min(-backZ, frontZ));
-    float clear;
+    float clear, seen;
     Route route = PlanRoute(look);
     Steer(origin, ray, route, look);
-    float3 light = Tunnel(origin, ray, route, look, backZ, frontZ, clear);
     float hole = 0.0;
     float endZ = ray.z < 0.0 ? backZ : frontZ;
-    if (abs(endZ) < 900.0 && abs(ray.z) > 1e-4)
+    // Where the line of sight meets the end, and the torn edge there, never quite round. The wall ends a little outside of it, in
+    // a true circle: a line that goes between the two follows the wall on as it closes in, so the tunnel reaches the edge all round.
+    float t = abs(endZ) < 900.0 && abs(ray.z) > 1e-4 ? (endZ - origin.z) / ray.z : -1.0;
+    float2 xy = float2(0.0, 0.0);
+    float r = 0.0, around = 0.0, R = 0.9;
+    if (t > 0.0)
     {
-        float t = (endZ - origin.z) / ray.z;
+        xy = origin.xy + ray.xy * t - OurWay(endZ, route, look);
+        r = length(xy);
+        around = atan2(xy.y, xy.x);
+        R = 0.9 + 0.05 * (Cloud(float3(cos(around) * 0.6, sin(around) * 0.6, look.time * 0.15)) - 0.5);
+    }
+    float3 light = TunnelTo(origin, ray, route, look, backZ, frontZ, t > 0.0 && r > R ? LIP : 0.0, clear, seen);
+    {
         if (t > 0.0)
         {
-            float2 xy = origin.xy + ray.xy * t - OurWay(endZ, route, look);
-            float r = length(xy);
-            float around = atan2(xy.y, xy.x);
-            // The torn edge, never quite round, and its electric line flickering.
-            float R = 0.9 + 0.05 * (Cloud(float3(cos(around) * 0.6, sin(around) * 0.6, look.time * 0.15)) - 0.5);
             float soft = 0.006 + 0.0018 * t;
             hole = smoothstep(R + soft, R - soft, r);
             // The exit from afar is only light: what lies beyond it isn't round the ship yet, and the sky that is there instead is
@@ -766,9 +782,10 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
             float flick = 0.55 + 0.9 * Cloud(float3(cos(around) * 2.2, sin(around) * 2.2, look.time * 1.7));
             float line1 = exp(-(r - R) * (r - R) / (soft * soft * 2.0));
             float3 white = float3(0.85, 0.93, 1.0);
-            light += clear * (white * line1 * flick * 3.2
-                            + look.rimTint * exp(-abs(r - R) * 5.0 / (1.0 + 0.04 * t)) * (0.55 + 0.3 * flick) * (1.0 - 0.55 * hole) * smoothstep(0.0, 0.9, t)
-                            + lerp(look.rimTint, white, 0.4) * smoothstep(0.60, 1.0, r / R) * 0.16 * hole * smoothstep(0.0, 0.9, t));   // (nothing of it at the eye: no veil to drop)
+            // Its glow lies on the wall round it as well, dying away: cut off where the wall begins, it drew a second, perfect circle.
+            light += seen * (white * line1 * flick * 3.2
+                            + look.rimTint * exp(-abs(r - R) * 5.0 / (1.0 + 0.04 * t)) * (0.55 + 0.3 * flick) * (1.0 - 0.55 * hole) * smoothstep(0.0, 0.9, t))
+                   + clear * (lerp(look.rimTint, white, 0.4) * smoothstep(0.60, 1.0, r / R) * 0.16 * hole * smoothstep(0.0, 0.9, t));   // (nothing of it at the eye: no veil to drop)
             // The surface seen from inside: the same slow swell, and the ring a ship's nose sends over it. (Right at the
             // eye it must let go, or the whole view would rock.)
             float height, off = smoothstep(0.0, 0.9, t);
@@ -1179,6 +1196,10 @@ float4 CloudRing3(float3 o, float3 ray, WormholeLook look, float strength, float
         tA = max(tA, mid - half1); tB = min(tB, mid + half1);
         if (tB <= tA) return float4(0.0, 0.0, 0.0, 0.0);
     }
+    // And only what is before the eye, and before anything solid: from inside a ship that flies through the ring, the hull hides
+    // it, and it shows through the windows. (What lay behind the eye was added in as well.)
+    tA = max(tA, look.sees.x); tB = min(tB, look.sees.y);
+    if (tB <= tA) return float4(0.0, 0.0, 0.0, 0.0);
     const int STEPS = 22;
     float stride = (tB - tA) / float(STEPS);
     float dirSpin = look.way < -0.5 ? -1.0 : 1.0;
@@ -1585,7 +1606,7 @@ void Over(inout vec3 back, vec4 front){ back = back*(1.-front.w)+front.xyz; }
 void main(){
   vec2 px=(gl_FragCoord.xy-.5*size)/(.5*size.y); vec3 ray=normalize(view*vec3(px*tan(fov*.5),1.));
   WormholeLook look; look.rimTint=vec3(.10,.42,1.); look.deepTint=vec3(.20,.13,.42); look.lightTint=vec3(1.,.74,.66);
-  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.clearAt=4.; look.cleared=cleared; look.ride=scene>=1?1.:0.;
+  look.time=time; look.burst=0.; look.stage=stage; look.seed=seed; look.arcDir=arcDir; look.arcLife=arcLife; look.way=way; look.bend=1.; look.wakeAt=wakeAt; look.wakeAge=wakeAge; look.eyeOut=eyeOut; look.tunnelZ=tunnelZ; look.path=path; look.cells=cells; look.routeSeed=routeSeed; look.flies=0.; look.clearAt=4.; look.cleared=cleared; look.sees=vec2(-1e5,1e5); look.ride=scene>=1?1.:0.;
   look.dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   vec3 c;
   if(scene>=1){   // (the ride is the same tunnel with no ends in sight)
