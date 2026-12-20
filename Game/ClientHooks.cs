@@ -23,7 +23,10 @@ internal static class ClientHooks
     public static void SpeedLines(object? effect) => Client.WormholeClient.SpeedLines(effect);
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    public static bool MarkersHidden() => Client.Markers.Hidden;
+    public static bool MarkersShow(bool fades) => Client.Markers.Begin(fades);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    public static void MarkersDrawn() => Client.Markers.End();
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     public static bool ThroughRock() => Client.Rocks.Through;

@@ -114,6 +114,15 @@ internal sealed class RideView : IDisposable
     /// <summary>The player's view is in the tunnel: from the entrance's opening to the exit's.</summary>
     public bool InTunnel => _tunnel.Shown;
 
+    /// <summary>
+    /// Whether the player is inside the wormhole now, for the markers on their screen (<see cref="Markers"/>): from the moment the
+    /// first of their view and their own place (the seat they sit in, or themself on foot) is through the entrance's horizon, all
+    /// through the lane, until the first of the two is through the exit's. Where their own place isn't known, by the view alone.
+    /// </summary>
+    public bool Inside { get; private set; }
+
+    private Vector3D? _own;
+
     /// <summary>The tunnel is left out of the picture for now (the benchmark).</summary>
     public bool Paused { get; set; }
 
@@ -137,10 +146,12 @@ internal sealed class RideView : IDisposable
     /// <param name="mouths">The mouths this game knows.</param>
     /// <param name="frame">What else to show.</param>
     /// <param name="ship">The leading ship of the trip, as it is now: it moves in its lane, and the tunnel is measured from it.</param>
+    /// <param name="own">The player's own place: the seat they sit in, or themself on foot. Null where there is none.</param>
     /// <returns>False once the player is out and there is nothing more to show.</returns>
-    public bool Tick(double now, Vector3D eye, Func<long, MouthView?> mouths, out RideFrame frame, Pose? ship = null)
+    public bool Tick(double now, Vector3D eye, Func<long, MouthView?> mouths, out RideFrame frame, Pose? ship = null, Vector3D? own = null)
     {
-        _ship = ship;
+        (_ship, _own) = (ship, own);
+        Inside = false; // (each stretch below says whether the player is in)
         _tunnel.Paused = Paused;
         double seconds = double.IsNaN(_lastTime) ? 0 : Math.Clamp(now - _lastTime, 0, 0.5);
         _lastTime = now;
@@ -152,6 +163,7 @@ internal sealed class RideView : IDisposable
         if (lane >= 0)
         {
             frame = InLane(now, seconds, lane, eye, mouths);
+            Inside = true; // whatever is drawn round the view: from out here every marker would point the wrong way
             // It builds up as the entrance falls away and dies down as the exit comes.
             double left = _ride is { } r ? r.Seconds - (now - _inLaneSince) : 99;
             if (_tunnel.Shown)
@@ -187,7 +199,10 @@ internal sealed class RideView : IDisposable
         Vector3D way = going.Behind is { } behind1 ? (Vector3D)behind1 : mouth.Axis;
         double depth = Vector3D.Dot(eye - mouth.Stands, way);
         double off = (eye - mouth.Stands - way * depth).Length();
-        bool through = depth > 0 && depth < 4 * going.HalfLength + 200 + Doorway.Deep(mouth.Radius) && off < 3 * mouth.Radius;
+        bool through = Through(depth, off, going.HalfLength, mouth.Radius);
+        // The player is in as soon as the first of their view and their own place is through (or already taken into the lane).
+        Inside = through || _own is { } own && (TransitLanes.LaneAt(own) >= 0
+            || Through(Vector3D.Dot(own - mouth.Stands, way), Aside(own - mouth.Stands, way), going.HalfLength, mouth.Radius));
         bool crossed = through && !_through;
         if (seconds(now) is { } dt && dt > 0)
             _speed = Math.Clamp((depth - _lastAlong) / dt, 0, 1000);
@@ -221,6 +236,17 @@ internal sealed class RideView : IDisposable
     private double _enteredAt = double.NegativeInfinity;
     private double _lastSeen = double.NaN;
     private double? seconds(double now) => double.IsNaN(_lastSeen) ? null : now - _lastSeen;
+
+    /// <summary>Through an entrance's opening and within reach of the tunnel behind it, by how deep past it and how far off its axis.</summary>
+    private static bool Through(double depth, double off, double half, double radius) =>
+        depth > 0 && depth < 4 * half + 200 + Doorway.Deep(radius) && off < 3 * radius;
+
+    /// <summary>Still behind an exit's opening and within reach of the tunnel there.</summary>
+    private bool Behind(double depth, double off, MouthView exit, double wide) =>
+        depth < 0 && depth > -(Math.Max(0, -_lastAlong) + 500 + 4 * exit.Radius + Doorway.Deep(exit.Radius)) && off < 3 * wide;
+
+    /// <summary>How far a spot is off the line through a mouth's middle, the way through it.</summary>
+    private static double Aside(Vector3D fromMiddle, Vector3D way) => (fromMiddle - way * Vector3D.Dot(fromMiddle, way)).Length();
 
     // How the view last stood to the end of the tunnel it came in by. As the ship is moved, the game may show it a step further on or
     // back, and the server's word on where it went in may come a moment after the ship: either would be a jolt. So the tunnel goes on
@@ -414,7 +440,7 @@ internal sealed class RideView : IDisposable
             return Out(now);
         double depth = Vector3D.Dot(eye - exit.Stands, exit.Axis);
         double off = (eye - exit.Stands - exit.Axis * depth).Length(), wide = Math.Max(_radius, exit.Radius);
-        bool behind = depth < 0 && depth > -(Math.Max(0, -_lastAlong) + 500 + 4 * exit.Radius + Doorway.Deep(exit.Radius)) && off < 3 * wide;
+        bool behind = Behind(depth, off, exit, wide);
         if (first && !behind && !(depth >= 0 && depth < Math.Max(0, _lastAlong) + 500 + 4 * exit.Radius && off < 3 * wide))
         {
             _tunnel.Hide();
@@ -444,6 +470,9 @@ internal sealed class RideView : IDisposable
             _tunnel.Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true, masked: Masked),
                 TunnelRoute.PackOut(ripple, TunnelRoute.Cleared(since, _exitFade)));
             frame = new RideFrame(_ride.Exit, null, false, false);
+            // The view is still in there, and so is the player, unless their own place is out already: the first of the two out counts.
+            Inside = _own is not { } own || TransitLanes.LaneAt(own) >= 0
+                || Behind(Vector3D.Dot(own - exit.Stands, exit.Axis), Aside(own - exit.Stands, exit.Axis), exit, wide);
             return true;
         }
         frame = new RideFrame(null, null, _tunnel.Shown, false);

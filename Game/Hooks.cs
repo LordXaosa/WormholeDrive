@@ -32,6 +32,7 @@ internal static class Hooks
     public static Feature RockOpen = null!;
     public static Feature Outline = null!;
     public static Feature NoMarkers = null!;
+    public static Feature MarkerFade = null!;
     public static Feature Details = null!;
     public static Feature Hotbar = null!;
     public static Feature Dangers = null!;
@@ -105,8 +106,15 @@ internal static class Hooks
         {
             f.Postfix("Keen.Game2.Client.GameSystems.CameraSystems.CameraMovementEffectsComponent", "OnUpdateCameraMovementEffect", typeof(Hooks), nameof(AfterSpeedLines));
         });
+        const string ScreenMarkers = "Keen.Game2.Client.GameSystems.GPS.GPSMarkerRenderSessionComponent";
         NoMarkers = Feature.Define("No markers in the tunnel (players)", f =>
-            f.Prefix("Keen.Game2.Client.GameSystems.GPS.GPSMarkerRenderSessionComponent", "DrawHUDMarkers", typeof(Hooks), nameof(DrawsMarkers)));
+            f.Prefix(ScreenMarkers, "DrawHUDMarkers", typeof(Hooks), nameof(DrawsMarkers)));
+        // Off, the markers still go and come back at the horizons, only at once instead of fading.
+        MarkerFade = Feature.Define("Markers fade at the horizons (players)", f =>
+        {
+            f.Postfix(ScreenMarkers, "DrawHUDMarkers", typeof(Hooks), nameof(DrewMarkers));
+            f.Prefix("Keen.Game2.Client.GameSystems.GPS.GPSMarkerHelpers", "DisplayMarker", typeof(Client.Markers), nameof(Client.Markers.SeeThrough));
+        }, NoMarkers);
         Outline = Feature.Define("Outline of where a station gate opens (players)", f =>
         {
             const string Lines = "Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent";
@@ -177,8 +185,12 @@ internal static class Hooks
         __result = made;
     }
 
-    /// <returns>Whether the game goes on to draw its markers.</returns>
-    private static bool DrawsMarkers() => NoMarkers?.On != true || !ClientHooks.MarkersHidden();
+    /// <summary>Before the game draws the markers on the screen: they are left out while the player is in a wormhole.</summary>
+    /// <returns>Whether the game goes on to draw them.</returns>
+    private static bool DrawsMarkers() => NoMarkers?.On != true || ClientHooks.MarkersShow(MarkerFade?.On == true);
+
+    /// <summary>After the game drew the markers on the screen (or left them out).</summary>
+    private static void DrewMarkers() => ClientHooks.MarkersDrawn();
 
     private static void AfterLinesReady(object __instance) => Outline.Run(() => ClientHooks.Lines(__instance));
 

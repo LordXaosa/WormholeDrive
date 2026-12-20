@@ -64,6 +64,7 @@ internal sealed class WormholeClient : IDisposable
     private readonly RockProbe _probe;
     private readonly Rocks _rocks;
     private readonly OwnPassage _ownPassage;
+    private readonly OwnPlace _ownPlace;
     private FieldMaterial? _darkMaterial;
     private MouthMaterials? _mouthMaterials;
     private FieldMaterial? _tunnelMaterial;
@@ -90,6 +91,7 @@ internal sealed class WormholeClient : IDisposable
         _probe = new RockProbe(session);
         _rocks = new Rocks(session);
         _ownPassage = new OwnPassage(session);
+        _ownPlace = new OwnPlace(session);
     }
 
     /// <summary>Once a frame, after the camera moved and before the frame is drawn. The session is the camera's own.</summary>
@@ -724,11 +726,8 @@ internal sealed class WormholeClient : IDisposable
                 _ownExit = mine;
         }
         RideFrame frame = default;
-        bool riding = _ride != null && _ride.Tick(now, eye, id => _mouths.GetValueOrDefault(id)?.View, out frame, LeadingShip(eye));
-        if (_ride?.InTunnel == true && _effects.Current.HideMarkers)
-            Markers.Hide();
-        else
-            Markers.Show();
+        bool riding = _ride != null && _ride.Tick(now, eye, id => _mouths.GetValueOrDefault(id)?.View, out frame, LeadingShip(eye), _ownPlace.Find());
+        MarkersAway(riding && _ride!.Inside && _effects.Current.HideMarkers, eye);
         if (_ride?.Asking is { } lane)
             WormholeStories.AskRide(_session, lane).SkipWait();
         if (_ride != null && !riding)
@@ -817,6 +816,22 @@ internal sealed class WormholeClient : IDisposable
             _screen.Cross(frame.Cut);
             _jolt = !frame.Cut;
         }
+    }
+
+    private bool _markersAway;
+
+    /// <summary>The markers on the screen go while the player is inside a wormhole and come back as they leave it (<see cref="Markers"/>); the log says when, and why.</summary>
+    private void MarkersAway(bool away, Vector3D eye)
+    {
+        Markers.Tell(away);
+        if (away == _markersAway)
+            return;
+        _markersAway = away;
+        bool viewIn = _ride?.InTunnel == true || TransitLanes.LaneAt(eye) >= 0;
+        Log.Write(away ? $"Markers: fading out, {(viewIn ? "the view" : "the player's own place, ahead of the view,")} is through the horizon."
+            : !_effects.Current.HideMarkers ? "Markers: back, HideMarkers is off."
+            : _ride == null || !viewIn ? "Markers: fading back in, the view is out of the wormhole."
+            : "Markers: fading back in, the player's own place is through the exit ahead of the view.");
     }
 
     /// <summary>Settings changed: everything drawn is made again with them.</summary>

@@ -139,7 +139,7 @@ public static class SettingNotes
             ("Streamers", "Faint trails behind your ship in the tunnel (0 to 3). 0 = off."),
             ("Colour", "Colour of the ring: red, green and blue, each 0 to 1."),
             ("ExitFade", "How long the white light in an exit takes to clear, in seconds (0 to 10). Lower = you see the other side sooner."),
-            ("HideMarkers", "true = no GPS, signal or ore markers on your screen while you are in the tunnel. They come back as you leave it."),
+            ("HideMarkers", "true = no GPS, signal or ore markers on your screen while you are in a wormhole. They fade out as you pass through its opening and back in as you pass through the exit."),
             ("HideOutside", "true = asteroids and stations on the far side never show through a wormhole. Turn it off only if wormholes look wrong."),
             ("Steps", "Detail of the clouds (8 to 64). Lower it for more frames per second."),
             ("SimpleMaterial", "true = plain discs instead of the full effect. Only for graphics problems.")),
