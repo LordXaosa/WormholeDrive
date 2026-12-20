@@ -3,317 +3,153 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WormholeDrive — a jump drive for Space Engineers 2</title>
-<meta name="description" content="Open a wormhole, fly your ship and crew through the tunnel, come out thousands of kilometres away. A jump-drive plugin for Space Engineers 2, single player and SE2 Online.">
-<meta property="og:title" content="WormholeDrive — a jump drive for Space Engineers 2">
-<meta property="og:description" content="Recorded in-engine: open, fly in, ride the tunnel, come out the far side — or go in the wrong way.">
+<title>WormholeDrive: a jump drive for Space Engineers 2</title>
+<meta name="description" content="Open a wormhole, fly your ship and crew through the tunnel, and come out thousands of kilometres away. A free plugin for Space Engineers 2, single player and SE2 Online.">
+<meta property="og:title" content="WormholeDrive: a jump drive for Space Engineers 2">
+<meta property="og:description" content="Open a wormhole, fly through the tunnel, come out thousands of kilometres away.">
 <meta property="og:image" content="https://skyehosting.github.io/WormholeDrive/clips/flyin.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#07080b; --ink:#dde3ea; --dim:#8e99a6; --faint:#5b6571; --rule:rgba(160,180,200,.16);
-    --tone:#6cc8ff;            /* the horizon: blue, until the page goes the wrong way */
-    --tone-soft:rgba(108,200,255,.12);
+    --bg:#07080b; --ink:#dde3ea; --dim:#a3adb9; --faint:#7d8894; --rule:rgba(160,180,200,.16); --tone:#6cc8ff; --ember:#ff8a3d;
     --head:"Barlow Condensed",system-ui,sans-serif; --body:"Barlow",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
-    --maxw:1180px; --rail:118px;
+    --maxw:1180px; --edge:clamp(16px,3vw,36px); --bar:56px; --space:clamp(64px,11vh,120px); --gap:clamp(20px,3vw,40px);
   }
-  body.wrong{ --tone:#ff8a3d; --tone-soft:rgba(255,120,50,.13); }
   *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:clamp(16px,1.05vw,18px);line-height:1.6;-webkit-font-smoothing:antialiased;transition:background-color .8s}
-  body.wrong{background:#0c0605}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:clamp(16px,1.05vw,18px);line-height:1.6;-webkit-font-smoothing:antialiased}
   a{color:var(--tone);text-decoration:none} a:hover{text-decoration:underline}
-  img,video{display:block;max-width:100%}
-  .mono{font-family:var(--mono)}
+  :focus-visible{outline:2px solid var(--tone);outline-offset:3px}
+  video{display:block;width:100%;height:100%;object-fit:cover}
 
-  /* top bar: a quiet line, not a hero nav */
-  .bar{position:fixed;inset:0 0 auto 0;z-index:30;display:flex;align-items:center;gap:22px;padding:14px clamp(16px,3vw,36px);
-    background:linear-gradient(180deg,rgba(7,8,11,.85),rgba(7,8,11,0))}
-  .bar .name{font-family:var(--head);font-weight:700;font-size:1.15rem;letter-spacing:.06em;color:var(--ink)}
-  .bar .name span{color:var(--tone);transition:color .8s}
+  .bar{position:sticky;top:0;z-index:30;height:var(--bar);display:flex;align-items:center;padding:0 var(--edge);background:var(--bg);border-bottom:1px solid var(--rule)}
+  .bar .name{font-family:var(--head);font-weight:700;font-size:1.15rem;letter-spacing:.06em;color:var(--ink)} .bar .name:hover{text-decoration:none} .bar .name span{color:var(--tone)}
   .bar nav{margin-left:auto;display:flex;gap:22px;font-family:var(--mono);font-size:.78rem}
-  .bar nav a{color:var(--dim)} .bar nav a:hover{color:var(--ink);text-decoration:none}
-  .bar nav a.get{color:var(--tone)}
+  .bar nav a{color:var(--dim);padding:12px 0} .bar nav a:hover{color:var(--ink);text-decoration:none} .bar nav a.get{color:var(--tone)}
 
-  /* opening reel, letterboxed like film */
-  .reel{position:relative;background:#000;padding-top:clamp(56px,7vh,80px)}
-  .reel .frame{position:relative;width:100%;aspect-ratio:2.39/1;max-height:78vh;overflow:hidden;background:#000}
-  .reel video{width:100%;height:100%;object-fit:cover}
-  .credits{max-width:var(--maxw);margin:0 auto;padding:22px clamp(16px,3vw,36px) 30px;display:grid;grid-template-columns:1fr auto;gap:18px 40px;align-items:end}
-  .credits h1{font-family:var(--head);font-weight:700;font-size:clamp(2.6rem,6.4vw,5.4rem);line-height:.92;letter-spacing:.01em;margin:0;text-transform:uppercase}
-  .credits p{margin:10px 0 0;color:var(--dim);max-width:54ch;font-size:1.08em}
-  .credits .take{font-family:var(--mono);font-size:.78rem;color:var(--faint);text-align:right;line-height:1.9}
-  .credits .take a{display:inline-block;margin-top:8px;font-size:.9rem}
-  .rec{position:absolute;left:clamp(12px,2vw,24px);top:calc(clamp(56px,7vh,80px) + 12px);font-family:var(--mono);font-size:.74rem;color:#fff;
-    background:rgba(0,0,0,.45);padding:4px 9px;display:flex;gap:8px;align-items:center}
-  .rec i{width:8px;height:8px;border-radius:50%;background:#ff3b30;display:inline-block;animation:blink 1.2s steps(2,end) infinite}
-  @keyframes blink{50%{opacity:0}}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 var(--edge)}
+  .clip{aspect-ratio:2.39/1;background:#000;overflow:hidden}
+  .top .clip{width:100%;max-height:46vh}
+  .top .wrap{padding-top:clamp(28px,5vh,52px)}
+  h1{font-family:var(--head);font-weight:700;font-size:clamp(2.6rem,min(6.4vw,9.5vh),5.2rem);line-height:.95;margin:0;text-transform:uppercase}
+  .lead{margin:16px 0 0;max-width:52ch;color:var(--dim);font-size:1.12em}
+  .do{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+  .do a{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border:1px solid var(--tone);font-weight:500}
+  .do a:hover{text-decoration:none;background:rgba(108,200,255,.1)}
+  .do a.main{background:var(--tone);color:#06121b} .do a.main:hover{background:#93d7ff}
 
-  /* the log: a timeline rail and chapters */
-  .log{position:relative;max-width:var(--maxw);margin:0 auto;padding:0 clamp(16px,3vw,36px)}
-  .rail{position:absolute;left:clamp(16px,3vw,36px);top:0;bottom:0;width:var(--rail)}
-  .rail .line{position:sticky;top:90px;height:calc(100vh - 140px);border-left:1px solid var(--rule);margin-left:10px}
-  .rail .head{position:absolute;left:-5px;width:9px;height:9px;border-radius:50%;background:var(--tone);box-shadow:0 0 14px var(--tone);transition:top .15s linear, background .8s}
-  .rail .tc{position:absolute;left:18px;font-family:var(--mono);font-size:.72rem;color:var(--tone);transform:translateY(-4px);white-space:nowrap;transition:color .8s}
-  .chapter{display:grid;grid-template-columns:var(--rail) 1fr;gap:0 clamp(18px,3vw,40px);padding:clamp(48px,8vh,96px) 0;border-top:1px solid var(--rule)}
-  .chapter .stamp{font-family:var(--mono);font-size:.78rem;color:var(--faint);padding-top:6px;padding-left:28px}
-  .chapter .stamp b{display:block;color:var(--tone);font-weight:500;font-size:.9rem;transition:color .8s}
-  .chapter h2{font-family:var(--head);font-weight:600;font-size:clamp(1.8rem,3.4vw,2.9rem);line-height:1;margin:0 0 16px;letter-spacing:.01em}
-  .clip{position:relative;width:100%;aspect-ratio:2.39/1;background:#000;overflow:hidden}
-  .clip video{width:100%;height:100%;object-fit:cover}
-  .chapter p{margin:16px 0 0;max-width:62ch;color:var(--dim)}
-  .chapter p strong{color:var(--ink);font-weight:500}
+  section.wrap{padding-top:var(--space)}
+  h2{font-family:var(--head);font-weight:600;font-size:clamp(1.9rem,3.6vw,2.9rem);line-height:1;margin:0 0 clamp(20px,3vw,32px)}
+  h3{font-family:var(--head);font-weight:600;font-size:1.5rem;line-height:1.1;margin:16px 0 6px}
+  p{margin:0;color:var(--dim);max-width:60ch}
+  .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(32px,5vh,52px) var(--gap)}
 
-  /* the turn: where the page goes the wrong way */
-  .turn{padding:clamp(70px,12vh,140px) 0 clamp(30px,5vh,60px);border-top:1px solid var(--rule)}
-  .turn .inner{display:grid;grid-template-columns:var(--rail) 1fr;gap:0 clamp(18px,3vw,40px)}
-  .turn h2{font-family:var(--head);font-weight:700;font-size:clamp(2.4rem,6vw,4.8rem);line-height:.92;margin:0;text-transform:uppercase;color:var(--tone);transition:color .8s}
-  .turn p{color:var(--dim);max-width:58ch;margin:16px 0 0}
+  .wrong h2{color:var(--ember);margin:22px 0 10px}
 
-  /* drives + pre-flight */
-  .sheet{border-top:1px solid var(--rule);padding:clamp(56px,9vh,100px) 0}
-  .sheet .inner{display:grid;grid-template-columns:var(--rail) 1fr;gap:0 clamp(18px,3vw,40px)}
-  .sheet h2{font-family:var(--head);font-weight:600;font-size:clamp(1.8rem,3.4vw,2.6rem);margin:0 0 22px}
-  table.drives{width:100%;border-collapse:collapse;font-size:.98em}
-  table.drives td,table.drives th{padding:14px 12px 14px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:baseline}
-  table.drives th{font-family:var(--mono);font-weight:400;font-size:.72rem;color:var(--faint);letter-spacing:.06em}
-  table.drives td:first-child{font-family:var(--head);font-weight:600;font-size:1.25em;letter-spacing:.01em}
-  table.drives td.r{font-family:var(--mono);color:var(--tone);white-space:nowrap}
-  .checks{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(16px,2.4vw,30px)}
-  .checks h3{font-family:var(--head);font-weight:600;font-size:1.35rem;margin:0 0 10px;letter-spacing:.02em}
-  .checks ol{list-style:none;margin:0;padding:0;counter-reset:c}
-  .checks li{counter-increment:c;position:relative;padding:9px 0 9px 34px;border-top:1px solid var(--rule);color:var(--dim)}
-  .checks li::before{content:"";position:absolute;left:0;top:12px;width:18px;height:18px;border:1px solid var(--tone);transition:border-color .8s}
-  .checks li strong{color:var(--ink);font-weight:500}
-  code{font-family:var(--mono);font-size:.84em;color:var(--ink);background:rgba(255,255,255,.05);padding:1px 5px;word-break:break-word}
-  pre{font-family:var(--mono);font-size:.78rem;background:rgba(255,255,255,.04);border:1px solid var(--rule);padding:10px 12px;overflow-x:auto;margin:8px 0 0;color:var(--ink);white-space:pre-wrap;word-break:break-all}
-  .needs{margin:0 0 26px;padding:14px 16px;border-left:2px solid var(--tone);background:var(--tone-soft);max-width:70ch;transition:background .8s,border-color .8s}
-  .yt{position:relative;width:100%;aspect-ratio:16/9;background:#000;max-width:980px}
+  .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+  .three>*{border-top:1px solid var(--rule);padding-top:4px}
+  .reach{font-family:var(--head);font-weight:600;font-size:2.1rem;line-height:1.1;color:var(--tone)}
+  .three h3{margin:14px 0 8px}
+  ol.three{list-style:none;margin:0;padding:0;color:var(--dim)} ol.three li{padding-top:16px} ol.three strong{color:var(--ink);font-weight:500}
+  .more{margin-top:24px}
+
+  .yt{position:relative;aspect-ratio:16/9;background:#000}
   .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  footer{border-top:1px solid var(--rule);padding:36px clamp(16px,3vw,36px) 48px;max-width:var(--maxw);margin:0 auto;display:flex;flex-wrap:wrap;gap:12px 32px;color:var(--faint);font-size:.9em}
-  footer a{color:var(--dim)}
+  footer{margin-top:var(--space);border-top:1px solid var(--rule)}
+  footer .wrap{padding-top:32px;padding-bottom:44px;display:flex;flex-wrap:wrap;gap:8px 32px;color:var(--faint);font-size:.9em} footer a{color:var(--dim)}
 
-  @media (max-width:820px){
-    :root{--rail:0px}
-    .rail{display:none}
-    .chapter,.turn .inner,.sheet .inner{grid-template-columns:1fr}
-    .chapter .stamp{padding:0 0 10px}
-    .chapter .stamp b{display:inline;margin-right:10px}
-    .credits{grid-template-columns:1fr}
-    .credits .take{text-align:left}
-    .checks{grid-template-columns:1fr}
-    table.drives,table.drives tbody,table.drives tr,table.drives td{display:block;width:100%}
-    table.drives tr:first-child{display:none}
-    table.drives tr{padding:12px 0;border-bottom:1px solid var(--rule)}
-    table.drives td{border:0;padding:2px 0}
-    table.drives td.r{white-space:normal}
-    .bar nav a:not(.get):not(.keep){display:none}
-    .progress{display:block}
+  @media (max-width:760px){
+    h1{font-size:clamp(2.2rem,11.4vw,4rem)}
+    .steps,.three{grid-template-columns:minmax(0,1fr)}
+    ol.three{gap:16px}
+    .top .clip{aspect-ratio:16/10}
+    .do a{flex:1 1 auto;justify-content:center}
   }
-  .progress{display:none;position:fixed;left:0;right:0;top:0;height:2px;z-index:40;background:transparent}
-  .progress i{display:block;height:100%;width:0;background:var(--tone);transition:background .8s}
-  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rec i{animation:none}}
+  @media (max-width:350px){ .bar nav .code{display:none} } /* the footer has it too */
 </style>
 </head>
 <body>
-<div class="progress"><i id="prog"></i></div>
 <header class="bar">
-  <span class="name">WORMHOLE<span>DRIVE</span></span>
-  <nav>
-    <a href="#log">The jump</a><a href="#wrong">The wrong side</a><a href="#drives">Drives</a><a href="#preflight">Install</a>
-    <a class="keep" href="wiki.html">Wiki</a>
-    <a href="https://github.com/skyehosting/WormholeDrive">Source</a>
-    <a class="get" href="https://github.com/skyehosting/WormholeDrive/releases">Download</a>
+  <a class="name" href="./">WORMHOLE<span>DRIVE</span></a>
+  <nav aria-label="Site">
+    <a href="wiki.html">Wiki</a>
+    <a class="code" href="https://github.com/skyehosting/WormholeDrive">GitHub</a>
+    <a class="get" href="https://github.com/skyehosting/WormholeDrive/releases/latest">Download</a>
   </nav>
 </header>
 
-<section class="reel" aria-label="Opening">
-  <div class="frame"><video autoplay muted loop playsinline preload="auto" poster="clips/open.jpg"><source src="clips/open.mp4" type="video/mp4"></video></div>
-  <span class="rec"><i></i>REC · IN-ENGINE · 00:13</span>
-  <div class="credits">
-    <div>
+<main>
+  <div class="top">
+    <div class="clip"><video muted loop playsinline preload="auto" poster="clips/flyin.jpg"><source src="clips/flyin.mp4" type="video/mp4"></video></div>
+    <div class="wrap">
       <h1>A jump drive for<br>Space Engineers 2</h1>
-      <p>Build it, power it, and it tears a wormhole open ahead of your ship. Fly in, and the whole ship — crew, cargo and all — rides a tunnel to somewhere thousands of kilometres away.</p>
-    </div>
-    <div class="take mono">
-      Recorded on a live SE2 Online server<br>Game 4.1.1.97 · open source, GPL-3.0<br>
-      <a href="https://github.com/skyehosting/WormholeDrive/releases">Download the latest build →</a>
+      <p class="lead">Open a wormhole, fly your ship through, and come out thousands of kilometres away.</p>
+      <div class="do">
+        <a class="main" href="https://github.com/skyehosting/WormholeDrive/releases/latest">Download</a>
+        <a href="wiki.html">Read the wiki</a>
+      </div>
     </div>
   </div>
-</section>
 
-<main class="log" id="log">
-  <div class="rail" aria-hidden="true"><div class="line"><span class="head" id="head"></span><span class="tc" id="tc">00:13</span></div></div>
-
-  <article class="chapter" data-tc="00:13">
-    <div class="stamp"><b>01</b>00:13</div>
-    <div>
-      <h2>It tears open</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/open.jpg"><source src="clips/open.mp4" type="video/mp4"></video></div>
-      <p>A spark, a burning tear, then the mouth: <strong>the wormhole forms in real space</strong>, in front of you, and the stars bend round its rim. No loading screen, no fade to black.</p>
-    </div>
-  </article>
-
-  <article class="chapter" data-tc="00:22">
-    <div class="stamp"><b>02</b>00:22</div>
-    <div>
-      <h2>You fly in</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/flyin.jpg"><source src="clips/flyin.mp4" type="video/mp4"></video></div>
-      <p>It's sized to your ship. Line up, throttle forward and cross the horizon — <strong>the drive takes the whole grid</strong>, and everyone aboard, along with it.</p>
-    </div>
-  </article>
-
-  <article class="chapter" data-tc="01:18">
-    <div class="stamp"><b>03</b>01:18</div>
-    <div>
-      <h2>The tunnel</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/ride.jpg"><source src="clips/ride.mp4" type="video/mp4"></video></div>
-      <p>Get up, walk the ship, look out of the windows. The tunnel is a place you're actually in, and <strong>the trip takes real time</strong> — set per server, ten seconds per thousand kilometres by default.</p>
-    </div>
-  </article>
-
-  <article class="chapter" data-tc="01:29">
-    <div class="stamp"><b>04</b>01:29</div>
-    <div>
-      <h2>Out the far side</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/exit.jpg"><source src="clips/exit.mp4" type="video/mp4"></video></div>
-      <p>The far end opens ahead, a wake runs across it as you punch through, and you're out — <strong>thousands of kilometres from where you started</strong>, still moving.</p>
-    </div>
-  </article>
-
-  <article class="chapter" data-tc="01:47">
-    <div class="stamp"><b>05</b>01:47</div>
-    <div>
-      <h2>It closes behind you</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/close.jpg"><source src="clips/close.mp4" type="video/mp4"></video></div>
-      <p>Once the last ship is through, the mouth shrinks back to nothing. Stations can hold theirs open for good: <strong>station drives link into gates</strong>, and a server can stand a whole gate network between neighbouring sectors.</p>
-    </div>
-  </article>
-
-  <section class="turn" id="wrong" data-tc="02:08" data-wrong>
-    <div class="inner">
-      <div class="stamp mono" style="padding-left:28px;color:var(--faint);font-size:.78rem">02:08</div>
-      <div>
-        <h2>Or go in<br>the wrong way</h2>
-        <p>Every mouth has a back. From behind, its rim burns ember-orange — and the game warns you to turn away. Go in anyway and there's no telling where it ends.</p>
-      </div>
+  <section class="wrap">
+    <h2>How it works</h2>
+    <div class="steps">
+      <article><div class="clip"><video muted loop playsinline preload="none" poster="clips/open.jpg"><source src="clips/open.mp4" type="video/mp4"></video></div>
+        <h3>Open it</h3><p>A wormhole tears open in front of your ship, made to fit. Fly in, and everyone aboard comes along.</p></article>
+      <article><div class="clip"><video muted loop playsinline preload="none" poster="clips/ride.jpg"><source src="clips/ride.mp4" type="video/mp4"></video></div>
+        <h3>Ride the tunnel</h3><p>No loading screen. Get up and walk around while you travel.</p></article>
+      <article><div class="clip"><video muted loop playsinline preload="none" poster="clips/exit.jpg"><source src="clips/exit.mp4" type="video/mp4"></video></div>
+        <h3>Come out far away</h3><p>The exit opens ahead of you, and you fly out still moving.</p></article>
     </div>
   </section>
 
-  <article class="chapter" data-tc="02:08" data-wrong>
-    <div class="stamp"><b>06</b>02:08</div>
-    <div>
-      <h2>The back of it</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/negative.jpg"><source src="clips/negative.mp4" type="video/mp4"></video></div>
-      <p>Behind a ship's wormhole it's an even chance: <strong>a random station gate anywhere on the map</strong>, or a random point within your drive's reach. Behind a station gate, a random other gate. Nobody can follow you through — only whoever rides your grid.</p>
-    </div>
-  </article>
+  <section class="wrap wrong">
+    <div class="clip"><video muted loop playsinline preload="none" poster="clips/negative.jpg"><source src="clips/negative.mp4" type="video/mp4"></video></div>
+    <h2>Never go in from behind</h2>
+    <p>The back of a wormhole burns orange. Fly into it and lightning tears at your ship, and there is no telling where you end up.</p>
+  </section>
 
-  <article class="chapter" data-tc="02:26" data-wrong>
-    <div class="stamp"><b>07</b>02:26</div>
-    <div>
-      <h2>The dark passage</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/storm.jpg"><source src="clips/storm.mp4" type="video/mp4"></video></div>
-      <p>In there the sky burns red and lightning finds your hull. <strong>Blocks blow out</strong> as you go — how much is up to the server.</p>
-    </div>
-  </article>
-
-  <article class="chapter" data-tc="03:24" data-wrong>
-    <div class="stamp"><b>08</b>03:24</div>
-    <div>
-      <h2>And out — mostly</h2>
-      <div class="clip"><video muted loop playsinline preload="none" poster="clips/explosion.jpg"><source src="clips/explosion.mp4" type="video/mp4"></video></div>
-      <p>Always out through a mouth of its own, wherever that is. What's left of you comes with you.</p>
-    </div>
-  </article>
-
-  <section class="sheet" id="drives" data-tc="—">
-    <div class="inner">
-      <div></div>
-      <div>
-        <h2>Three drives</h2>
-        <table class="drives">
-          <tr><th>BLOCK</th><th>SIZE</th><th>REACH</th></tr>
-          <tr><td>Wormhole Jump Drive</td><td>7.5 m, ship</td><td class="r">2,000 km · ships to 400 m</td></tr>
-          <tr><td>Wormhole Jump Drive (small)</td><td>2.5 m, ship</td><td class="r">500 km · ships to 40 m</td></tr>
-          <tr><td>Wormhole Station Drive</td><td>5 m, station</td><td class="r">4,000 km · gate to gate</td></tr>
-        </table>
-        <p style="color:var(--dim);margin:14px 0 0;font-size:.95em">Ranges are the defaults; every number — reach, travel time, power, heat, dangers — is in a config file the server can change live. <a href="wiki.html#config">See every setting in the wiki</a>.</p>
-      </div>
+  <section class="wrap">
+    <h2>Three drives</h2>
+    <div class="three">
+      <div><h3>Small ship drive</h3><div class="reach">500 km</div><p>For ships up to 40 m wide.</p></div>
+      <div><h3>Large ship drive</h3><div class="reach">2,000 km</div><p>For ships up to 400 m wide.</p></div>
+      <div><h3>Station drive</h3><div class="reach">4,000 km</div><p>Links two stations with a gate that stays open.</p></div>
     </div>
   </section>
 
-  <section class="sheet" id="preflight" data-tc="—">
-    <div class="inner">
-      <div></div>
-      <div>
-        <h2>Pre-flight</h2>
-        <div class="needs">Loads through the <a href="https://se2pl.dev/" target="_blank" rel="noopener">SE2 Plugin Loader</a> — install that first. For multiplayer, run <a href="https://se2pl.dev/plugins/se2online" target="_blank" rel="noopener">SE2 Online</a> alongside it. Everyone on the world needs the same WormholeDrive version. Built for game <strong>4.1.1.97</strong> with SE2 Online <strong>0.18.x</strong>. The server's console and players' games say when an update is out.</div>
-        <div class="checks">
-          <div><h3>Single player</h3><ol>
-            <li>Close the game.</li>
-            <li>Unzip the <a href="https://github.com/skyehosting/WormholeDrive/releases">latest release</a>; keep the <code>WormholeDrive</code> folder together.</li>
-            <li>In SE2 Plugin Loader, <strong>Add Plugin</strong> → <code>WormholeDrive.dll</code>.</li>
-            <li>Launch, open the G menu, search <code>wormhole</code>.</li>
-          </ol></div>
-          <div><h3>Multiplayer</h3><ol>
-            <li>Do the single-player steps.</li>
-            <li>Keep <strong>SE2 Online</strong> on in the loader.</li>
-            <li>Every player joins with the <strong>same version</strong>.</li>
-          </ol></div>
-          <div><h3>Dedicated server</h3><ol>
-            <li>Put the <code>WormholeDrive</code> folder in the server folder. SE2 Online's runner loads one plugin, so WormholeDrive goes in through a startup hook: the full path to <code>WormholeDrive.dll</code>, no spaces.</li>
-            <li><strong>Linux:</strong><pre>DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll ./start.sh</pre><strong>systemd</strong>, under <code>[Service]</code>:<pre>Environment=DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll</pre><strong>Game panels</strong> (Pterodactyl etc.), in front of the start command:<pre>env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start</pre><strong>Windows:</strong> the Windows runner replaces this variable with its own, so it needs a different route; <a href="https://github.com/skyehosting/WormholeDrive#windows-dedicated-servers">see the README</a>.</li>
-            <li>Start it; the log says <code>Wormholes running in this world.</code> Rules live in <code>profile/WormholeDrive/config.json</code>, <a href="wiki.html#config">explained in the wiki</a>.</li>
-          </ol></div>
-        </div>
-      </div>
-    </div>
+  <section class="wrap" id="install">
+    <h2>Install</h2>
+    <ol class="three">
+      <li><strong>1.</strong> Get the <a href="https://se2pl.dev/">SE2 Plugin Loader</a>.</li>
+      <li><strong>2.</strong> <a href="https://github.com/skyehosting/WormholeDrive/releases/latest">Download WormholeDrive</a> and unzip it.</li>
+      <li><strong>3.</strong> Add <strong>WormholeDrive.dll</strong> in the loader and start the game.</li>
+    </ol>
+    <p class="more">Playing with others or running a server? <a href="wiki.html#install">See the full steps in the wiki</a>.</p>
   </section>
 
-  <section class="sheet" id="watch" data-tc="—">
-    <div class="inner">
-      <div></div>
-      <div>
-        <h2>The whole flight, uncut</h2>
-        <div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/uv09v8xWYMI" title="WormholeDrive — the whole flight" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-      </div>
-    </div>
+  <section class="wrap">
+    <h2>Watch the whole flight</h2>
+    <div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/uv09v8xWYMI" title="WormholeDrive: the whole flight" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   </section>
 </main>
 
-<footer>
-  <span>WormholeDrive · by <a href="https://github.com/skyehosting">skyehosting</a></span>
-  <span>Open source under GPL-3.0 — forks stay open and keep the credit. <a href="https://github.com/skyehosting/WormholeDrive">Contribute on GitHub</a></span>
+<footer><div class="wrap">
+  <span>WormholeDrive by <a href="https://github.com/skyehosting">skyehosting</a></span>
+  <span>Free and <a href="https://github.com/skyehosting/WormholeDrive">open source</a>, GPL-3.0</span>
   <span>Not affiliated with Keen Software House.</span>
-</footer>
+</div></footer>
 
 <script>
 (function(){
-  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // play a clip only while it is on screen: eight videos never run at once
-  var io = new IntersectionObserver(function(es){
-    es.forEach(function(e){ var v=e.target; if(e.isIntersecting){ if(!reduce){ v.play().catch(function(){}); } } else { v.pause(); } });
-  }, {threshold:0.35});
-  document.querySelectorAll('.clip video').forEach(function(v){ io.observe(v); });
-
-  // the rail's playhead and timecode, and the page going the wrong way
-  var marks = Array.prototype.slice.call(document.querySelectorAll('[data-tc]'));
-  var head = document.getElementById('head'), tc = document.getElementById('tc'), prog = document.getElementById('prog');
-  var log = document.getElementById('log');
-  function tick(){
-    var y = innerHeight * 0.45, cur = null;
-    marks.forEach(function(m){ if(m.getBoundingClientRect().top < y) cur = m; });
-    var wrong = !!(cur && cur.hasAttribute('data-wrong'));
-    document.body.classList.toggle('wrong', wrong);
-    var r = log.getBoundingClientRect(), span = Math.max(1, r.height - innerHeight), p = Math.min(1, Math.max(0, -r.top / span));
-    var track = innerHeight - 140;
-    head.style.top = (p * (track - 10)) + 'px'; tc.style.top = (p * (track - 10)) + 'px';
-    if(cur && cur.dataset.tc !== '—') tc.textContent = cur.dataset.tc;
-    prog.style.width = (p * 100) + '%';
-  }
-  addEventListener('scroll', tick, {passive:true}); addEventListener('resize', tick); tick();
+  // A clip plays only while it is on screen, and not at all for those who asked for less motion: then it can be started by hand.
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var seen = new IntersectionObserver(function(all){
+    all.forEach(function(e){ if(e.isIntersecting) e.target.play().catch(function(){}); else e.target.pause(); });
+  }, {threshold:.3});
+  document.querySelectorAll('.clip video').forEach(function(v){ if(still) v.controls = true; else seen.observe(v); });
+  // Old links to the install steps.
+  if(location.hash === '#preflight') location.replace('wiki.html#install');
 })();
 </script>
 </body>

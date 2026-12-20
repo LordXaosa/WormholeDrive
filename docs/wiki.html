@@ -19,7 +19,7 @@
     --maxw:1180px; --side:15rem; --gap:clamp(24px,4vw,64px); --edge:clamp(16px,3vw,36px); --bar:56px; --name:18.5rem;
   }
   *{box-sizing:border-box}
-  html{scroll-behavior:smooth;scroll-padding-top:calc(var(--bar) + 20px)}
+  html{scroll-padding-top:calc(var(--bar) + 20px)} html.glide{scroll-behavior:smooth}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:clamp(16px,1.05vw,18px);line-height:1.6;-webkit-font-smoothing:antialiased}
   a{color:var(--tone);text-decoration:none} a:hover{text-decoration:underline}
   :focus-visible{outline:2px solid var(--tone);outline-offset:3px}
@@ -52,6 +52,7 @@
   p{margin:0 0 14px;max-width:68ch;color:var(--dim)} p strong,li strong,dd strong{color:var(--ink);font-weight:500}
   ul.plain,ol.plain{margin:0 0 16px;padding-left:1.3em;max-width:66ch;color:var(--dim)} .plain li{margin:6px 0} .plain li::marker{color:var(--tone)}
   code{font-family:var(--mono);font-size:.84em;color:var(--ink);background:rgba(255,255,255,.06);padding:1px 5px;overflow-wrap:anywhere}
+  pre{font-family:var(--mono);font-size:.82rem;line-height:1.55;background:rgba(255,255,255,.04);border:1px solid var(--rule);padding:12px 14px;margin:-4px 0 18px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
   .note{margin:0 0 18px;padding:13px 16px;border-left:2px solid var(--tone);background:var(--tone-soft);max-width:70ch;color:var(--dim)}
   .orange{color:var(--orange)} .red{color:var(--red)}
 
@@ -104,7 +105,7 @@
     th,td{padding-right:10px}
     .find output{display:none}
   }
-  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  @media (prefers-reduced-motion:reduce){html.glide{scroll-behavior:auto}}
 </style>
 </head>
 <body>
@@ -123,6 +124,7 @@
     <summary>Contents</summary>
     <ul id="toc">
       <li><a href="#start">Getting started</a></li>
+      <li><a href="#install">Install</a></li>
       <li><a href="#jump">Your first jump</a></li>
       <li><a href="#tunnel">In the tunnel</a></li>
       <li><a href="#panel">The control panel</a></li>
@@ -152,7 +154,7 @@
     <h2>Getting started</h2>
     <p>WormholeDrive adds a block that opens a wormhole. You fly in, travel through a tunnel with your whole crew, and come out far away. It works alone, with friends, and on dedicated servers.</p>
     <ul class="plain">
-      <li><strong>Install it:</strong> follow the <a href="./#preflight">install steps</a>. Everyone on the same world needs the same version.</li>
+      <li><strong>Install it:</strong> follow the <a href="#install">install steps</a>. Everyone on the same world needs the same version.</li>
       <li><strong>Build it:</strong> open the G menu and search for <code>wormhole</code>. There are three drives.</li>
       <li><strong>Open its panel:</strong> look at the block and press <code>K</code>.</li>
     </ul>
@@ -160,6 +162,32 @@
 <tr><td>Wormhole Jump Drive</td><td>7.5 m, ship</td><td>2,000 km, for ships up to 400 m wide</td></tr>
 <tr><td>Wormhole Jump Drive (small)</td><td>2.5 m, ship</td><td>500 km, for ships up to 40 m wide</td></tr>
 <tr><td>Wormhole Station Drive</td><td>5 m, station</td><td>4,000 km, from one station to another</td></tr></table>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>You need the <a href="https://se2pl.dev/">SE2 Plugin Loader</a>. To play with others you also need <a href="https://se2pl.dev/plugins/se2online">SE2 Online</a>.</p>
+    <h3>On your PC</h3>
+    <ol class="plain">
+      <li>Close the game.</li>
+      <li>Download the <a href="https://github.com/skyehosting/WormholeDrive/releases/latest">latest release</a> and unzip it. Keep the <code>WormholeDrive</code> folder together.</li>
+      <li>In the plugin loader, press <strong>Add Plugin</strong> and pick <code>WormholeDrive.dll</code> from that folder.</li>
+      <li>Start the game.</li>
+    </ol>
+    <p>For multiplayer, keep SE2 Online switched on in the loader. Every player needs the same version of WormholeDrive as the server.</p>
+    <h3>On a dedicated server</h3>
+    <ol class="plain">
+      <li>Put the <code>WormholeDrive</code> folder into the server's folder. Its full path must not contain spaces.</li>
+      <li>Tell the server to load it, in one of the ways below. Use your own path.</li>
+      <li>Start the server. The log says <code>Wormholes running in this world.</code></li>
+    </ol>
+    <p><strong>Linux, start script</strong></p>
+    <pre>DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll ./start.sh</pre>
+    <p><strong>Linux, systemd</strong>, under <code>[Service]</code></p>
+    <pre>Environment=DOTNET_STARTUP_HOOKS=/opt/y51-se2online/WormholeDrive/WormholeDrive.dll</pre>
+    <p><strong>Game panels such as Pterodactyl</strong>, in front of the start command</p>
+    <pre>env DOTNET_STARTUP_HOOKS=/home/container/WormholeDrive/WormholeDrive.dll ./Y51_SE2Online.DedicatedServer start</pre>
+    <p><strong>Windows</strong> needs a different way. The <a href="https://github.com/skyehosting/WormholeDrive#windows-dedicated-servers">steps are on GitHub</a>.</p>
   </section>
 
   <section id="jump">
@@ -284,7 +312,7 @@
 
   <section id="server">
     <h2>Running a server</h2>
-    <p>The <a href="./#preflight">install steps</a> cover dedicated servers. Once it runs, the log says <code>Wormholes running in this world.</code></p>
+    <p>The <a href="#install">install steps</a> cover dedicated servers. This is about what comes after.</p>
     <h3>Where the settings are</h3>
     <table class="pair">
       <tr><th scope="col">Where you play</th><th scope="col">Folder</th></tr>
@@ -505,6 +533,9 @@
     links.forEach(function(a, i){ a.classList.toggle('on', i === at); if(i === at) a.setAttribute('aria-current','true'); else a.removeAttribute('aria-current'); });
   }
   addEventListener('scroll', here, {passive:true}); addEventListener('resize', here); here();
+
+  // A link from elsewhere lands on its chapter at once; only links inside the page glide.
+  addEventListener('load', function(){ setTimeout(function(){ document.documentElement.classList.add('glide'); }, 300); });
 
   // On a phone the contents start closed, and close again once you have picked something.
   var box = document.querySelector('.contents details'), narrow = matchMedia('(max-width:900px)');
