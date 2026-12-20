@@ -177,5 +177,11 @@ frame, from every seat). How it works round the server's two moves of the ship:
    and distance; with ours off for a trip that happened twice. The mode is held (`CameraMode`). Round each move the view is also
    locked to the ship (`Rules/ViewLock.cs`): whatever the game does to it in those moments is taken off at once and let in
    slowly, and the log says what it was. The engine itself holds the last picture for 4 frames when a view jumps.
+10. **Nothing changes on the frame of a move.** In the lane the trip's two mouths hum from where the tunnel's ends are drawn
+   (`RideView.HeardAt`), so the entrance's hum falls away behind and the exit's swells ahead, and neither stops dead or starts
+   from nothing as the ship is moved. The streamers stay on the ship past the move out until the light has come. An opening's
+   colours, going in while it tears or fails, are gone before the ship is taken into its lane. Coming out, the view stays in the
+   tunnel until it is past the real opening. A mouth's own light goes and comes over a quarter of a second as the view passes
+   into it and out of it. (Flown frame by frame in `tests/RulesTests/SeamTests.cs`.)
 
 Not in the game: the Cinematic camera, which is the preview's film of it.

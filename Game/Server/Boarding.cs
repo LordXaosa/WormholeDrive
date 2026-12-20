@@ -30,7 +30,7 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
         public HashSet<Entity> Joined { get; } = [];
         public double LookedAt { get; set; }
         /// <summary>Who was told that they are about to go in, and has to be told if they don't: their character may be dead by then, or off the ship.</summary>
-        public IReadOnlyList<ClientId> Told { get; init; } = [];
+        public List<ClientId> Told { get; init; } = [];
         /// <summary>Every grid there was that isn't its own, just before.</summary>
         public HashSet<Entity> Others { get; set; } = [];
     }
@@ -93,7 +93,7 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
             _askAgain[(mouth.Key, body)] = now + 0.1;
             return; // it isn't open there yet when its middle gets to it: asked again as it tears on
         }
-        var boarder = new Boarder(mouth, group, ship.HalfLength, now) { Told = news.Players(group.People) };
+        var boarder = new Boarder(mouth, group, ship.HalfLength, now) { Told = [.. news.Players(group.People)] };
         _going.Add(boarder);
         Begins?.Invoke(mouth);
         news.ToPlayers(boarder.Told, new News { Boarding = new BoardingNews(mouth.Id, ship.HalfLength, On: true, mouth.Dark ? mouth.Door.Axis : null) });
@@ -189,10 +189,22 @@ internal sealed class Boarding(Session session, Func<WormholeConfig> config, Ser
                 // What only stood beside it as it was first seen coming, on a dock say, stays there.
                 List<Entity> stay = b.Group.Members.Except(aboard.Members).ToList();
                 b.Group.Leave(stay);
-                news.ToPeople(stay, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: false) });
+                IReadOnlyList<ClientId> stayed = news.Players(stay);
+                b.Told.RemoveAll(stayed.Contains); // (told again should they get aboard after all)
+                news.ToPlayers(stayed, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: false) });
             }
             if (!aboard.HasStatic)
+            {
                 b.Joined.UnionWith(aboard.Members.Where(e => b.Mouth.Door.Depth(e.Data.GetWorldTransform().Position) <= 0));
+                // And whoever has got aboard since they were told is told now: else their own game shows them nothing of the way in,
+                // takes the ship round them for one that has gone in, and cuts as it is moved.
+                List<ClientId> late = news.Players(aboard.People).Except(b.Told).ToList();
+                if (late.Count > 0)
+                {
+                    b.Told.AddRange(late);
+                    news.ToPlayers(late, new News { Boarding = new BoardingNews(b.Mouth.Id, b.HalfLength, On: true, b.Mouth.Dark ? b.Mouth.Door.Axis : null) });
+                }
+            }
         }
         // And what falls off it as it is cut.
         if (b.CutAt != null)

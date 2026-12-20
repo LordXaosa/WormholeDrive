@@ -154,6 +154,16 @@ internal sealed class RideView : IDisposable
     /// <summary>Set when the player's view is in a lane and nobody has said what trip it is: the server is to be asked.</summary>
     public int? Asking { get; private set; }
 
+    // Where the trip's own two mouths are heard from this frame (HeardAt).
+    private (long Id, Vector3D At)? _heardIn, _heardOut;
+
+    /// <summary>
+    /// Where a mouth of this trip is to be heard from while the view is in its lane: where the tunnel's end is drawn, not where the
+    /// mouth stands in the world, a world away from there. So the entrance's hum falls away behind as its end does and the exit's swells
+    /// as its end comes up, and neither stops dead or starts from nothing as the ship is moved. Null for any other mouth, or out of the lane.
+    /// </summary>
+    public Vector3D? HeardAt(long mouth) => _heardIn is { } a && a.Id == mouth ? a.At : _heardOut is { } b && b.Id == mouth ? b.At : null;
+
     /// <param name="eye">Where the player's view is.</param>
     /// <param name="mouths">The mouths this game knows.</param>
     /// <param name="frame">What else to show.</param>
@@ -169,6 +179,7 @@ internal sealed class RideView : IDisposable
         _lastTime = now;
         Asking = null;
         Lit = null;
+        (_heardIn, _heardOut) = (null, null);
         double rush = Rush;
         Rush = 0;
         int lane = TransitLanes.LaneAt(eye);
@@ -237,9 +248,12 @@ internal sealed class RideView : IDisposable
         Drone();
         Lit = Daylight(depth, _radius);
         // An opening that still tears is red, then orange, and so is the tunnel as the eyes pass into it: within a second it is its own.
+        // And always before the ship is taken into its lane, where no colour of the opening goes along: the tunnel would turn blue from one
+        // frame to the next. That happens once the stern is Doorway.Deep in, so eyes anywhere aboard are further in than that by then.
         if (crossed)
             _enteredAt = now;
-        double stage = mouth.Stage + (1 - mouth.Stage) * Math.Clamp(now - _enteredAt, 0, 1);
+        double own = Math.Max(Math.Clamp(now - _enteredAt, 0, 1), Math.Clamp(depth / (0.7 * Doorway.Deep(mouth.Radius)), 0, 1));
+        double stage = mouth.Stage + (1 - mouth.Stage) * own;
         Draw(mouth.Stands, TunnelAnchor.Entrance, 0, TunnelRoute.PackRipple(mouth.TouchedFor is { } touched ? Wake.Lasting(touched) : null) | (stage == 1 ? 0 : TunnelRoute.PackStage(stage, mouth.Seed)), 0, 0, tinted: stage != 1);
         frame = new RideFrame(going.Mouth, null, crossed, false);
         return true;
@@ -358,6 +372,12 @@ internal sealed class RideView : IDisposable
         double wanted = Math.Max(t < flight.Seconds / 2 ? mouthIn : mouthOut, off / Roomy);
         _radius += (wanted - _radius) * (1 - Math.Exp(-seconds * 2.5));
         _lastAlong = along - exit;
+        // The mouths are heard from the ends, where they are drawn (HeardAt): first the one the ship went into (into the dark passage that
+        // is the back of a mouth that stands there, not the passage's own entrance). Not the exit of the dark passage: nobody comes out of that one.
+        if ((_boarding?.Mouth ?? _ride?.Entrance) is { } inward)
+            _heardIn = (inward, middle + _axis * entrance);
+        if (_ride is { Dark: false } bound)
+            _heardOut = (bound.Exit, middle + _axis * exit);
 
         bool crossed = false;
         if (!_through)
@@ -418,6 +438,8 @@ internal sealed class RideView : IDisposable
     /// <summary>Set each frame: whether the player's ship is still coming out of its exit.</summary>
     public bool Emerging { get; set; }
 
+    private const double Hair = 0.01; // metres the exit's end is kept ahead of a view still behind the real opening
+
     private double _outSince = double.NaN;
     private double _wokeExitAt = double.NaN;
     private double _noseLead; // how long before the view the ship's nose comes to the exit, in seconds
@@ -463,8 +485,13 @@ internal sealed class RideView : IDisposable
         // towards the view as it did.
         double ease = Math.Clamp(since / 0.8, 0, 1), late = _lastAlong + _ride!.SpeedOut * since - depth;
         double shift = Math.Abs(late) < 60 ? late * (1 - ease * ease * (3 - 2 * ease)) : 0;
-        if (behind && depth + shift < 0)
+        // In the tunnel until the view is past the real opening. Where the ship came out a little further back than its trip had it and
+        // the view gets there within the ease, the end drawn nearer would go by first: let out there, the view had the exit's own back
+        // in front of it for a frame, the red of the dark passage filling the screen. So that end waits a hair ahead of the view until
+        // then (from past its end the tunnel would be drawn from the inside, filling the screen blue instead).
+        if (behind)
         {
+            shift = Math.Min(shift, -depth - Hair);
             _outSince = double.NaN;
             // The ship's nose sends a ripple over the surface, and the view is to see it running right up to the moment it goes through.
             // By this one clock alone: the server's word of the touch comes in the middle of it, and would start it over.

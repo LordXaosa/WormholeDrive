@@ -628,10 +628,13 @@ internal sealed class WormholeClient : IDisposable
     /// <summary>The streamers off the ship's furthest blocks at the back: deep in the tunnel, gone near its ends and out of it.</summary>
     private void Stream(double now, Vector3D eye, bool riding)
     {
+        // In a lane they hang on the trip's ship. Once it is moved out of the lane they go on hanging on the same one for as long as the
+        // view is still in the exit's tunnel, and fade there as the light comes: else they were gone from one frame to the next.
+        _trailed = !riding ? null : _leading != null || TransitLanes.LaneAt(eye) >= 0 ? _leading : _trailed;
         EffectSettings settings = _effects.Current;
         if (_streamers == null && (!riding || settings.Streamers <= 0 || FieldMaterial.Plain(settings)))
             return;
-        Entity? ship = riding && _leading is { } led && !led.Gone() ? led : null;
+        Entity? ship = riding && _trailed is { } led && !led.Gone() ? led : null;
         double wanted = riding && _ride is { } ride ? 1 - (ride.Lit ?? 1) : 0;
         try
         {
@@ -654,6 +657,8 @@ internal sealed class WormholeClient : IDisposable
     private Entity? _leading;
     private int _leadingLane = -1;
     private bool _alone;
+    /// <summary>The ship the streamers hang on: the leading one, kept past the move out of the lane while the ride lasts.</summary>
+    private Entity? _trailed;
 
     private double _tracedAt = double.NegativeInfinity;
 
@@ -753,6 +758,8 @@ internal sealed class WormholeClient : IDisposable
             if (_ride.ExitMouth is { } mine)
                 _ownExit = mine;
         }
+        else if (_ownExit >= 0 && !(_passing.TryGetValue(_ownExit, out var still) && now < still.Until))
+            _ownExit = -1; // the ride is over and the ship out of it: whoever comes out of it next (a station gate is used again and again) is someone else
         RideFrame frame = default;
         bool riding = _ride != null && _ride.Tick(now, eye, id => _mouths.GetValueOrDefault(id)?.View, out frame, LeadingShip(eye), _ownPlace.Find());
         MarkersAway(riding && _ride!.Inside && _effects.Current.HideMarkers, eye);
@@ -781,7 +788,9 @@ internal sealed class WormholeClient : IDisposable
         _fillsUntil = fills ? now + 1.5 : _fillsUntil;
         if (_tone != null || _ride != null || _mouths.Count > 0)
             (_tone ??= new ScreenTone()).Tick(_ride != null || _mouths.Count > 0, now < _fillsUntil);
-        if (_ahead is { } loaded && now > loaded.Until)
+        // (Never while the view is still in a lane: the server may hold the ship in there well past the trip's end, its exit still forming,
+        // another ship still coming out of it, or no room yet.)
+        if (_ahead is { } loaded && now > loaded.Until && TransitLanes.LaneAt(eye) < 0)
         {
             loaded.Place.Dispose();
             _ahead = null;
@@ -829,8 +838,10 @@ internal sealed class WormholeClient : IDisposable
                 _passingEffects.Passes(mouth.View.Stands, way, mouth.View.Radius, mouth.View.Room, eye, mouth.View.Aboard, _who.Passers(id));
             Trace(now, id, mouth, eye);
             mouth.View.Move(frame.Moved is { } moved && moved.Id == id ? (moved.Centre, moved.Scale) : null);
+            // While the player rides, the trip's mouths hum from where their ends are drawn in the lane (RideView.HeardAt), and every hum is
+            // placed against the view as drawn: so none stops dead or starts from nothing on the frames the ship is moved.
             if (mouth.Hum != null)
-                mouth.Hum.Place = mouth.View.Centre;
+                mouth.Hum.Place = _ride == null ? mouth.View.Centre : _sounds.AgainstView(_ride.HeardAt(id) ?? mouth.View.Centre, eye);
         }
         _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
         _passingEffects.Settle(_who.Hidden);

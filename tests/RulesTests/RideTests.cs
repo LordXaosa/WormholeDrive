@@ -9,7 +9,9 @@ namespace WormholeDrive.Tests;
 /// <summary>
 /// Flies whole trips through the plugin's own ride code, frame by frame, for views in every place on and round a ship, and
 /// checks what the player would see: never open space in a lane, and never a jump where there should be none.
+/// (In one collection with <see cref="SeamTests"/>: both read the tunnel the ride last made.)
 /// </summary>
+[Collection("Ride")]
 public class RideTests
 {
     private const double Dt = 1 / 60.0;

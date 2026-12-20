@@ -294,7 +294,8 @@ In the same folder. Read again within 3 seconds of saving; numbers out of range 
 - **The sound.** All synthesised (no recordings to license), and placed in the world at the wormhole, so you hear where
   it is. A vast, heavy hum that swells from silence as space strains, with groans like something enormous under load,
   the air sucked out into the rip and a horn blast, a huge low hit as the ring completes, distant thunder echoing now and
-  then while it holds, heavy discharges for the lightning, and a sagging collapse into an implosion as it closes.
+  then while it holds, heavy discharges for the lightning, and a sagging collapse into an implosion as it closes. In the
+  tunnel the hum of the mouth you went in by falls away behind you with it, and the exit's swells as it comes up ahead.
 
 ## Known limits
 

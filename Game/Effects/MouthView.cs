@@ -44,6 +44,8 @@ internal sealed class MouthView : IDisposable
     private readonly List<SpotLightEntity> _floods = new();
     private readonly float _behind;
     private readonly FlareDefinition? _flare;
+    private const double LightFade = 0.25;           // seconds its light takes to go or come back as the viewer passes into it or out
+    private double _lit = 1, _litAge = double.NaN;    // how much of its light is on, and at what age that was worked out
 
     /// <summary>Where it stands in the world.</summary>
     public Vector3D Stands { get; }
@@ -201,9 +203,14 @@ internal sealed class MouthView : IDisposable
         if (shrouds != _shrouds)
             _shroud.SetRenderFlagsState(RenderFlags.Visible, shrouds);
         _shrouds = shrouds;
-        // The light reaches about three times as far as the opening is wide, and blazes as it rips, strikes and pinches.
+        // The light reaches about three times as far as the opening is wide, and blazes as it rips, strikes and pinches. It is off
+        // while the viewer is inside it (the tunnel shows it from there), and goes and comes back over a moment, not from one frame to
+        // the next: else the ship and all round it went dark or lit up at once as the view passed the opening.
+        double since = double.IsNaN(_litAge) ? 0 : Math.Clamp(age - _litAge, 0, LightFade);
+        _litAge = age;
+        _lit = Math.Clamp(_lit + (_shown ? since : -since) / LightFade, 0, 1);
         float reach = 3f * radius * (float)Math.Max(0.15, Math.Min(1, MouthCycle.Reach(stage, _cycle.Seed)));
-        float strength = _shown ? (1f + 3f * flash) * (1f - 0.5f * dark) * MathF.Max(0f, _settings.LightStrength) : 0f;
+        float strength = (float)_lit * (1f + 3f * flash) * (1f - 0.5f * dark) * MathF.Max(0f, _settings.LightStrength);
         var colour = new ColorLinear(c[0] * c[0], c[1] * c[1], c[2] * c[2], 1f);
         float near = MathF.Min(reach, 20f);
         // (The flare is given every time: without it the light drops it.)

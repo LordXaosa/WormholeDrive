@@ -207,6 +207,13 @@ internal sealed class SoundBoard : IDisposable
         return _loaded[(name, inWorld, loop)] = sound;
     }
 
+    /// <summary>
+    /// Where to put a sound so that it is heard where it is against the view as drawn (<paramref name="eye"/>), whichever frame the game's
+    /// listener is still on. They are the same but on a frame the view is moved across the world with its ship: there the game may move
+    /// its listener a frame later, and a sound placed for the new place would be a world away for that frame and drop out.
+    /// </summary>
+    public Vector3D AgainstView(Vector3D place, Vector3D eye) => _manager == null ? place : place - eye + _listener(_manager).Position;
+
     /// <summary>Like the game does: the sound engine's listener stays at zero and sounds are placed relative to the game's.</summary>
     private void Put(Channel channel, Vector3D place)
     {
