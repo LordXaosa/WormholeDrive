@@ -80,6 +80,7 @@ public sealed class TransitLanes
 
     public bool TryTake(int lane) => lane is >= 0 and < Capacity && _taken.Add(lane);
     public void Release(int lane) => _taken.Remove(lane);
+    public bool Taken(int lane) => _taken.Contains(lane);
 
     public static Vector3D PositionOf(int lane) => Origin + Spacing * new Vector3D(lane % Side, lane / Side % Side, lane / (Side * Side));
 

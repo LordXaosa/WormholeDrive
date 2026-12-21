@@ -42,7 +42,7 @@ internal sealed class Trip(long id, Travellers group, int lane, Quaternion frame
     public bool Still { get; init; }
     public double TunnelRadius { get; init; }
     /// <summary>What it goes through in the dark passage; null in an ordinary tunnel.</summary>
-    public DarkPassage.Storm? Storm { get; init; }
+    public DarkPassage.Storm? Storm { get; set; }
     /// <summary>Half a ship, cut off as the wormhole shut on it: it rolls along with nobody's hand on it.</summary>
     public bool Wreck { get; init; }
     /// <summary>How the leading ship was turned as it was put in the lane, and where it is from the middle of everything.</summary>

@@ -19,7 +19,13 @@ internal sealed class ConfigFile
     private Task<Reading>? _reading;
     private Task<(int Generation, DateTime Stamp)>? _writing;
 
-    private sealed record Reading(int Generation, DateTime Stamp, WormholeConfig? Rules, List<string> Notes, string? Problem = null);
+    private sealed record Reading(int Generation, DateTime Stamp, WormholeConfig? Rules, List<string> Notes, string? Problem = null)
+    {
+        /// <summary>The rules as the file has them, not held in range, and the file's own text: what a change made in the game is written over.</summary>
+        public (WormholeConfig Rules, string Text)? File { get; init; }
+    }
+
+    private (WormholeConfig Rules, string Text)? _file;
 
     /// <summary>What is wrong with the file, in words for whoever runs the server. Told once for each time it is saved.</summary>
     public event Action<string>? Problem;
@@ -31,15 +37,30 @@ internal sealed class ConfigFile
     /// <summary>The rules the running world uses, for the parts of the plugin that aren't handed them.</summary>
     public static WormholeConfig Live { get; private set; } = new();
 
+    /// <summary>Whether this game runs a world whose rules have been read (single player, or the server itself).</summary>
+    public static bool Here { get; private set; }
+
+    /// <summary>The world closed.</summary>
+    public static void Gone() => Here = false;
+
     /// <summary>Changed from within the game: in force at once, and written down (off the game's thread).</summary>
     public void Change(WormholeConfig rules)
     {
+        WormholeConfig before = Current;
         Live = Current = rules.Sane();
         int generation = ++_generation;
-        string json = Current.ToJson(), path = _path;
+        // Only what was switched changes in the file: every other value stays as the admin typed it, also one the mod holds in range,
+        // and whatever it doesn't know stays too.
+        WormholeConfig written = _file is { } file ? SettingsText.Apply(file.Rules, before, rules, WormholeConfig.FileFormat) : Current;
+        string json = written.ToJson(), path = _path;
+        if (_file is { } had)
+        {
+            json = SettingsText.Keep(had.Text, json, SettingsText.Names(new WormholeConfig(), WormholeConfig.FileFormat));
+            _file = (written, json);
+        }
         _writing = Task.Run(() =>
         {
-            File.WriteAllText(path, json);
+            SafeFile.Write(path, json);
             return (generation, File.GetLastWriteTimeUtc(path));
         });
     }
@@ -86,6 +107,8 @@ internal sealed class ConfigFile
         if (reading.Rules == null)
             return false;
         Live = Current = reading.Rules;
+        _file = reading.File;
+        Here = true;
         return true;
     }
 
@@ -105,16 +128,28 @@ internal sealed class ConfigFile
             stamp = File.GetLastWriteTimeUtc(path);
             if (stamp == seen)
                 return new Reading(generation, seen, null, notes);
-            WormholeConfig rules = WormholeConfig.Parse(File.ReadAllText(path), out bool updated, out IReadOnlyList<string> wrong);
+            string text = File.ReadAllText(path);
+            WormholeConfig asWritten = WormholeConfig.AsWritten(text, out bool updated, out IReadOnlyList<string> wrong);
+            WormholeConfig rules = asWritten.Sane();
             notes.Add($"Rules read from {path}");
             string? problem = wrong.Count == 0 ? null : $"config.json: {string.Join("; ", wrong)}. Everything else in it counts. Mend it and save: it is read again at once.";
             if (updated && wrong.Count == 0) // (not while something in it is wrong: that would write over what was meant)
             {
-                File.WriteAllText(path, rules.ToJson());
-                stamp = File.GetLastWriteTimeUtc(path);
-                notes.Add("The rules file was from an older version: the new settings were added, and nothing in it was changed.");
+                // Written as the admin typed it (not as held in range), with what the mod doesn't know kept: only the new settings are added.
+                string again = SettingsText.Keep(text, asWritten.ToJson(), SettingsText.Names(new WormholeConfig(), WormholeConfig.FileFormat));
+                try
+                {
+                    SafeFile.Write(path, again);
+                    (text, stamp) = (again, File.GetLastWriteTimeUtc(path));
+                    notes.Add("The rules file was from an older version: the new settings were added, and nothing in it was changed.");
+                }
+                catch (Exception ex)
+                {
+                    // (Read-only, or locked: the rules in it count all the same, only the new settings aren't written in.)
+                    notes.Add($"The rules file is from an older version, but the new settings couldn't be written into it ({ex.Message}). The rules in it count all the same.");
+                }
             }
-            return new Reading(generation, stamp, rules, notes, problem);
+            return new Reading(generation, stamp, rules, notes, problem) { File = (asWritten, text) };
         }
         catch (System.Text.Json.JsonException ex)
         {

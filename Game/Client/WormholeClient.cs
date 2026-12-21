@@ -91,7 +91,7 @@ internal sealed class WormholeClient : IDisposable
     private (Landing Place, double Until)? _ahead;
     private RideView? _ride;
     private double _now;
-    private bool _greeted, _disposed, _answered;
+    private bool _greeted, _disposed, _answered, _versionTold;
     private double _soundsAt = double.NaN;
     private int _still;
     private double _askedAt = double.NegativeInfinity;
@@ -317,6 +317,7 @@ internal sealed class WormholeClient : IDisposable
         {
             Running.Remove(session);
             GateOutline.Clear();
+            ServerRules.Forget();
             leaving.Dispose();
         }
     }
@@ -461,7 +462,7 @@ internal sealed class WormholeClient : IDisposable
         _backdrop.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && OutsideView(id, m, eye));
         _rushing = _ride?.Rush ?? 0;
         _shipLights.Tick(Hooks.Flicker?.On == true ? _tearing : [], now);
-        _sounds.Dip(hush);
+        _sounds.Dip(_still > 3 ? 1f : hush); // (never held down through a pause)
         _screen.Rush(camera, _rushing, now, _effects.Current);
         _screen.Bump(camera, _rushing, now, _effects.Current);
         _screen.Tick(camera, seconds, _effects.Current);
@@ -537,7 +538,7 @@ internal sealed class WormholeClient : IDisposable
         }
         if (news == null)
             return;
-        if (news.V != News.Version)
+        if (news.V != News.Version && !_versionTold && (_versionTold = true))
             Log.Write($"The server runs another version of WormholeDrive (news {news.V}, this game {News.Version}): wormholes may look wrong.");
         if (news.Mouth is { } mouth)
             Show(mouth);
@@ -1022,15 +1023,25 @@ internal sealed class WormholeClient : IDisposable
     /// <summary>After a failed frame: the ship lights and the game's sound go back as they are.</summary>
     private void LetGo()
     {
-        try
+        // Each on its own: one that fails must not keep the others from going back.
+        void Back(Action work)
         {
-            _shipLights.Restore();
-            _sounds.Dip(1f);
+            try
+            {
+                work();
+            }
+            catch (Exception)
+            {
+                // (tried again next failed frame)
+            }
         }
-        catch (Exception)
-        {
-            // (tried again next frame)
-        }
+        Back(_shipLights.Restore);
+        Back(() => _sounds.Dip(1f));
+        Back(() => _tone?.Tick(show: false, hold: false));     // the eye: no longer held, nor darkened
+        Back(() => _tunnelLight?.Hide());                      // the sun and sky as they were
+        Back(() => Markers.Tell(false));                       // the markers back
+        Back(() => { _unseen.Settle(); _passingEffects.Settle(_unseen.Out); }); // nothing left out of the picture
+        Back(_screen.Dispose);                                 // the field of view, if it is still ours
     }
 
     /// <summary>
@@ -1046,9 +1057,9 @@ internal sealed class WormholeClient : IDisposable
         _darkAt = now;
         _darkNow += (float)Math.Clamp(target - _darkNow, -2 * dt, 2 * dt);
         // (For the log: does the game take it? 0.8.21 was tested with no change seen.)
-        if (_darkNow > 0.05f && now - _darkToldAt > 2)
+        if (_darkNow > 0.05f && now - _darkToldAt > 2 && Math.Abs(_darkNow - _darkTold) > 0.25f)
         {
-            _darkToldAt = now;
+            (_darkToldAt, _darkTold) = (now, _darkNow);
             Log.Write($"View: the world is drawn {_darkNow:0.00} stops darker near a wormhole (wanted {target:0.00}): {_tone?.Said}.");
         }
         return _darkNow;
@@ -1056,6 +1067,7 @@ internal sealed class WormholeClient : IDisposable
 
     private float _darkNow;
     private double _darkAt, _darkToldAt = double.NegativeInfinity;
+    private float _darkTold; // (said again only when it changed: a player parked by a gate would fill the log)
 
     private float DarkenTarget(double now, Vector3D eye, EffectSettings settings)
     {

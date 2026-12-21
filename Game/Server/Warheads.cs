@@ -26,7 +26,9 @@ internal sealed class Warheads(Session session, Blasts blasts)
     }
 
     private const double LookEvery = 0.25, Fuse = 0.3, Near = 25;
-    private static readonly MethodInfo? GoOff = typeof(ExplosiveBlockComponent).GetMethod("DestroyAndExplode", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    // (The one with the fewest parameters, without throwing if a patch adds another: else the whole server side would stop.)
+    private static readonly MethodInfo? GoOff = typeof(ExplosiveBlockComponent).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+        .Where(m => m.Name == "DestroyAndExplode" && m.GetParameters().Length == 0).FirstOrDefault();
     private readonly Dictionary<Entity, Seen> _seen = new();
     private double _lookedAt;
 

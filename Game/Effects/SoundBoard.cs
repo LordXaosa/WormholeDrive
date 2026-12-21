@@ -13,11 +13,26 @@ namespace WormholeDrive.Game.Effects;
 /// </summary>
 internal sealed class SoundBoard : IDisposable
 {
-    private static readonly Type ManagerType = Type.GetType("Keen.VRage.Audio.AudioManager, VRage.Audio") ?? throw new MissingMemberException("AudioManager");
+    // (Looked up without throwing: a game patch that moved them leaves wormholes silent, not the whole effect switched off.)
+    private static readonly Type? ManagerType = Type.GetType("Keen.VRage.Audio.AudioManager, VRage.Audio");
+    private static readonly AccessTools.FieldRef<object, WorldTransform>? ListenerField = FindListener();
+
+    private static AccessTools.FieldRef<object, WorldTransform>? FindListener()
+    {
+        try
+        {
+            return ManagerType == null ? null : AccessTools.FieldRefAccess<object, WorldTransform>(AccessTools.Field(ManagerType, "<ListenerTransform>k__BackingField"));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Where the game hears from; the middle of the world if this game hides it (sounds are then placed from there).</summary>
+    private WorldTransform Listener() => ListenerField != null && _manager != null ? ListenerField(_manager) : new WorldTransform(Vector3D.Zero, Quaternion.Identity);
 
     private readonly string _folder;
-    private readonly AccessTools.FieldRef<object, WorldTransform> _listener =
-        AccessTools.FieldRefAccess<object, WorldTransform>(AccessTools.Field(ManagerType, "<ListenerTransform>k__BackingField"));
     private readonly Dictionary<(string Name, bool InWorld, bool Loop), Sound> _loaded = new();
     private readonly List<Voice> _voices = new();
     private object? _manager;
@@ -108,7 +123,7 @@ internal sealed class SoundBoard : IDisposable
         float near = 1f;
         if (voice.Place is { } place)
         {
-            Vector3D seen = WorldTransform.GetRelativeTransform(new WorldTransform(place), _listener(_manager!)).Position;
+            Vector3D seen = WorldTransform.GetRelativeTransform(new WorldTransform(place), Listener()).Position;
             if (voice.Placed)
                 voice.Event.set3DAttributes(new FMOD.ATTRIBUTES_3D
                 {
@@ -175,14 +190,15 @@ internal sealed class SoundBoard : IDisposable
 
     private void Connect()
     {
-        object manager = AccessTools.Property(typeof(DisposableSingleton<>).MakeGenericType(ManagerType), "Instance").GetValue(null)
+        Type kind = ManagerType ?? throw new InvalidOperationException("this game keeps its sound engine where we can't find it");
+        object manager = AccessTools.Property(typeof(DisposableSingleton<>).MakeGenericType(kind), "Instance").GetValue(null)
             ?? throw new InvalidOperationException("the game has no sound running");
         // The game rebuilds its sound engine when the audio device changes: everything we hold is then dead.
         if (ReferenceEquals(manager, _manager) && _core.hasHandle() && _core.getVersion(out _) == RESULT.OK && _effects.getNumChannels(out _) == RESULT.OK)
             return;
         Forget();
         _manager = manager;
-        _studio = (FMOD.Studio.System)AccessTools.Field(ManagerType, "_system").GetValue(manager)!;
+        _studio = (FMOD.Studio.System)AccessTools.Field(kind, "_system").GetValue(manager)!;
         Check(_studio.getCoreSystem(out _core));
         Check(_studio.getBus("bus:/SFX", out _bus));
         // Locked once already (an earlier connect, before the game rebuilt the group it hands out): that is fine, it only
@@ -212,12 +228,12 @@ internal sealed class SoundBoard : IDisposable
     /// listener is still on. They are the same but on a frame the view is moved across the world with its ship: there the game may move
     /// its listener a frame later, and a sound placed for the new place would be a world away for that frame and drop out.
     /// </summary>
-    public Vector3D AgainstView(Vector3D place, Vector3D eye) => _manager == null ? place : place - eye + _listener(_manager).Position;
+    public Vector3D AgainstView(Vector3D place, Vector3D eye) => _manager == null || ListenerField == null ? place : place - eye + Listener().Position;
 
     /// <summary>Like the game does: the sound engine's listener stays at zero and sounds are placed relative to the game's.</summary>
     private void Put(Channel channel, Vector3D place)
     {
-        Vector3D seen = WorldTransform.GetRelativeTransform(new WorldTransform(place), _listener(_manager!)).Position;
+        Vector3D seen = WorldTransform.GetRelativeTransform(new WorldTransform(place), Listener()).Position;
         var position = new VECTOR { x = (float)seen.X, y = (float)seen.Y, z = (float)seen.Z };
         var still = new VECTOR(); // no doppler: a ship leaving a wormhole would shriek
         channel.set3DAttributes(ref position, ref still);

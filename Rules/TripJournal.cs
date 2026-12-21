@@ -45,6 +45,9 @@ public sealed class TripJournal
 
     public TripEnd? EndOf(int lane) => _ends.GetValueOrDefault(lane);
 
+    /// <summary>The lanes it has notes for.</summary>
+    public IReadOnlyCollection<int> Lanes => _ends.Keys.ToList();
+
     /// <summary>A journal that has already read its side file, if one is there. For standalone use and for the side-file tests.</summary>
     public static TripJournal Read(string file)
     {
@@ -108,6 +111,21 @@ public sealed class TripJournal
     {
         _ends[lane] = end;
         NextLane = nextLane;
+        Save();
+    }
+
+    /// <summary>
+    /// A lane nobody is in any more: its note goes. Else every lane ever used stays in every save, and something that drifts into an
+    /// old lane later would be sent out at that lane's old exit.
+    /// </summary>
+    public void Forget(int lane)
+    {
+        if (_ends.Remove(lane))
+            Save();
+    }
+
+    private void Save()
+    {
         if (!_eager)
             return; // the world save holds the journal now; nothing to write at trip start
         string temp = _file + ".tmp";

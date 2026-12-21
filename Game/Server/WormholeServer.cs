@@ -250,7 +250,8 @@ internal sealed class WormholeServer
             if (!_paneled.TryGetValue(drive, out double at) || drive.Changed || now - at > (drive.Watched ? Rules.PanelCheckSeconds : 5))
                 Guard("panel", () =>
                 {
-                    _paneled[drive] = now;
+                    // (The first time at a random moment of the next five seconds: not all of them in the same frame, every time.)
+                    _paneled[drive] = _paneled.ContainsKey(drive) ? now : now - 5 * Seeds.NextDouble();
                     if (drive.Changed || drive.Watched)
                         drive.NeededKwh = Needed(drive);
                     drive.Changed = false;

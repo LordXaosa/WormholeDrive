@@ -48,9 +48,17 @@ internal sealed class EffectsFile
                 Complain($"effects.json: {string.Join("; ", wrong)}. Everything else in it counts.");
             else if (NewSettings.MissingFrom(text, SettingNotes.Effects))
             {
-                // From before there was as much to set: the new settings are written in beside what the player has chosen.
-                File.WriteAllText(_path, read.ToJson(Format));
-                _seen = File.GetLastWriteTimeUtc(_path);
+                // From before there was as much to set: the new settings are written in beside what the player has chosen (as typed,
+                // and with whatever the mod doesn't know kept). If the file can't be written, what is in it counts all the same.
+                try
+                {
+                    SafeFile.Write(_path, SettingsText.Keep(text, read.ToJson(Format), SettingsText.Names(new EffectSettings(), Format)));
+                    _seen = File.GetLastWriteTimeUtc(_path);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"effects.json is from an older version, but the new settings couldn't be written into it ({ex.Message}). What is in it counts all the same.");
+                }
             }
             Current = read.Sane();
             return !first;

@@ -262,7 +262,17 @@ public sealed record WormholeConfig
     /// the mod's own default has changed since: nobody can tell whether it was left like that on purpose.</param>
     /// <param name="wrong">Settings whose value makes no sense, and what is wrong with them: those are at their defaults, all the others count.</param>
     /// <exception cref="JsonException">It can't be read at all (a comma or a quote is missing): nothing of it counts.</exception>
-    public static WormholeConfig Parse(string json, out bool updated, out IReadOnlyList<string> wrong)
+    public static WormholeConfig Parse(string json, out bool updated, out IReadOnlyList<string> wrong) => AsWritten(json, out updated, out wrong).Sane();
+
+    /// <summary>The JSON format the file is written in (for SettingsText).</summary>
+    public static JsonSerializerOptions FileFormat => Format;
+
+    /// <summary>
+    /// The rules as the file has them, not yet held in range (<see cref="Sane"/>): what an update writes back, so that no value the
+    /// server's admin typed is changed in the file, even one the mod can't use as it is. Its version is the newest, or the file's own
+    /// if that is newer still.
+    /// </summary>
+    public static WormholeConfig AsWritten(string json, out bool updated, out IReadOnlyList<string> wrong)
     {
         WormholeConfig read = LenientJson.Read<WormholeConfig>(json, Format, out wrong);
         using JsonDocument text = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
@@ -271,15 +281,23 @@ public sealed record WormholeConfig
             foreach (JsonProperty p in text.RootElement.EnumerateObject())
                 if (p.Name.Equals(nameof(FileVersion), StringComparison.OrdinalIgnoreCase) && p.Value.TryGetInt32(out int version))
                     from = version;
-        updated = text.RootElement.ValueKind == JsonValueKind.Object && from < Newest;
+        // (Also whenever a setting is missing: a version that added one and forgot to say so still has it written in.)
+        updated = text.RootElement.ValueKind == JsonValueKind.Object && (from < Newest || NewSettings.MissingFrom(json, SettingNotes.Config));
         // (What the test buttons used to go by.)
         if (updated && from < 7 && text.RootElement.TryGetProperty("InstantCharge", out JsonElement instant) && instant.ValueKind == JsonValueKind.True)
             read = read with { Debug = true };
         // (A world whose gates stand already isn't made to cool them from one day to the next: that is for its admin to switch on.)
         if (updated && from < 15 && !text.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(StationCooling), StringComparison.OrdinalIgnoreCase)) && text.RootElement.EnumerateObject().Any(p => p.Name.Equals(nameof(FileVersion), StringComparison.OrdinalIgnoreCase)))
             read = read with { StationCooling = false };
-        return read.Sane();
+        // Until 0.8.20 DarkDamage was how much of a ship the dark passage costs. A server that set its own keeps it, as both ends of
+        // the range that took its place; one left at the old 0.5 gets the new range.
+        if (updated && from < 19 && text.RootElement.ValueKind == JsonValueKind.Object && !Has(text.RootElement, nameof(DarkDamageLeast)) && !Has(text.RootElement, nameof(DarkDamageMost))
+            && Has(text.RootElement, nameof(DarkDamage)) && read.DarkDamage > 0 && Math.Abs(read.DarkDamage - 0.5) > 1e-9)
+            read = read with { DarkDamageLeast = read.DarkDamage, DarkDamageMost = read.DarkDamage };
+        return read with { FileVersion = Math.Max(from, Newest) };
     }
+
+    private static bool Has(JsonElement file, string name) => file.EnumerateObject().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     private const string Intro = """
         WormholeDrive: the rules of this world.

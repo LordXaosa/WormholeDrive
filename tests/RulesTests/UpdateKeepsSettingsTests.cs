@@ -88,4 +88,68 @@ public class UpdateKeepsSettingsTests
         Assert.Equal(once, WormholeConfig.Parse(once, out bool again).ToJson());
         Assert.False(again);
     }
+    /// <summary>Audit, 21 Dec: an update wrote values back as the mod holds them in range, not as the admin typed them.</summary>
+    [Fact]
+    public void Values_the_mod_holds_in_range_are_still_written_as_typed()
+    {
+        const string file = """{ "FileVersion": 18, "CruiseSpeed": 250, "ShipMaxKm": 500000, "Cooling": "water", "DarkDamageLeast": 0.7, "DarkDamageMost": 0.2 }""";
+        WormholeConfig asWritten = WormholeConfig.AsWritten(file, out bool updated, out _);
+        Assert.True(updated);
+        JsonObject after = Object(asWritten.ToJson());
+        Assert.Equal((250.0, 500000.0, "water", 0.7, 0.2), ((double)after["CruiseSpeed"]!, (double)after["ShipMaxKm"]!, (string)after["Cooling"]!, (double)after["DarkDamageLeast"]!, (double)after["DarkDamageMost"]!));
+        Assert.Equal(new WormholeConfig().FileVersion, (int)after["FileVersion"]!);
+        WormholeConfig inUse = asWritten.Sane(); // (in use they are held in range)
+        Assert.True(inUse.DarkDamageLeast <= inUse.DarkDamageMost);
+    }
+
+    [Fact]
+    public void A_setting_the_mod_does_not_know_is_kept_in_the_file()
+    {
+        const string file = """{ "FileVersion": 18, "ShipMaxKms": 9000, "CruiseSpeed": 80 }""";
+        WormholeConfig asWritten = WormholeConfig.AsWritten(file, out _, out _);
+        string again = SettingsText.Keep(file, asWritten.ToJson(), SettingsText.Names(new WormholeConfig(), WormholeConfig.FileFormat));
+        JsonObject after = Object(again);
+        Assert.Equal(9000.0, (double)after["ShipMaxKms"]!);
+        Assert.Equal(80.0, (double)after["CruiseSpeed"]!);
+    }
+
+    [Fact]
+    public void A_file_missing_a_setting_is_written_again_whatever_its_version_says()
+    {
+        JsonObject full = Object(new WormholeConfig().ToJson());
+        WormholeConfig.AsWritten(full.ToJsonString(), out bool whole, out _);
+        Assert.False(whole);
+        full.Remove("ShipsSway");
+        WormholeConfig.AsWritten(full.ToJsonString(), out bool missing, out _);
+        Assert.True(missing);
+    }
+
+    /// <summary>Until 0.8.20 DarkDamage was how much a trip costs: a server that set its own keeps it as both ends of the new range.</summary>
+    [Theory]
+    [InlineData(0.2, 0.2, 0.2)]
+    [InlineData(0.9, 0.9, 0.9)]
+    [InlineData(0.5, 0.1, 0.6)] // (left at the old default: the new range)
+    public void A_dark_damage_set_before_the_range_keeps_what_it_meant(double old, double least, double most)
+    {
+        WormholeConfig rules = WormholeConfig.Parse($$"""{ "FileVersion": 18, "DarkDamage": {{old.ToString(System.Globalization.CultureInfo.InvariantCulture)}} }""");
+        Assert.Equal((least, most), (rules.DarkDamageLeast, rules.DarkDamageMost));
+    }
+
+    [Fact]
+    public void A_switch_in_the_game_changes_only_that_setting_in_the_file()
+    {
+        WormholeConfig asWritten = WormholeConfig.AsWritten("""{ "FileVersion": 19, "CruiseSpeed": 250, "Debug": false }""", out _, out _);
+        WormholeConfig inUse = asWritten.Sane();
+        WormholeConfig switched = inUse with { Debug = true };
+        WormholeConfig written = SettingsText.Apply(asWritten, inUse, switched, WormholeConfig.FileFormat);
+        Assert.Equal((250.0, true), (written.CruiseSpeed, written.Debug));
+    }
+    [Fact]
+    public void A_setting_written_twice_does_not_stop_the_update()
+    {
+        const string file = """{ "FileVersion": 18, "CruiseSpeed": 80, "CruiseSpeed": 90, "Zed": 1, "Zed": 5 }""";
+        WormholeConfig asWritten = WormholeConfig.AsWritten(file, out _, out _);
+        JsonObject after = Object(SettingsText.Keep(file, asWritten.ToJson(), SettingsText.Names(new WormholeConfig(), WormholeConfig.FileFormat)));
+        Assert.Equal((90.0, 5.0), ((double)after["CruiseSpeed"]!, (double)after["Zed"]!));
+    }
 }

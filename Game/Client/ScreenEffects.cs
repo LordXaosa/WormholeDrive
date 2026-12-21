@@ -12,7 +12,23 @@ namespace WormholeDrive.Game.Client;
 /// <summary>What happens to the player's view: a breath of blue light and a kick wider as it passes a mouth, and a shake when one tears open nearby.</summary>
 internal sealed class ScreenEffects : IDisposable
 {
-    private static readonly HarmonyLib.AccessTools.FieldRef<CameraComponent, float?> CustomFov = HarmonyLib.AccessTools.FieldRefAccess<CameraComponent, float?>("_customFov");
+    // (Without throwing: a game patch that renamed it only loses the view's widening, not the whole effect.)
+    private static readonly HarmonyLib.AccessTools.FieldRef<CameraComponent, float?>? CustomFovField = FindFov();
+
+    private static HarmonyLib.AccessTools.FieldRef<CameraComponent, float?>? FindFov()
+    {
+        try
+        {
+            return HarmonyLib.AccessTools.FieldRefAccess<CameraComponent, float?>("_customFov");
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The field of view something has set, ours or another's; and, if this game hides it, one that looks set by another, so ours is never used.</summary>
+    private static float? CustomFov(CameraComponent camera) => CustomFovField != null ? CustomFovField(camera) : float.NaN;
     private CameraComponent? _stretched;
     private const float Wide = 0.55f; // of the widest kick, all the way through the tunnel: speed is felt at the edges of the view
     private float _flash, _flashing, _stretch, _kick, _rush;
@@ -115,7 +131,8 @@ internal sealed class ScreenEffects : IDisposable
         if (_flash <= 0.002f)
             return;
         _flashing += (_flash - _flashing) * (_cut ? 1f : 1f - MathF.Exp(-(float)seconds / 0.12f));
-        float alpha = _flashing * settings.Flash * (_cut ? 0.6f : 0.05f);
+        // (Never above 1: the game asserts on a colour out of range, and Flash may be set as high as 2.)
+        float alpha = Math.Clamp(_flashing * settings.Flash * (_cut ? 0.6f : 0.05f), 0f, 1f);
         _flash *= MathF.Exp(-(float)seconds / (_cut ? 0.35f : 0.5f));
         using ImmediateDrawBatch batch = RenderEngineComponent.Instance.RenderContracts.GetUISystem().CreateImmediateMainViewBatch(40, "WormholeFlash");
         Vector2I size = camera.Resolution;

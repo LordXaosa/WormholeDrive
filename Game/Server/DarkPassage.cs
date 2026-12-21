@@ -39,6 +39,8 @@ internal sealed class DarkPassage(Session session, ServerNews news)
         public int Next { get; set; }
         public double NextAt { get; set; } = double.NaN;
         public double Lost { get; set; }
+        /// <summary>For a trip taken up again from a save: the share it had lost by then, by plan. What it may lose is counted on from there, of what is left.</summary>
+        public double Before { get; set; }
         public double LookedAt { get; set; } = double.NegativeInfinity;
         public List<CubeBlockComponent> Hull { get; set; } = [];
         public int OnHull { get; set; }
@@ -82,7 +84,8 @@ internal sealed class DarkPassage(Session session, ServerNews news)
             return;
         double reach = _blast!.ExplosionRadius * storm.Ordeal.Reach, wave = reach * _blast.BlastWaveCoefficient;
         List<Vector3D> people = trip.Group.People.Select(p => p.Data.GetWorldTransform().Position).ToList();
-        bool hit = storm.Lost < storm.Ordeal.MayBeLost(t) && storm.Hull.Count > 0;
+        double may = storm.Before <= 0 ? storm.Ordeal.MayBeLost(t) : (storm.Ordeal.MayBeLost(t) - storm.Before) / Math.Max(1e-6, 1 - storm.Before);
+        bool hit = storm.Lost < may && storm.Hull.Count > 0;
         Vector3D middle = trip.Group.Root.Data.GetWorldTransform().Position, at = default;
         if (hit)
         {

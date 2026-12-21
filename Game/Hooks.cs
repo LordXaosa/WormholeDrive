@@ -253,8 +253,20 @@ internal static class Hooks
             ClientHooks.EffectStarted(__result, localTransform);
     }
 
-    private static readonly Func<SessionComponent, Session?>? SessionOf =
-        AccessTools.PropertyGetter(typeof(SessionComponent), "Session")?.CreateDelegate<Func<SessionComponent, Session?>>();
+    private static readonly Func<SessionComponent, Session?>? SessionOf = FindSessionOf();
+
+    /// <summary>(Without throwing: a changed getter costs only the clean-up as a world closes, not every feature.)</summary>
+    private static Func<SessionComponent, Session?>? FindSessionOf()
+    {
+        try
+        {
+            return AccessTools.PropertyGetter(typeof(SessionComponent), "Session")?.CreateDelegate<Func<SessionComponent, Session?>>();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     /// <summary>As a world session starts closing, so what was drawn for it is let go while the renderer still knows it.</summary>
     private static void AfterComponentUnloaded(SessionComponent __instance)

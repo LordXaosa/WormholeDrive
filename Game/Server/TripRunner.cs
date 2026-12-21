@@ -254,9 +254,12 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
 
     /// <summary>Those whose tunnel a newcomer shares. Nobody, if it is their own: the first one in, or the tunnel has flown on for so long that another is dug.</summary>
     private List<Trip> InTunnel(Travellers group, Mouth mouth, WormholeConfig rules, double seconds, double now) =>
-        _trips.Where(t => t.Hole == mouth.Hole && t.EntranceId == mouth.Key && t.Stage != TripStage.Done && TransitLanes.MayJoin(t.Cruise, now - t.TunnelSince, seconds)
-                && Sharing.Together(rules.TunnelSharing, GateLinks.Allied(session, t.Group.Root, group.Root)))
-            .GroupBy(t => t.Lane).OrderByDescending(l => l.First().TunnelSince).FirstOrDefault()?.ToList() ?? []; // (two who may not share, each with friends of their own: then one lane of them)
+        _trips.Where(t => t.Hole == mouth.Hole && t.EntranceId == mouth.Key && t.Stage != TripStage.Done && TransitLanes.MayJoin(t.Cruise, now - t.TunnelSince, seconds))
+            .GroupBy(t => t.Lane)
+            // Only a tunnel every ship in which it may share: one that is no longer allied (it changed hands on the way) would be left out
+            // of where the newcomer is placed, and the two would stand in the same spot.
+            .Where(l => _trips.Where(o => o.Lane == l.Key && o.Stage != TripStage.Done).All(o => Sharing.Together(rules.TunnelSharing, GateLinks.Allied(session, o.Group.Root, group.Root))))
+            .OrderByDescending(l => l.First().TunnelSince).FirstOrDefault()?.ToList() ?? []; // (two who may not share, each with friends of their own: then one lane of them)
 
     public void Tick(double now, double seconds)
     {
@@ -623,6 +626,10 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         // In the same moment: a single step of the world in there as something solid would cost it most of its speed.
         if (trip.ExitMouth is { } through && Emerges(trip))
             untouched.Let(through.Key, trip.Group.Members, now);
+        else
+            // Out anywhere else (steered out, thrown out of the dark passage, rescued): where no room was found it may stand in rock
+            // or a ship. It passes through it until it is clear, as out of a mouth, never shoved out of it by the game.
+            untouched.Let(TransitLanes.PassageOf(trip.Lane), trip.Group.Members, now);
         trip.Group.Leave(adrift);
         _carried.UnionWith(trip.Group.ReleaseTheFloating());   // no tether to the ship once they are out (but for those out of the game)
         if (trip.Wreck && trip.Group.Root.Data.TryGet<RigidBodyData>(out RigidBodyData rolls))
@@ -749,6 +756,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         // First of all, every time: what a game saved before 0.8.18 left in the old lanes goes to the same lanes in the new place
         // (also whoever comes back into the game later, standing out there).
         _laneCheck.MoveFromOldLanes(lane => journal.EndOf(lane) != null);
+        ForgetEmptyLanes();
         if (!_spawnsPrevented)
         {
             _spawnsPrevented = true;
@@ -777,11 +785,52 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             }
             if (!_lanes.TryTake(lane))
                 continue;
+            try
+            {
+                RescueIn(rules, lane, end, e, at, now, busy);
+            }
+            catch (Exception ex)
+            {
+                // (Else the lane would stay taken, and whoever is in it there for good. Its note stays: it is needed to bring them out.)
+                _lanes.Release(lane);
+                _blocked.Remove(lane);
+                Log.Write($"Those stranded in lane {lane} couldn't be brought out this time, tried again shortly: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The notes of lanes nobody is in any more go: else every lane ever used stays in every save, and something that drifts into an old
+    /// lane later would be sent out at that lane's old exit. Only once a look finds nothing at all in it: whoever was left behind there
+    /// (crew of a ship blown apart, a player who was away) still needs it to be brought out.
+    /// </summary>
+    private void ForgetEmptyLanes()
+    {
+        var used = _trips.Select(t => t.Lane).ToHashSet();
+        foreach (Entity e in session.GetEntitiesOfType<CubeGridComponent>().Concat(session.GetEntitiesOfType<CharacterComponent>()).ToList())
+            if (!e.Gone() && e.Data.TryGet<WorldTransform>(out WorldTransform at) && TransitLanes.LaneAt(at.Position) is var lane and >= 0)
+                used.Add(lane);
+        foreach (int lane in journal.Lanes.Where(l => !used.Contains(l) && !_lanes.Taken(l)).ToList())
+            try
+            {
+                journal.Forget(lane);
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"Lane {lane}: its note couldn't be taken out of the journal ({ex.Message}). It is tried again later.");
+                return;
+            }
+    }
+
+    /// <summary>Brings those stranded in a lane out: on with their saved trip if it can tell, else straight out at their exit.</summary>
+    private void RescueIn(WormholeConfig rules, int lane, TripEnd end, Entity e, WorldTransform at, double now, HashSet<int> busy)
+    {
+        {
             if (GoOn(rules, lane, end, now))
             {
                 busy.Add(lane);
                 Reblock(lane);
-                continue;
+                return;
             }
             Travellers group = Travellers.Gather(session, e);
             group.TakeAlong(session, lane);
@@ -856,6 +905,16 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                     Voyage = new Voyage(JumpPath.Between(entrance.Door.Centre, exit.Door.Centre), started, double.MaxValue, note.Seconds, note.Dark && !rules.DarkSteering ? double.PositiveInfinity : rules.GraceSeconds, rules.SteerHoldSeconds),
                     Hole = exit.Hole, ExitMouth = exit, HalfLength = size.HalfLength, Width = size.Width,
                 };
+                // The dark passage goes on where it was: its strikes still to come come, those gone by don't come again (else saving and
+                // loading in there would spare a ship its damage).
+                if (note.Dark && rules.DarkDamage > 0 && ship1 && !note.Wreck)
+                {
+                    DarkPassage.Storm storm = _dark.Gather(group, 2 * size.HalfLength, note.Seconds, DarkShare(rules));
+                    while (storm.Next < storm.Ordeal.Blasts && storm.Ordeal.When(storm.Next, 0.5) < elapsed)
+                        storm.Next++;
+                    storm.Before = storm.Ordeal.MayBeLost(elapsed); // (its hull now is what was left: no catching up past what the trip may cost)
+                    trip.Storm = storm;
+                }
                 exit.Hole.Riding++;
                 _trips.Add(trip);
                 crew.Moved(now);
