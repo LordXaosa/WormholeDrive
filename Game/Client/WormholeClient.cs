@@ -71,6 +71,7 @@ internal sealed class WormholeClient : IDisposable
     /// <summary>The mouth whose tunnel the player's eyes are in this frame, out in the world; null while they aren't.</summary>
     private long? _inside;
     private readonly OwnPassage _ownPassage;
+    private readonly BodyWatch _bodyWatch = new(); // (#86: how the player's body is drawn after a trip, for the log)
     private readonly OwnPlace _ownPlace;
     private FieldMaterial? _darkMaterial;
     private MouthMaterials? _mouthMaterials;
@@ -159,6 +160,7 @@ internal sealed class WormholeClient : IDisposable
         bool moved = _lock.MovedAt != before;
         if (moved)
         {
+            _bodyWatch.Moved(now);
             (_lockTold, _movedWithShip, _carried, _timing) = (false, true, 0, "");
             Carry(ship, Quaternion.Normalize(at.Orientation * Quaternion.Inverse(was)), at.Orientation);
         }
@@ -918,6 +920,7 @@ internal sealed class WormholeClient : IDisposable
             _ownPassage.Tick(own.Key, Vector3D.Dot(eye - through.Stands, through.Backwards ? -through.Inwards : through.Inwards), _followed, now);
         else
             _ownPassage.Tick(null, 0, _followed, now);
+        _bodyWatch.Tick(_followed, now);
         if (frame.Crossed || frame.Cut)
         {
             _sounds.Play("pass", null, 0.9f * _effects.Current.Volume);
