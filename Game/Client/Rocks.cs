@@ -65,7 +65,9 @@ internal sealed class Rocks(Solids solids, Unseen unseen)
         if (e.TryGet<VoxelPlanetComponent>() != null || e.TryGet<VoxelStorageComponentBase>() is not { Storage: { } storage } rock)
             return false; // (no opening stands in a planet's gravity)
         (double wide, double far) = Box(radius);
-        WorldTransform corner = rock.ComputeCenteredTransform();
+        WorldTransform corner;
+        try { corner = rock.ComputeCenteredTransform(); }
+        catch (NullReferenceException) { return false; } // (a rock the game is taking away this frame has no place left to stand in)
         Vector3D size = (Vector3D)storage.Size * rock.VoxelSize, middle = WorldTransform.Transform(size / 2, in corner) - opening;
         if ((middle - way * Math.Clamp(Vector3D.Dot(middle, way), 0, far)).Length() > 2 * wide + size.Length() / 2)
             return false;
