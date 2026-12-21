@@ -106,4 +106,40 @@ public class TunnelRouteTests
     [InlineData(0, 1), InlineData(0.38, 1), InlineData(0.75, 0), InlineData(1, 0), InlineData(1.9, 0), InlineData(2.2, 0)]
     public void It_begins_dark_and_only_begins_so(double stage, double dark) =>
         Assert.Equal(dark, MouthCycle.Dark(stage), 6);
+
+    /// <summary>
+    /// With the web on, forks well before the end are hard turns; every one of them has straightened out again long before the exit can be seen,
+    /// on a trip of any length: then the view looks straight down the tunnel at the exit, and the sky drawn in it lines up (Rules/FarSky.cs).
+    /// </summary>
+    [Fact]
+    public void Every_hard_turn_is_over_long_before_the_exit_shows()
+    {
+        int turns = 0;
+        for (double seconds = 1; seconds <= TunnelRoute.LongestPath / TunnelRoute.Speed; seconds += 0.25)
+        {
+            int stretches = TunnelRoute.Stretches(seconds);
+            for (int stretch = 0; stretch < stretches; stretch++)
+            {
+                if (!TunnelRoute.HardTurn(stretch, stretches))
+                    continue;
+                turns++;
+                double straight = (stretch + 0.5) * TunnelRoute.Stretch + TunnelRoute.TurnSettled, exitShows = seconds * TunnelRoute.Speed - TunnelRoute.Reach;
+                Assert.True(exitShows - straight >= 4 * TunnelRoute.Speed, $"{seconds} s: the turn in stretch {stretch} straightens out {exitShows - straight:0.0} radii before the exit shows");
+            }
+        }
+        Assert.True(turns > 0);
+        // Only forks turn, and the first trips long enough for one have it in the first fork (stretch 2), the twelve-second mark.
+        Assert.False(TunnelRoute.HardTurn(1, 63));
+        Assert.False(TunnelRoute.HardTurn(3, 63));
+        Assert.True(TunnelRoute.HardTurn(2, 6));
+        Assert.False(TunnelRoute.HardTurn(2, 5));
+        Assert.True(TunnelRoute.HardTurn(8, 12));
+        Assert.False(TunnelRoute.HardTurn(8, 11));
+    }
+
+    [Theory]
+    [InlineData(true, 1f, 1f), InlineData(true, 0f, 0f), InlineData(true, 2f, 2f), InlineData(true, 3.5f, 2f), InlineData(true, -1f, 0f),
+     InlineData(true, float.NaN, 0f), InlineData(false, 1f, 0f), InlineData(false, 2f, 0f)]
+    public void The_tunnel_is_told_how_much_of_the_web_to_draw(bool branches, float strength, float told) =>
+        Assert.Equal(told, TunnelRoute.Web(branches, strength));
 }

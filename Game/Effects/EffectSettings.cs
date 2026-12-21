@@ -11,6 +11,13 @@ public sealed class EffectSettings
     public float HullLight { get; set; } = 1f;
     /// <summary>The faint streamers of wind off the back corners of your ship in the tunnel, 0 to 3. 0 turns them off.</summary>
     public float Streamers { get; set; } = 1f;
+    /// <summary>
+    /// The tunnel as one strand of a web: side branches open in its walls, now and then the ride banks hard into one, and rings and
+    /// threads of the same glowing gas drift past in the warped space beyond the walls. false draws the tunnel as it was without them.
+    /// </summary>
+    public bool TunnelBranches { get; set; } = true; // (on as it comes, to be seen: the operator, 21 Dec)
+    /// <summary>How much of that web shows, 0 to 2: how many branches and rings, and how bright. 0 is the same as TunnelBranches false.</summary>
+    public float TunnelWeb { get; set; } = 1f;
     /// <summary>0 turns the lights that mouths cast off.</summary>
     public float LightStrength { get; set; } = 1f;
     public float Volume { get; set; } = 1f;
@@ -35,7 +42,7 @@ public sealed class EffectSettings
     /// <summary>How far from a wormhole's opening the darkening begins, in its radii (1 to 50).</summary>
     public float DarkenFrom { get; set; } = 6f;
     /// <summary>How much of the light is gone at its horizon, 0 to 0.9.</summary>
-    public float DarkenMost { get; set; } = 0.6f;
+    public float DarkenMost { get; set; } = 0.8f; // (0.6 was too little to notice: the operator, 21 Dec)
     /// <summary>A hush before a wormhole tears open nearby: the game's other sounds dip for half a second, then its crack breaks it.</summary>
     public bool SilenceBeforeTear { get; set; } = true;
     /// <summary>The lights of ships near a wormhole flicker and dim as it tears open (if its drive's panel allows it). false keeps them steady on this PC.</summary>
@@ -78,6 +85,7 @@ public sealed class EffectSettings
         TunnelGlow = In(TunnelGlow, 0, 10, d.TunnelGlow);
         HullLight = In(HullLight, 0, 10, d.HullLight);
         Streamers = In(Streamers, 0, 3, d.Streamers);
+        TunnelWeb = In(TunnelWeb, 0, 2, d.TunnelWeb);
         TearBend = In(TearBend, 0, 2, d.TearBend);
         Dust = In(Dust, 0, 2, d.Dust);
         LightStrength = In(LightStrength, 0, 10, d.LightStrength);

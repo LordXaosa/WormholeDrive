@@ -85,6 +85,9 @@ internal sealed class FieldMaterial : IDisposable
             b.RefractiveIndex = (float)surface;
             b.HighlightFalloffPower = flow;
             b.CollisionHighlightDistance = Math.Clamp(steps, 8, 64);
+            // The tunnel marches as many steps whatever it is told: there the same number carries how much of the web it is one strand of.
+            if (surface == Surface.Tunnel)
+                b.CollisionHighlightDistance = TunnelRoute.Web(settings.TunnelBranches, settings.TunnelWeb);
             b.EmissivityStrength = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
             (b.EdgeSmoothness, b.TransitionCloseDistance) = rock; // where rock begins on either side
             // A tunnel has no rock: there the same numbers, and one more, say how the sky beyond its exit stands to it. Left as they

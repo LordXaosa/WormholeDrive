@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.23</p>
+    <p class="ver">For version 0.8.24</p>
   </header>
 
   <section id="start">
@@ -223,6 +223,7 @@
       <li>From the moment the exit comes into view you see the sky on the other side through it, with a ripple across the opening. Once your ship is back in normal space, that sky fades away and the stations, asteroids and ships there fade in. <code>ExitFade</code> in <a href="#effects">effects.json</a> sets how fast.</li>
       <li>While you are in the tunnel, nobody outside sees your ship, your crew or any marker of yours: no GPS, signal or name goes by on their screens. They see you go in at the entrance and come out at the exit.</li>
       <li>You come out as fast as you went in, and never slower than 50 m/s.</li>
+      <li>The tunnel is one strand of a much bigger web: side branches open in its walls and curve away, rings and small tunnel loops float beyond the walls linked by thin threads, and now and then the way ahead banks hard into a branch while the old way peels off behind. <code>TunnelBranches</code> and <code>TunnelWeb</code> in <a href="#effects">effects.json</a> turn it off or set how much of it there is.</li>
       <li>The ride is never quite smooth: now and then the ship bumps lightly, as if it rode over something in the tunnel.</li>
     </ul>
     <p>If the server saves or restarts during a trip, your ship carries on when the world is back.</p>
@@ -492,12 +493,14 @@
 <div class="setting"><dt>HullLight<span>1</span></dt><dd>Light from the tunnel on ships inside it (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>LightStrength<span>1</span></dt><dd>Light that wormholes cast around them (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>Streamers<span>1</span></dt><dd>Faint trails behind your ship in the tunnel (0 to 3). 0 = off.</dd></div>
+<div class="setting"><dt>TunnelBranches<span>true</span></dt><dd>true = the tunnel is one strand of a web: side branches open in its walls, the ride banks hard into one now and then, and rings and threads of glowing gas drift past beyond the walls.</dd></div>
+<div class="setting"><dt>TunnelWeb<span>1</span></dt><dd>How much of that web you see: how many branches and rings, and how bright (0 to 2). 1 = as made, 0 = none.</dd></div>
 <div class="setting"><dt>Colour<span>[0.316, 0.648, 1]</span></dt><dd>Colour of the ring: red, green and blue, each 0 to 1.</dd></div>
 <div class="setting"><dt>TearBend<span>1</span></dt><dd>How hard space bends as a wormhole tears open, pulling the stars behind it into arcs (0 to 2). 0 = only the gentle bending round an open ring.</dd></div>
 <div class="setting"><dt>Dust<span>0</span></dt><dd>Thin streaks of dark dust drawn into entrances out of the space around them, glinting in the ring&#39;s light (0 to 2). 0 = off, as it comes; 1 = as made.</dd></div>
 <div class="setting"><dt>DarkenNear<span>true</span></dt><dd>true = the world darkens as you near a wormhole, as if its light were drawn in. The wormhole keeps its own light.</dd></div>
 <div class="setting"><dt>DarkenFrom<span>6</span></dt><dd>How far from a wormhole the darkening begins, in its radii (1 to 50). 6 = six times its radius from the opening.</dd></div>
-<div class="setting"><dt>DarkenMost<span>0.6</span></dt><dd>How much of the light is gone at the opening (0 to 0.9). 0.6 = most of it.</dd></div>
+<div class="setting"><dt>DarkenMost<span>0.8</span></dt><dd>How much of the light is gone at the opening (0 to 0.9). 0.8 = most of it.</dd></div>
 <div class="setting"><dt>ExitFade<span>0.9</span></dt><dd>How long stations, asteroids and ships on the far side take to fade in once you are out, in seconds (0 to 10). Lower = sooner.</dd></div>
 <div class="setting"><dt>HideMarkers<span>true</span></dt><dd>true = no GPS, signal or ore markers on your screen while you are in a wormhole. They fade out as you pass through its opening and back in as you pass through the exit.</dd></div>
 <div class="setting"><dt>HideOutside<span>true</span></dt><dd>true = asteroids and stations on the far side never show through a wormhole. Turn it off only if wormholes look wrong.</dd></div>

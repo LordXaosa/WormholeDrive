@@ -101,5 +101,25 @@ public static class TunnelRoute
         return BitConverter.Int32BitsToSingle(outsideOnly ? bits | 0x400 : bits & ~0x400);
     }
 
+    /// <summary>
+    /// With the web on (effects.json TunnelBranches), a fork at least this many stretches before the last that may hold anything is a
+    /// hard turn: the tunnel swings aside into the branch and the view banks into it (TURN_CLEAR in WormholeField.hlsli). Nearer the end
+    /// a fork stays as it was, so no turn is left when the exit comes into view.
+    /// </summary>
+    public const int TurnClear = 4;
+    /// <summary>How far past a fork's middle a hard turn has straightened out again, in radii (Swung in WormholeField.hlsli).</summary>
+    public const double TurnSettled = 34;
+    /// <summary>How far ahead the tunnel is seen from inside it, in radii (TUNNEL_REACH in WormholeField.hlsli): the exit shows from there.</summary>
+    public const double Reach = 46;
+
+    /// <summary>Whether the fork in this stretch is a hard turn, on a trip with this many stretches that may hold something, with the web on.</summary>
+    public static bool HardTurn(int stretch, int stretches) => WhatLies(stretch, 0) == Landmark.Fork && stretch + TurnClear <= stretches;
+
+    /// <summary>
+    /// How much of the web the tunnel is one strand of, 0 to 2, from the player's TunnelBranches and TunnelWeb: what its material
+    /// carries to the shader (WormholePixel.hlsl, CollisionHighlightDistance). 0 draws it exactly as it was without the web.
+    /// </summary>
+    public static float Web(bool branches, float strength) => branches && float.IsFinite(strength) ? Math.Clamp(strength, 0f, 2f) : 0f;
+
     private static double Whole(double value) => double.IsFinite(value) ? value : 0;
 }
