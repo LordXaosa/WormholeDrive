@@ -30,11 +30,21 @@ internal static class ServerRules
         set => _web = value;
     }
 
+    private static string? _style;
+
+    /// <summary>How the tunnel looks as the server sets it (TunnelRoute.Classic or Citizen); where this game runs the world, as its own config does.</summary>
+    public static string Style
+    {
+        get => _style ?? (Server.ConfigFile.Here ? Rules.TunnelRoute.Style(Server.ConfigFile.Live.TunnelStyle) : Rules.TunnelRoute.Classic);
+        set => _style = Rules.TunnelRoute.Style(value);
+    }
+
     /// <summary>As a world closes: what its server said doesn't hold for the next one.</summary>
     public static void Forget()
     {
         _told = null;
         _web = null;
+        _style = null;
         Untouched = false;
         Server.ConfigFile.Gone();
     }

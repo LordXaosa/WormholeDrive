@@ -138,8 +138,18 @@ public class TunnelRouteTests
     }
 
     [Theory]
-    [InlineData(true, 1f, 1f), InlineData(true, 0f, 0f), InlineData(true, 2f, 2f), InlineData(true, 3.5f, 2f), InlineData(true, -1f, 0f),
+    [InlineData(true, 1f, 1f), InlineData(true, 0f, 0f), InlineData(true, 2f, 2f), InlineData(true, 3.5f, 3.5f), InlineData(true, 7f, 5f), InlineData(true, -1f, 0f),
      InlineData(true, float.NaN, 0f), InlineData(false, 1f, 0f), InlineData(false, 2f, 0f)]
     public void The_tunnel_is_told_how_much_of_the_web_to_draw(bool branches, float strength, float told) =>
         Assert.Equal(told, TunnelRoute.Web(branches, strength));
+
+    [Fact]
+    public void The_shader_is_told_the_style_with_the_web()
+    {
+        Assert.Equal(2f, TunnelRoute.Told(2f, false));
+        Assert.Equal(19f, TunnelRoute.Told(3f, true));
+        Assert.Equal(21f, TunnelRoute.Told(9f, true));   // (the web held at 5, so the style never runs into it)
+        Assert.Equal((TunnelRoute.Citizen, TunnelRoute.Citizen, TunnelRoute.Classic, TunnelRoute.Classic, TunnelRoute.Classic),
+            (TunnelRoute.Style("citizen"), TunnelRoute.Style(" Citizen "), TunnelRoute.Style("classic"), TunnelRoute.Style("Abyss"), TunnelRoute.Style(null)));
+    }
 }

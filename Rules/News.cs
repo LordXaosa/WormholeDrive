@@ -137,4 +137,6 @@ public sealed record RulesNews(bool ReplaceFastTravel)
     public bool Untouched { get; init; }
     /// <summary>How much of the web the tunnel is a strand of on this server, 0 to 2 (0: none; TunnelRoute.Web). One older than 0.8.27 doesn't say: the player's own counts.</summary>
     public float? Web { get; init; }
+    /// <summary>How the tunnel looks on this server, Classic or Citizen (TunnelRoute). One older than 0.8.28 doesn't say: Classic.</summary>
+    public string? Style { get; init; }
 }

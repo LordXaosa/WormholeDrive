@@ -115,18 +115,25 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     public void TryAlarm() => AlarmPresses++;
 
     // How this player sees the tunnel: their own effects.json (Game/Client/VisualChoices.cs), on their PC only, never sent anywhere.
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, Group(Visuals), Label("Tunnel style"), CollectionConfig("", CollectionDisplayMode.NameOnly, CollectionAccessOptions.None, CollectionLayoutMode.Dropdown, enableEmptyItem: false)]
+    public ObservableCollection<PanelChoice> StyleList { get; } = [new(Client.VisualChoices.AsServerShown), new(Rules.TunnelRoute.Classic), new(Rules.TunnelRoute.Citizen)];
+
+    [NoSerialize, NoReplicate, NoCopyPaste, HideInInspector, NoToolbarAction, SelectedItemOf(nameof(StyleList))]
+    public PanelChoice? StylePicked { get => PanelChoice.Named(StyleList, Client.VisualChoices.Style); set { if (value != null) { Client.VisualChoices.Style = value.Name; WebShownChanged(); } } }
+
     [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web as the server sets it")]
     public bool WebFromServerShown { get => Client.VisualChoices.FromServer; set { Client.VisualChoices.FromServer = value; WebShownChanged(); } }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web: branches, drains and runs")]
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web: branches or funnels")]
     public bool WebOnShown { get => Client.VisualChoices.WebOn; set { Client.VisualChoices.WebOn = value; WebShownChanged(); } }
 
-    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web density"), Slider, Range(0f, 2f)]
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web density"), Slider, Range(0f, 5f)]
     public float WebDensityShown { get => Client.VisualChoices.Density; set { Client.VisualChoices.Density = value; WebShownChanged(); } }
 
     /// <summary>Each of the three changes what the others show.</summary>
     private void WebShownChanged()
     {
+        InvokePropertyChanged(nameof(StylePicked));
         InvokePropertyChanged(nameof(WebFromServerShown));
         InvokePropertyChanged(nameof(WebOnShown));
         InvokePropertyChanged(nameof(WebDensityShown));

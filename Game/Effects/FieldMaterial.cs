@@ -51,6 +51,10 @@ internal sealed class FieldMaterial : IDisposable
     public static float WebNow(EffectSettings settings) =>
         settings.WebFromServer && ServerRules.Web is { } server ? server : TunnelRoute.Web(settings.TunnelBranches, settings.TunnelWeb);
 
+    /// <summary>Whether the tunnel is drawn in the Citizen style: as the player chose, or as the server sets it.</summary>
+    public static bool CitizenNow(EffectSettings settings) =>
+        (settings.TunnelStyle == TunnelRoute.AsServer ? ServerRules.Style : settings.TunnelStyle) == TunnelRoute.Citizen;
+
     private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
 
     /// <summary>
@@ -91,7 +95,7 @@ internal sealed class FieldMaterial : IDisposable
             b.CollisionHighlightDistance = Math.Clamp(steps, 8, 64);
             // The tunnel marches as many steps whatever it is told: there the same number carries how much of the web it is one strand of.
             if (surface == Surface.Tunnel)
-                b.CollisionHighlightDistance = WebNow(settings);
+                b.CollisionHighlightDistance = TunnelRoute.Told(WebNow(settings), CitizenNow(settings));
             b.EmissivityStrength = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
             (b.EdgeSmoothness, b.TransitionCloseDistance) = rock; // where rock begins on either side
             // A tunnel has no rock: there the same numbers, and one more, say how the sky beyond its exit stands to it. Left as they
@@ -100,7 +104,7 @@ internal sealed class FieldMaterial : IDisposable
                 (b.EdgeSmoothness, b.TransitionCloseDistance, b.TransitionFarDistance) = FarSky.Packed(turn);
             // A mouth and its cards have no use for the last of them: there it carries two more of the player's settings.
             if (surface is Surface.Mouth or Surface.Cards)
-                b.TransitionFarDistance = Strengths(settings.TearBend, settings.Dust);
+                b.TransitionFarDistance = Strengths(settings.TearBend, settings.Dust) + (CitizenNow(settings) ? 262144f : 0f);   // (what is seen of the tunnel through it: WormholePixel.hlsl)
         }
         else
         {

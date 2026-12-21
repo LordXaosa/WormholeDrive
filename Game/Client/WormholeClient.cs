@@ -55,6 +55,7 @@ internal sealed class WormholeClient : IDisposable
     private readonly Session _session;
     private readonly EffectsFile _effects = new();
     private float _webMade = float.NaN;
+    private bool? _citizenMade;
     private readonly SoundBoard _sounds = new(PluginPaths.Sounds);
     private readonly ScreenEffects _screen = new();
     private readonly Dictionary<long, ShownMouth> _mouths = new();
@@ -347,6 +348,10 @@ internal sealed class WormholeClient : IDisposable
         // How much of the web the tunnel shows: the player's own, or as the server sets it (which it may say at any time). Only the
         // tunnel is made again for it: the mouths and their hums stay as they are.
         float web = FieldMaterial.WebNow(_effects.Current);
+        bool citizen = FieldMaterial.CitizenNow(_effects.Current);
+        if (_citizenMade is { } before && before != citizen)
+            changed = true; // (the openings too: they show the tunnel through them)
+        _citizenMade = citizen;
         if (web != _webMade)
         {
             if (!float.IsNaN(_webMade) && !changed)
@@ -600,6 +605,8 @@ internal sealed class WormholeClient : IDisposable
         {
             (ServerRules.ReplaceFastTravel, ServerRules.Untouched) = (rules.ReplaceFastTravel, rules.Untouched);
             ServerRules.Web = rules.Web; // (the tunnel is made again with it: Tick)
+            if (rules.Style != null)
+                ServerRules.Style = rules.Style;
             if (rules.Recipes is { } recipes)
                 BlockCosts.Apply(recipes.Sane());
             if (!_answered)

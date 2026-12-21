@@ -9,8 +9,9 @@
 //   HighlightFalloffPower        which way it flows: 1 in (an entrance, and a station gate), -1 out (an exit; -2: out of the dark passage); 0 (unused now) a gate open from both sides, 3 the tunnel of the dark passage
 //   CollisionHighlightDistance   a mouth and its cards: steps of the march through the clouds, quality against cost
 //                                the tunnel (which marches as many steps whatever it says): how much of the web it is one strand of,
-//                                0..2, from effects.json (TunnelBranches, TunnelWeb; Rules/TunnelRoute.cs Web): side branches in its walls,
-//                                a hard turn into one now and then, and drains in its walls; 0 none (BRANCHES in WormholeField.hlsli)
+//                                0..5, from effects.json (TunnelBranches, TunnelWeb; Rules/TunnelRoute.cs Web): side branches in its walls
+//                                and a hard turn into one now and then (Classic), the funnels in its walls (Citizen); 0 none (BRANCHES);
+//                                16 more for the Citizen style (CITIZEN in WormholeField.hlsli)
 //   EmissivityStrength           brightness
 //   AnimationSpeed               how bright the tunnel is, and the light that runs along ships in it
 //   TexCoordFar                  mouth: the point in units of the radius, across the axis.
@@ -21,7 +22,8 @@
 //     TransitionCloseDistance      more, and 16 for every eighth to where it has closed; 0: there is none (Rules/RockFace.cs Told)
 //     (TransitionFarDistance)    the tunnel: all three, how the sky beyond its exit stands to it, the x, y and z of a turn whose w is never
 //                                below 0 (Rules/FarSky.cs, one ride's material: Game/Effects/FarSkyMaterial.cs); past 1 (2e6): not known
-//   TransitionFarDistance        a mouth and its cards: two strengths from effects.json, each 0..2 in hundredths, as TearBend * 1024 + Dust
+//   TransitionFarDistance        a mouth and its cards: two strengths from effects.json, each 0..2 in hundredths, as TearBend * 1024 + Dust,
+//                                and 262144 more where the tunnel behind it is drawn in the Citizen style
 //                                (how hard space bends round the tear as it opens, and how much dark dust an entrance draws in;
 //                                FieldMaterial.Strengths); 1e6 and more: neither
 //   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-11: 0..2.6 in 3072 steps, or
@@ -168,6 +170,8 @@ static float DustNow = 0.0f;                 // effects.json Dust, for a mouth a
 static float TearBendNow = 0.0f;             // effects.json TearBend, for a mouth (TearShift)
 static float BranchesNow = 0.0f;             // effects.json TunnelBranches and TunnelWeb, for the tunnel on the ride
 #define BRANCHES BranchesNow
+static float StyleNow = 0.0f;                // the tunnel's style (TunnelStyle): 0 Classic, 1 Citizen
+#define CITIZEN StyleNow
 #include <Wormhole/WormholeField.hlsli>
 
 // ---- Solid things ----
@@ -444,6 +448,9 @@ void __MaterialPixel(
     float strengths = materialInstance.TransitionFarDistance;
     if (!isTunnel && materialInstance.RefractiveIndex < 1.5f && strengths >= 0.0f && strengths < 1e6f)
     {
+        // (And 262144 more for a Citizen tunnel, so what is seen of it through the opening is drawn so too: FieldMaterial.Strengths.)
+        StyleNow = strengths >= 262144.0f ? 1.0f : 0.0f;
+        strengths -= 262144.0f * StyleNow;
         TearBendNow = floor(strengths / 1024.0f) / 100.0f;
 #ifndef PASS_UNLIT
         DustNow = fmod(strengths, 1024.0f) / 100.0f;   // (not in the mask: that stays exactly what stands behind the opening)
@@ -650,7 +657,10 @@ void __MaterialPixel(
                     NOTHING_HERE;
             }
             look.ride = 1.0f;
-            BranchesNow = clamp(materialInstance.CollisionHighlightDistance, 0.0f, 2.0f);
+            // (Its web, 0..5, and 16 more for Citizen: Rules/TunnelRoute.cs Told.)
+            float told = materialInstance.CollisionHighlightDistance;
+            StyleNow = told >= 15.5f ? 1.0f : 0.0f;
+            BranchesNow = clamp(told - 16.0f * StyleNow, 0.0f, 5.0f);
             look.cells = float((sizeBits >> 2) & 63u);
             look.routeSeed = float((sizeBits >> 8) & 15u);
             look.path = float(packed & 0x3FFFFu) / 32.0f;   // (Rules/TunnelRoute.cs PathSteps)

@@ -12,13 +12,15 @@ public sealed class EffectSettings
     /// <summary>The faint streamers of wind off the back corners of your ship in the tunnel, 0 to 3. 0 turns them off.</summary>
     public float Streamers { get; set; } = 1f;
     /// <summary>
-    /// The tunnel as one strand of a web: side branches open in its walls, now and then the ride banks hard into one, and its gas pours
-    /// away down drains in its walls, small wells to the mouths of tunnels, whose runs stream on beside it. false draws the tunnel as it
-    /// was without them. Counts only with WebFromServer false, or on a server that doesn't say.
+    /// The tunnel as one strand of a web: in the Classic style side branches open in its walls and now and then the ride banks hard
+    /// into one; in the Citizen style its wall is carved with funnels. false draws the tunnel without them. Counts only with
+    /// WebFromServer false, or on a server that doesn't say.
     /// </summary>
     public bool TunnelBranches { get; set; } = true; // (on as it comes, to be seen: the operator, 21 Dec)
-    /// <summary>How much of that web shows, 0 to 2: how many branches and drains, and how bright. 0 is the same as TunnelBranches false.</summary>
+    /// <summary>How much of that web shows, 0 to 5: how many branches or funnels. 0 is the same as TunnelBranches false.</summary>
     public float TunnelWeb { get; set; } = 1f;
+    /// <summary>How the tunnel looks on this PC: Server (as the server sets it), Classic or Citizen. Set in the drive panel's Visuals too.</summary>
+    public string TunnelStyle { get; set; } = "Server";
     /// <summary>
     /// The web as the server sets it (its TunnelWeb and TunnelWebDensity) rather than TunnelBranches and TunnelWeb above. Where a server
     /// doesn't say (one older than 0.8.27), those above count. Set in the drive panel's Visuals too.
@@ -130,7 +132,9 @@ public sealed class EffectSettings
         TunnelGlow = In(TunnelGlow, 0, 10, d.TunnelGlow);
         HullLight = In(HullLight, 0, 10, d.HullLight);
         Streamers = In(Streamers, 0, 3, d.Streamers);
-        TunnelWeb = In(TunnelWeb, 0, 2, d.TunnelWeb);
+        TunnelWeb = In(TunnelWeb, 0, Rules.TunnelRoute.MostWeb, d.TunnelWeb);
+        TunnelStyle = string.Equals(TunnelStyle?.Trim(), Rules.TunnelRoute.AsServer, StringComparison.OrdinalIgnoreCase) || TunnelStyle == null
+            ? Rules.TunnelRoute.AsServer : Rules.TunnelRoute.Style(TunnelStyle);
         TearBend = In(TearBend, 0, 2, d.TearBend);
         Dust = In(Dust, 0, 2, d.Dust);
         LightStrength = In(LightStrength, 0, 10, d.LightStrength);

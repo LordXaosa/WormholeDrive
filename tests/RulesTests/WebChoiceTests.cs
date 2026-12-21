@@ -36,7 +36,10 @@ public class WebChoiceTests
         var made = new WormholeConfig();
         Assert.True(made.TunnelWeb);
         Assert.Equal(1, made.TunnelWebDensity);
-        Assert.Equal(2, (made with { TunnelWebDensity = 9 }).Sane().TunnelWebDensity);
+        Assert.Equal(5, (made with { TunnelWebDensity = 9 }).Sane().TunnelWebDensity);
+        Assert.Equal("Classic", made.TunnelStyle);
+        Assert.Equal("Citizen", (made with { TunnelStyle = "citizen" }).Sane().TunnelStyle);
+        Assert.Equal("Classic", (made with { TunnelStyle = "nonsense" }).Sane().TunnelStyle);
         Assert.Equal(1, (made with { TunnelWebDensity = double.NaN }).Sane().TunnelWebDensity);
     }
 

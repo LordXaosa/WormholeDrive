@@ -89,8 +89,10 @@ public sealed record WormholeConfig
     /// game, unless a player sets their own in the drive panel's Visuals or in effects.json (WebFromServer false).
     /// </summary>
     public bool TunnelWeb { get; init; } = true;
-    /// <summary>How much of that web there is, 0 to 2: how many branches, drains and runs, and how bright. 1 = as made.</summary>
+    /// <summary>How much of that web there is, 0 to 5: how many branches (Classic) or funnels (Citizen). 1 = as made.</summary>
     public double TunnelWebDensity { get; init; } = 1;
+    /// <summary>How the tunnel looks in every player's game, unless they choose their own: Classic (the glowing cloud tube) or Citizen (a dark cavern carved with funnels).</summary>
+    public string TunnelStyle { get; init; } = "Classic";
 
     // The dark passage: going into a ship's wormhole from behind
     /// <summary>Off: the back of a wormhole does nothing.</summary>
@@ -338,7 +340,8 @@ public sealed record WormholeConfig
             Cooling = Cooling?.Trim().ToLowerInvariant() is "hydrogen" or "ice" or "off" ? Cooling.Trim().ToLowerInvariant() : "either",
             Recipes = (Recipes ?? new Recipes()).Sane(),
             RingBlast = In(RingBlast, 0, 3, d.RingBlast),
-            TunnelWebDensity = In(TunnelWebDensity, 0, 2, d.TunnelWebDensity),
+            TunnelWebDensity = In(TunnelWebDensity, 0, 5, d.TunnelWebDensity),
+            TunnelStyle = TunnelRoute.Style(TunnelStyle),
             RebuildSeconds = In(RebuildSeconds, 0, 120, d.RebuildSeconds),
             StationGateMetres = In(StationGateMetres, 5, 1000, d.StationGateMetres),
             StationGateMarginMetres = In(StationGateMarginMetres, 0, 5000, d.StationGateMarginMetres),

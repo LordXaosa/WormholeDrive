@@ -33,14 +33,24 @@ internal static class VisualChoices
         });
     }
 
-    /// <summary>How much of it there is, 0 to 2; changing it makes the web theirs (0 is none).</summary>
+    /// <summary>The tunnel's style as the panel names it: as the server sets it, Classic or Citizen.</summary>
+    public const string AsServerShown = "As the server sets it";
+
+    /// <summary>The style this player chose, as the panel shows it.</summary>
+    public static string Style
+    {
+        get => File?.Current.TunnelStyle is { } style && style != TunnelRoute.AsServer ? style : AsServerShown;
+        set => File?.Change(s => s.TunnelStyle = value == AsServerShown ? TunnelRoute.AsServer : TunnelRoute.Style(value));
+    }
+
+    /// <summary>How much of it there is, 0 to 5; changing it makes the web theirs (0 is none).</summary>
     public static float Density
     {
         get => File is { } file ? (FieldMaterial.WebNow(file.Current) is var now and > 0 ? now : file.Current.TunnelWeb) : 1f;
         set => File?.Change(s =>
         {
             s.WebFromServer = false;
-            s.TunnelWeb = float.IsFinite(value) ? Math.Clamp(value, 0f, 2f) : 1f;
+            s.TunnelWeb = float.IsFinite(value) ? Math.Clamp(value, 0f, TunnelRoute.MostWeb) : 1f;
             s.TunnelBranches = s.TunnelWeb > 0;
         });
     }

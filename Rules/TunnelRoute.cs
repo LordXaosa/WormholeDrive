@@ -116,10 +116,25 @@ public static class TunnelRoute
     public static bool HardTurn(int stretch, int stretches) => WhatLies(stretch, 0) == Landmark.Fork && stretch + TurnClear <= stretches;
 
     /// <summary>
-    /// How much of the web the tunnel is one strand of, 0 to 2, from the player's TunnelBranches and TunnelWeb: what its material
+    /// How much of the web the tunnel is one strand of, 0 to 5, from the player's TunnelBranches and TunnelWeb: what its material
     /// carries to the shader (WormholePixel.hlsl, CollisionHighlightDistance). 0 draws it exactly as it was without the web.
     /// </summary>
-    public static float Web(bool branches, float strength) => branches && float.IsFinite(strength) ? Math.Clamp(strength, 0f, 2f) : 0f;
+    public static float Web(bool branches, float strength) => branches && float.IsFinite(strength) ? Math.Clamp(strength, 0f, MostWeb) : 0f;
+
+    /// <summary>The most web there can be: at 5 the Citizen tunnel's wall is all but riddled with funnels.</summary>
+    public const float MostWeb = 5f;
+
+    /// <summary>
+    /// What the tunnel's material tells its shader (WormholePixel.hlsl, CollisionHighlightDistance): how much web, and 16 more for the
+    /// Citizen style.
+    /// </summary>
+    public static float Told(float web, bool citizen) => Math.Clamp(web, 0f, MostWeb) + (citizen ? 16f : 0f);
+
+    /// <summary>The tunnel styles, as the settings name them: the glowing cloud tube, and the dark cavern of funnels.</summary>
+    public const string Classic = "Classic", Citizen = "Citizen", AsServer = "Server";
+
+    /// <summary>A style as written (any case, or nonsense): one of the two, Classic if it is neither.</summary>
+    public static string Style(string? written) => string.Equals(written?.Trim(), Citizen, StringComparison.OrdinalIgnoreCase) ? Citizen : Classic;
 
     private static double Whole(double value) => double.IsFinite(value) ? value : 0;
 }
