@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.29</p>
+    <p class="ver">For version 0.8.30</p>
   </header>
 
   <section id="start">
@@ -223,7 +223,7 @@
       <li>From the moment the exit comes into view you see the sky on the other side through it, with a ripple across the opening. Once your ship is back in normal space, that sky fades away and the stations, asteroids and ships there fade in. <code>ExitFade</code> in <a href="#effects">effects.json</a> sets how fast.</li>
       <li>While you are in the tunnel, nobody outside sees your ship, your crew or any marker of yours: no GPS, signal or name goes by on their screens. They see you go in at the entrance and come out at the exit.</li>
       <li>You come out as fast as you went in, and never slower than 50 m/s.</li>
-      <li>There are two tunnel styles. <b>Classic</b> is the glowing cloud tube: it is one strand of a much bigger web, side branches open in its walls and curve away, and now and then the way ahead banks hard into a branch while the old way peels off behind. <b>Citizen</b> is a tunnel of its own design: a wide, dark cavern whose walls swell, sag and slowly breathe, carved all over with funnels of every size that grow smoothly out of the wall, most dark with a faint light far down and some glowing bright; struts of the same dark membrane cross it, it forks and banks hard into branches as Classic does, fine threads of light stream over its walls, and the light of the way out burns far ahead. In the dark passage it turns blood red. Near the openings it gives way to Classic's clouds, so going in and coming out look the same in both styles. The server picks the style and how much web there is for everyone (<code>TunnelStyle</code>, <code>TunnelWeb</code> and <code>TunnelWebDensity</code> in its <a href="#config">config</a>); each player can choose their own in any drive's control panel under <b>Visuals (your screen only)</b> (<code>TunnelStyle</code>, <code>WebFromServer</code>, <code>TunnelBranches</code> and <code>TunnelWeb</code> in <a href="#effects">effects.json</a>). The density goes from 0 to 5: in Citizen, 5 is a wall all but riddled with funnels.</li>
+      <li>The tunnel is one strand of a much bigger web: side branches open in its walls and curve away, and now and then the way ahead banks hard into a branch while the old way peels off behind. The server sets how much web there is for everyone (<code>TunnelWeb</code> and <code>TunnelWebDensity</code> in its <a href="#config">config</a>); each player can set their own in any drive's control panel under <b>Visuals (your screen only)</b> (<code>WebFromServer</code>, <code>TunnelBranches</code> and <code>TunnelWeb</code> in <a href="#effects">effects.json</a>). A second tunnel style, Citizen, is being finished and will come in a later update; <code>TunnelStyle</code> is already in the settings files but does nothing yet.</li>
       <li>The ride is never quite smooth: now and then the ship bumps lightly, as if it rode over something in the tunnel.</li>
     </ul>
     <p>If the server saves or restarts during a trip, your ship carries on when the world is back.</p>
@@ -376,7 +376,7 @@
 <div class="setting"><dt>ShipsSway<span>false</span></dt><dd>true = ships really sway and lean in the tunnel. false = they glide straight and steady and the tunnel sways round them instead, so walking aboard is easy.</dd></div>
 <div class="setting"><dt>TunnelWeb<span>true</span></dt><dd>true = the tunnel is a strand of a web: side branches (Classic), funnels in its wall (Citizen). Players can set their own in the drive panel.</dd></div>
 <div class="setting"><dt>TunnelWebDensity<span>1</span></dt><dd>How much of that web there is: how many branches or funnels (0 to 5). 1 = as made.</dd></div>
-<div class="setting"><dt>TunnelStyle<span>&quot;Classic&quot;</span></dt><dd>How the tunnel looks: Classic (the glowing cloud tube) or Citizen (a dark cavern carved with glowing funnels). Players can choose their own.</dd></div>
+<div class="setting"><dt>TunnelStyle<span>&quot;Classic&quot;</span></dt><dd>How the tunnel looks. Classic is the only style for now: Citizen is still being finished and comes in a later update.</dd></div>
 <div class="setting"><dt>PlanetMarginKm<span>1</span></dt><dd>Extra distance a wormhole keeps from the edge of a planet&#39;s gravity, in km.</dd></div>
 </dl></div>
 <div class="group" id="config-going-in-and-coming-out"><h3>Going in and coming out</h3><p>Speeds, and leaving the tunnel early.</p><dl class="settings">
@@ -496,7 +496,7 @@
 <div class="setting"><dt>HullLight<span>1</span></dt><dd>Light from the tunnel on ships inside it (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>LightStrength<span>1</span></dt><dd>Light that wormholes cast around them (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>Streamers<span>1</span></dt><dd>Faint trails behind your ship in the tunnel (0 to 3). 0 = off.</dd></div>
-<div class="setting"><dt>TunnelStyle<span>&quot;Server&quot;</span></dt><dd>Server = as the server sets it; Classic = the glowing cloud tube; Citizen = a dark cavern carved with glowing funnels. Also in the drive panel.</dd></div>
+<div class="setting"><dt>TunnelStyle<span>&quot;Server&quot;</span></dt><dd>How the tunnel looks. Classic is the only style for now: Citizen is still being finished and comes in a later update.</dd></div>
 <div class="setting"><dt>TunnelBranches<span>true</span></dt><dd>true = the tunnel is one strand of a web: side branches and hard turns (Classic), funnels carved in its wall (Citizen).</dd></div>
 <div class="setting"><dt>TunnelWeb<span>1</span></dt><dd>How much of that web you see: how many branches or funnels (0 to 5). 1 = as made, 0 = none.</dd></div>
 <div class="setting"><dt>WebFromServer<span>true</span></dt><dd>true = the web as the server sets it, not the two above. Also in the drive panel, under Visuals.</dd></div>

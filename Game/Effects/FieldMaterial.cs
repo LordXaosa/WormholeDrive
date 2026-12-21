@@ -51,9 +51,11 @@ internal sealed class FieldMaterial : IDisposable
     public static float WebNow(EffectSettings settings) =>
         settings.WebFromServer && ServerRules.Web is { } server ? server : TunnelRoute.Web(settings.TunnelBranches, settings.TunnelWeb);
 
-    /// <summary>Whether the tunnel is drawn in the Citizen style: as the player chose, or as the server sets it.</summary>
-    public static bool CitizenNow(EffectSettings settings) =>
-        (settings.TunnelStyle == TunnelRoute.AsServer ? ServerRules.Style : settings.TunnelStyle) == TunnelRoute.Citizen;
+    /// <summary>
+    /// Whether the tunnel is drawn in the Citizen style. Held back while it is being finished (0.8.30): always Classic, whatever the
+    /// settings say. (Was: as the player chose, or as the server sets it.)
+    /// </summary>
+    public static bool CitizenNow(EffectSettings settings) => false;
 
     private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
 
