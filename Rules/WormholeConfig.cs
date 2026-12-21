@@ -77,6 +77,13 @@ public sealed record WormholeConfig
     /// </summary>
     public bool TunnelFlight { get; init; } = false;
 
+    /// <summary>
+    /// On: a travelling ship really sways and leans as it flies down its lane. Off: it glides straight down it at the lane's steady
+    /// speed, which nobody aboard can feel, and each player's game sways and leans the tunnel round it instead, so it looks the same
+    /// while whoever walks or flies about aboard is not thrown about. Only while TunnelFlight is off.
+    /// </summary>
+    public bool ShipsSway { get; init; } = false;
+
     // The dark passage: going into a ship's wormhole from behind
     /// <summary>Off: the back of a wormhole does nothing.</summary>
     public bool DarkPassage { get; init; } = true;

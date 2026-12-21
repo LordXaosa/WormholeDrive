@@ -133,6 +133,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         {
             // (Slow in the dark, so that blasts stay where they went off. And everyone in a tunnel flies on alike, whatever the rules say by now.)
             double cruise = shared.Count > 0 ? shared[0].Cruise : TransitLanes.Cruise(dark ? Math.Min(15, rules.CruiseSpeed) : rules.CruiseSpeed, voyage.Seconds);
+            // Held steady in there, or swaying and leaning: the whole tunnel alike, as the first one in had it.
+            bool still = shared.Count > 0 ? shared[0].Still : !rules.ShipsSway && !rules.TunnelFlight;
             long id = _nextId++;
             Vector3D axis = Vector3D.Normalize(mouth.Door.Axis);
             Quaternion way = Flying.Frame(axis), turned = group.Root.Data.GetWorldTransform().Orientation;
@@ -168,7 +170,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 // (Again, now that its course is known: so that a save made on the way can be flown on from.)
                 TripEnd known = journal.EndOf(lane)!;
                 var note = new TripNote(now - since, voyage.Seconds, cruise, course.Home, course.Behind, course.Wide, course.Size, course.Seed, course.SpeedIn, course.SpeedOut, dark,
-                    mouth.Door.Centre, mouth.Cycle.Radius, speed, path.Distance / 1000, gyros.OffSpots.ToArray(), dampers.Names) { Wreck = wreck };
+                    mouth.Door.Centre, mouth.Cycle.Radius, speed, path.Distance / 1000, gyros.OffSpots.ToArray(), dampers.Names) { Wreck = wreck, Still = still };
                 journal.Record(lane, known with { Notes = [.. shared.Count > 0 ? known.Notes ?? [] : [], note] }, _lanes.Next);
             }
             catch (Exception ex)
@@ -180,12 +182,13 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 mouth.Cycle.Radius, exit.Cycle.Radius, speedIn, speed, path.Distance / 1000, voyage.Seconds, 0)
             {
                 Middle = Vector3D.Transform(to.Position - led.Position, Quaternion.Inverse(led.Orientation)), Start = start, Dark = dark, Alone = !ship, ExitAt = exit.Door.Centre, Steers = !double.IsPositiveInfinity(grace),
-                Flies = rules.TunnelFlight && !wreck && ship && TunnelFlight.Flies(voyage.Seconds),
+                Flies = !still && rules.TunnelFlight && !wreck && ship && TunnelFlight.Flies(voyage.Seconds),
                 Wide = TunnelFlight.TooWide(Math.Min(mouth.Cycle.Radius, exit.Cycle.Radius), flown.Width / 2),
+                Still = still && ship && !wreck ? course : null, // (someone alone flies freely once up with the others; a wreck rolls its own way)
             };
             trip = new Trip(id, group, lane, frame)
             {
-                News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, TunnelRadius = mouth.Cycle.Radius,
+                News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, Still = still, TunnelRadius = mouth.Cycle.Radius,
                 Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * flown.HalfLength, voyage.Seconds, DarkShare(rules)) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since,
                 Turned = led.Orientation, Straight = straight, FromMiddle = led.Position - to.Position, ExitSpeed = speed, Gyros = gyros, Voyage = voyage, Hole = mouth.Hole, ExitMouth = exit, HalfLength = flown.HalfLength, Width = flown.Width,
             };
@@ -205,7 +208,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         mouth.Hole.Riding++;
         _trips.Add(trip);
         WormholeDrive.WormholePlugin.Say($"Trip {trip.Id} begins: {group.Members.Count} travelling {path.Distance / 1000:0} km, {voyage.Seconds:0} s.");
-        Log.Write($"Trip {trip.Id}{(dark ? " (dark)" : "")}: {group.Members.Count} travelling {path.Distance / 1000:0} km in lane {lane}{(shared.Count > 0 ? $" behind {shared.Count} more ({-trip.Course.Home:0} m back)" : "")}, {voyage.Seconds:0.0} s, in at {speedIn:0} m/s, out at {speed:0}, {gyros.Count} gyros off, set up in {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.0} ms.");
+        Log.Write($"Trip {trip.Id}{(dark ? " (dark)" : "")}{(trip.Still ? " (held steady)" : "")}: {group.Members.Count} travelling {path.Distance / 1000:0} km in lane {lane}{(shared.Count > 0 ? $" behind {shared.Count} more ({-trip.Course.Home:0} m back)" : "")}, {voyage.Seconds:0.0} s, in at {speedIn:0} m/s, out at {speed:0}, {gyros.Count} gyros off, set up in {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.0} ms.");
         Fly(trip, rules, now, 1 / 60.0);
         news.ToPeople(group.People, new News { Ride = trip.News });
         return true;
@@ -374,7 +377,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
 
     /// <summary>
     /// Flies a travelling ship along its course: gyros and dampeners off, whoever switches them on, and moved by the wormhole
-    /// alone, swaying and leaning as if it flew the tunnel itself.
+    /// alone, swaying and leaning as if it flew the tunnel itself; or, held steady (<see cref="Trip.Still"/>), gliding straight down its lane.
     /// </summary>
     private void Fly(Trip trip, WormholeConfig rules, double now, double seconds)
     {
@@ -423,7 +426,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             turned = Quaternion.Slerp(trip.Turned, trip.Straight, (float)(k * k * (3 - 2 * k)));
             from = Vector3D.Transform(from, Straighten.Turn(trip.Turned, turned));
         }
-        Pose p = Flying.At(trip.Course, t, along, way, new Pose(from, turned), Plan(trip)?.At(t));
+        Pose p = Flying.At(trip.Course, t, along, way, new Pose(from, turned), Plan(trip)?.At(t), still: trip.Still);
         return (TransitLanes.PositionOf(trip.Lane) + p.At, p.Turn);
     }
 
@@ -832,7 +835,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 (Travellers group, ShipProfile size) = ships[i];
                 group.TakeAlong(session, lane, all.Where(g => g != group).ToList());
                 WorldTransform led = group.Root.Data.GetWorldTransform();
-                Quaternion way = Flying.Frame(axis), lean = Flying.At(note.Course, elapsed, 0, way, new Pose(default, Quaternion.Identity)).Turn, back = Quaternion.Inverse(lean);
+                Quaternion way = Flying.Frame(axis), lean = Flying.At(note.Course, elapsed, 0, way, new Pose(default, Quaternion.Identity), still: note.Still).Turn, back = Quaternion.Inverse(lean);
                 double started = now - elapsed;
                 Quaternion was = Quaternion.Normalize(back * led.Orientation);
                 bool ship1 = group.Root.TryGet<CubeGridComponent>() != null;
@@ -840,13 +843,14 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                     note.Radius, note.Radius, Math.Max(1, note.Cruise + note.SpeedIn), note.ExitSpeed, note.Kilometres, note.Seconds, elapsed)
                 {
                     Middle = Vector3D.Transform(size.Centre - led.Position, Quaternion.Inverse(led.Orientation)), Start = note.Along(note.Entered), Dark = note.Dark, ExitAt = exit.Door.Centre, Steers = !note.Dark || rules.DarkSteering, Alone = group.Root.TryGet<CubeGridComponent>() == null,
-                    Flies = rules.TunnelFlight && !note.Wreck && ship1 && TunnelFlight.Flies(note.Seconds),
+                    Flies = !note.Still && rules.TunnelFlight && !note.Wreck && ship1 && TunnelFlight.Flies(note.Seconds),
                     Wide = TunnelFlight.TooWide(note.Radius, size.Width / 2),
+                    Still = note.Still && ship1 && !note.Wreck ? note.Course : null,
                 };
                 var crew = new Crew(group);
                 var trip = new Trip(ride.Id, group, lane, Frame(axis, group.Root))
                 {
-                    News = ride with { Age = 0 }, Crew = crew, StartedAt = started, Cruise = note.Cruise, TunnelRadius = note.Radius, EntranceId = entrance.Key, Course = note.Course,
+                    News = ride with { Age = 0 }, Crew = crew, StartedAt = started, Cruise = note.Cruise, Still = note.Still, TunnelRadius = note.Radius, EntranceId = entrance.Key, Course = note.Course,
                     Bubble = Bubble.Round(group.Hull(size.Centre, way)), TunnelSince = since, Wreck = note.Wreck, Turned = was, Straight = ship1 && !note.Wreck ? Straighten.Target(was, way, ShipOpener.UpAboard(group.Root.Get<CubeGridComponent>())) : was, FromMiddle = Vector3D.Transform(led.Position - size.Centre, back),
                     ExitSpeed = note.ExitSpeed, Gyros = Gyros.LogStranded(group, note.GyrosOff), Dampers = Dampeners.LogStranded(group, note.Dampened),
                     Voyage = new Voyage(JumpPath.Between(entrance.Door.Centre, exit.Door.Centre), started, double.MaxValue, note.Seconds, note.Dark && !rules.DarkSteering ? double.PositiveInfinity : rules.GraceSeconds, rules.SteerHoldSeconds),

@@ -35,6 +35,11 @@ internal sealed class Trip(long id, Travellers group, int lane, Quaternion frame
     public double TunnelSince { get; init; }
     /// <summary>How fast its lane flies on, in m/s.</summary>
     public double Cruise { get; init; }
+    /// <summary>
+    /// It is held steady in its lane (the ShipsSway setting off, decided for its whole tunnel as the first went in): it glides straight
+    /// down it at the lane's steady speed and neither sways nor leans; the players' games sway and lean the tunnel round it instead.
+    /// </summary>
+    public bool Still { get; init; }
     public double TunnelRadius { get; init; }
     /// <summary>What it goes through in the dark passage; null in an ordinary tunnel.</summary>
     public DarkPassage.Storm? Storm { get; init; }

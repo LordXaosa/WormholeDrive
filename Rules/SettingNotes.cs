@@ -31,6 +31,7 @@ public static class SettingNotes
             ("MinTripSeconds", "Shortest time any trip takes, in seconds."),
             ("CruiseSpeed", "How fast ships fly inside the tunnel, in m/s (0 to 110). Only for looks: it does not change how long a trip takes."),
             ("TunnelFlight", "true = ships really turn and lean through the bends of the tunnel. false = they fly straight and only the view moves."),
+            ("ShipsSway", "true = ships really sway and lean in the tunnel. false = they glide straight and steady and the tunnel sways round them instead, so walking aboard is easy."),
             ("PlanetMarginKm", "Extra distance a wormhole keeps from the edge of a planet's gravity, in km.")),
         Group("Going in and coming out", "Speeds, and leaving the tunnel early.",
             ("PullSpeed", "The wormhole pulls a ship in to at least this speed once its nose is through, in m/s. 0 = no pull."),

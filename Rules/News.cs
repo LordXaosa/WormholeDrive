@@ -107,6 +107,11 @@ public sealed record RideNews(long Id, int Lane, Spot Axis, long Entrance, long 
     public bool Steers { get; init; } = true;
     /// <summary>The ship is too wide to pass a bridge: there are none in its tunnel.</summary>
     public bool Wide { get; init; }
+    /// <summary>
+    /// The ship is held steady in its lane (the ShipsSway setting off), and this is its course: the player's game sways and leans the tunnel
+    /// round it by the same sums the server once flew it by (<see cref="Tilt"/>). Null where the ship sways itself, and from a server older than 0.8.23.
+    /// </summary>
+    public Course? Still { get; init; }
 }
 
 /// <summary>A drive's core is running away, and where it is. Sent again and again while it does; <paramref name="Left"/> null: it is over.</summary>

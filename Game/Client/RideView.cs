@@ -149,7 +149,37 @@ internal sealed class RideView : IDisposable
     private void Show(Vector3D at, Vector3D axis, float size, uint state)
     {
         _shown = (at, axis, size, state);
-        _tunnel.Show(at, axis, size, state);
+        if (_tilt.IsNone)
+            _tunnel.Show(at, axis, size, state);
+        else
+            _tunnel.Show(Drawn(at), axis, size, state, Quaternion.Inverse(_tilt.Turn));
+    }
+
+    // A ship held steady in its lane (RideNews.Still: no sway, no lean): the ride is worked out as if it swayed and leant as ships otherwise do, from where the
+    // view would be then, and the tunnel drawn the other way round about the ship's middle (Rules/Tilt.cs). Walls, rings, bridges, gas, the
+    // sky beyond the exit and the mouths' hum then stand to the ship exactly as they would to one that swayed. None out of the lane.
+    private Tilt _tilt = Tilt.None, _tiltShown = Tilt.None, _tiltFrom = Tilt.None;
+    private Vector3D _pivot;
+    private double _tiltSince = double.NegativeInfinity;
+    private long _tiltTrip = -1;
+
+    /// <summary>Where something worked out round the swaying ship is drawn round the steady one.</summary>
+    private Vector3D Drawn(Vector3D at) => _tilt.IsNone ? at : _tilt.Still(_pivot, at);
+
+    /// <summary>
+    /// This frame's sway and lean for a ship held steady, about <paramref name="pivot"/>, the middle of everything that travels; and where the view
+    /// would be had the ship swayed. Another trip's (crossing over to another ship in the tunnel) is eased into.
+    /// </summary>
+    private Vector3D Tilting(double now, double t, Vector3D pivot, Vector3D eye)
+    {
+        Tilt wanted = _ride is { Still: { } course } ? Tilt.Of(course, t, Flying.Frame(_axis)) : Tilt.None;
+        long trip = _ride?.Id ?? -1;
+        if (trip != _tiltTrip)
+            (_tiltFrom, _tiltSince, _tiltTrip) = (_tiltShown, _tiltTrip < 0 ? double.NegativeInfinity : now, trip); // (the first trip told of: as it is at once)
+        double k = Math.Clamp((now - _tiltSince) / 1.5, 0, 1);
+        (_tilt, _pivot) = (Tilt.Between(_tiltFrom, wanted, k * k * (3 - 2 * k)), pivot);
+        _tiltShown = _tilt;
+        return _tilt.Swayed(pivot, eye);
     }
 
     /// <summary>The player's view is in the tunnel: from the entrance's opening to the exit's.</summary>
@@ -175,8 +205,8 @@ internal sealed class RideView : IDisposable
 
     /// <summary>How the ship is lit, while its viewer is in the tunnel: how much daylight still reaches it.</summary>
     public double? Lit { get; private set; }
-    /// <summary>The way of travel through the tunnel.</summary>
-    public Vector3D Way => _axis;
+    /// <summary>The way of travel through the tunnel, as it is drawn round the view.</summary>
+    public Vector3D Way => _tilt.IsNone ? _axis : _tilt.StillWay(_axis);
 
     private static double Daylight(double toEnd, double radius) => 1 - Math.Clamp(Math.Abs(toEnd) / (3 * radius), 0, 1);
 
@@ -202,6 +232,7 @@ internal sealed class RideView : IDisposable
     public bool Tick(double now, Vector3D eye, Func<long, MouthView?> mouths, out RideFrame frame, Pose? ship = null, Vector3D? own = null)
     {
         (_ship, _own) = (ship, own);
+        _tilt = Tilt.None; // (only in the lane, InLane)
         Inside = false; // (each stretch below says whether the player is in)
         _tunnel.Paused = Paused;
         double seconds = double.IsNaN(_lastTime) ? 0 : Math.Clamp(now - _lastTime, 0, 0.5);
@@ -388,7 +419,9 @@ internal sealed class RideView : IDisposable
         Flight flight = _flight!;
         // The tunnel drifts from where the ship went in to the middle of it.
         double settle = Math.Clamp(t / 3, 0, 1);
-        Vector3D middle = Middle(lane) + _aside * (1 - settle * settle * (3 - 2 * settle));
+        Vector3D centre = Middle(lane);
+        eye = Tilting(now, t, centre, eye);
+        Vector3D middle = centre + _aside * (1 - settle * settle * (3 - 2 * settle));
         double along = Vector3D.Dot(eye - middle, _axis), off = (eye - middle - _axis * along).Length();
         double entrance = flight.Entrance(t), exit = flight.Exit(t);
         double slip = Slip(now, flight, along - entrance);
@@ -404,9 +437,9 @@ internal sealed class RideView : IDisposable
         // The mouths are heard from the ends, where they are drawn (HeardAt): first the one the ship went into (into the dark passage that
         // is the back of a mouth that stands there, not the passage's own entrance). Not the exit of the dark passage: nobody comes out of that one.
         if ((_boarding?.Mouth ?? _ride?.Entrance) is { } inward)
-            _heardIn = (inward, middle + _axis * entrance);
+            _heardIn = (inward, Drawn(middle + _axis * entrance));
         if (_ride is { Dark: false } bound)
-            _heardOut = (bound.Exit, middle + _axis * exit);
+            _heardOut = (bound.Exit, Drawn(middle + _axis * exit));
 
         bool crossed = false;
         if (!_through)
@@ -415,7 +448,7 @@ internal sealed class RideView : IDisposable
             {
                 // Outside still, behind the ship: the mouth it went into falls back towards the view.
                 _tunnel.Hide();
-                return new RideFrame(null, (_ride?.Entrance ?? _boarding!.Mouth, middle + _axis * entrance, _radius / way_in.Radius), false, false);
+                return new RideFrame(null, (_ride?.Entrance ?? _boarding!.Mouth, Drawn(middle + _axis * entrance), _radius / way_in.Radius), false, false);
             }
             _through = crossed = true;
             _crossedAt = t;
@@ -427,7 +460,7 @@ internal sealed class RideView : IDisposable
         {
             // A view from ahead of the ship, out before it.
             _tunnel.Hide();
-            return new RideFrame(null, (r2.Exit, middle + _axis * exit, _radius / way_out.Radius), false, false);
+            return new RideFrame(null, (r2.Exit, Drawn(middle + _axis * exit), _radius / way_out.Radius), false, false);
         }
         Lit = Daylight(Math.Min(along - entrance, exit - along), _radius);
         TunnelShape shape = flight.At(t, _crossedAt, _radius);

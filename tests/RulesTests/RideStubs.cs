@@ -66,7 +66,9 @@ namespace WormholeDrive.Game.Effects
         public bool Landed => (BitConverter.SingleToUInt32Bits(Size) & 0x20FC) == 0x2000;
         public double? Cleared => Landed ? (State >> 18) / 16383.0 : null;
         public double Held => Landed ? 0 : (State >> 18) / 160.0 * ((int)Anchor < 2 ? -1 : 1);
-        public void Show(Vector3D at, Vector3D axis, float size, uint state) => (At, Axis, Size, State, Shown) = (at, axis, size, state, true);
+        /// <summary>The turn on top of how it faces (a ship held still: the tunnel sways and leans round it).</summary>
+        public Quaternion Turned = Quaternion.Identity;
+        public void Show(Vector3D at, Vector3D axis, float size, uint state, Quaternion? turned = null) => (At, Axis, Size, State, Shown, Turned) = (at, axis, size, state, true, turned ?? Quaternion.Identity);
         public void Hide() => Shown = false;
         public void Dispose() => Shown = false;
     }

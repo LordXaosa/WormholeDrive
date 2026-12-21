@@ -10,6 +10,9 @@ public sealed record TripNote(double Entered, double Seconds, double Cruise, dou
 {
     /// <summary>It is what was left of a ship the wormhole shut on.</summary>
     public bool Wreck { get; init; }
+    /// <summary>It was held steady in its lane (the ShipsSway setting off): it neither swayed nor leant, so how it is turned has no lean
+    /// in it to take off. A note written before 0.8.23 doesn't say so: then it swayed.</summary>
+    public bool Still { get; init; }
     public Course Course => new(Home, Behind, Seconds, Wide, Size, Seed) { SpeedIn = SpeedIn, SpeedOut = SpeedOut };
     /// <summary>Where it is along its lane so long after the tunnel was dug.</summary>
     public double Along(double since) => Cruise * since + Course.Along(since - Entered, free: false);

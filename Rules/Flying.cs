@@ -43,10 +43,11 @@ public static class Flying
     /// <param name="along">How far along the lane.</param>
     /// <param name="ship">Where its leading part is from the middle of it all, and how it was turned as it went in.</param>
     /// <param name="flown">Where the ship flies the tunnel itself (<see cref="TunnelFlight.At"/>), in place of its sway and lean.</param>
-    public static Pose At(Course course, double t, double along, Quaternion way, Pose ship, (double Across, double Up, Quaternion Turn)? flown = null)
+    /// <param name="still">It is held steady in its lane (the ShipsSway setting off): no sway and no lean, the players' games show those (<see cref="Tilt"/>).</param>
+    public static Pose At(Course course, double t, double along, Quaternion way, Pose ship, (double Across, double Up, Quaternion Turn)? flown = null, bool still = false)
     {
-        (double across, double up) = flown is { } f ? (f.Across, f.Up) : course.Sway(t);
-        (double roll, double pitch, double yaw) = course.Lean(t);
+        (double across, double up) = flown is { } f ? (f.Across, f.Up) : still ? (0, 0) : course.Sway(t);
+        (double roll, double pitch, double yaw) = still ? (0, 0, 0) : course.Lean(t);
         Quaternion turn = flown?.Turn ?? Quaternion.CreateFromYawPitchRoll((float)yaw, (float)pitch, (float)roll);
         // (Turned about the tunnel's own directions, not the ship's: it may have gone in sideways.)
         Quaternion lean = Quaternion.Normalize(way * turn * Quaternion.Inverse(way));

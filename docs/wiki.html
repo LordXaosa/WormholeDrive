@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.22</p>
+    <p class="ver">For version 0.8.23</p>
   </header>
 
   <section id="start">
@@ -211,6 +211,7 @@
     <h2>In the tunnel</h2>
     <ul class="plain">
       <li>You can leave your seat and walk around the ship. The wormhole flies it for you.</li>
+      <li>The ship glides straight and steady through the tunnel: it does not really sway or lean, so walking about aboard, or flying around it on your jetpack, is easy. The tunnel itself sways and leans around you instead, so the ride looks just the same. A server that wants ships to sway and lean for real sets <code>ShipsSway</code> to true (it is off as it comes).</li>
       <li>Standing aboard, you come out exactly where you stood on the deck, whichever way the exit faces. If you are walking, you keep walking.</li>
       <li>Your gyros and dampeners are off during the trip and come back as they were.</li>
       <li><strong>To leave early,</strong> let go of the throttle, then hold it for 1.5 seconds. You come out where you had got to.</li>
@@ -371,6 +372,7 @@
 <div class="setting"><dt>MinTripSeconds<span>6</span></dt><dd>Shortest time any trip takes, in seconds.</dd></div>
 <div class="setting"><dt>CruiseSpeed<span>100</span></dt><dd>How fast ships fly inside the tunnel, in m/s (0 to 110). Only for looks: it does not change how long a trip takes.</dd></div>
 <div class="setting"><dt>TunnelFlight<span>false</span></dt><dd>true = ships really turn and lean through the bends of the tunnel. false = they fly straight and only the view moves.</dd></div>
+<div class="setting"><dt>ShipsSway<span>false</span></dt><dd>true = ships really sway and lean in the tunnel. false = they glide straight and steady and the tunnel sways round them instead, so walking aboard is easy.</dd></div>
 <div class="setting"><dt>PlanetMarginKm<span>1</span></dt><dd>Extra distance a wormhole keeps from the edge of a planet&#39;s gravity, in km.</dd></div>
 </dl></div>
 <div class="group" id="config-going-in-and-coming-out"><h3>Going in and coming out</h3><p>Speeds, and leaving the tunnel early.</p><dl class="settings">

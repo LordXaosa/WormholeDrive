@@ -81,9 +81,10 @@ internal sealed class TunnelView : IDisposable
     /// <param name="axis">The way of travel.</param>
     /// <param name="size">From <see cref="TunnelRoute.PackSize"/>.</param>
     /// <param name="state">From <see cref="TunnelRoute.Pack"/> or <see cref="TunnelRoute.PackRipple"/>.</param>
-    public void Show(Vector3D at, Vector3D axis, float size, uint state)
+    /// <param name="turned">A turn in the world's directions on top of how it faces: round a ship held steady in its lane it sways and leans instead (Rules/Tilt.cs).</param>
+    public void Show(Vector3D at, Vector3D axis, float size, uint state, Quaternion? turned = null)
     {
-        var place = new WorldTransform(at, Facing(axis));
+        var place = new WorldTransform(at, turned is { } turn ? Quaternion.Normalize(turn * Facing(axis)) : Facing(axis));
         _root.UpdateTransform(in place);
         _box.SetEntityCustomData<SafeZoneMeshData>(new SafeZoneMeshData(size, new ColorSRGB { PackedValue = WormholeShaders.Available ? state : 0xFF7A3A12u }));
         if (!_shown)
