@@ -12,7 +12,7 @@
     <!-- 13, not latest: the game's code generators fail on newer language versions. -->
     <LangVersion>13</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.8.20</Version>
+    <Version>0.8.21</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- CS8509: the game's own serializer generator writes switch expressions over SerializerFormat that leave out

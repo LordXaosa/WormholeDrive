@@ -18,6 +18,9 @@
 //     TransitionCloseDistance      more, and 16 for every eighth to where it has closed; 0: there is none (Rules/RockFace.cs Told)
 //     (TransitionFarDistance)    the tunnel: all three, how the sky beyond its exit stands to it, the x, y and z of a turn whose w is never
 //                                below 0 (Rules/FarSky.cs, one ride's material: Game/Effects/FarSkyMaterial.cs); past 1 (2e6): not known
+//   TransitionFarDistance        a mouth and its cards: two strengths from effects.json, each 0..2 in hundredths, as TearBend * 1024 + Dust
+//                                (how hard space bends round the tear as it opens, and how much dark dust an entrance draws in;
+//                                FieldMaterial.Strengths); 1e6 and more: neither
 //   per-object colour            not a colour: its packed bits carry the mouth's stage (bits 0-11: 0..2.6 in 3072 steps, or
 //                                from 3072 up exactly 1, held open, and what is above 3072 how deep the ship passing through
 //                                reaches, in eighths of a radius, 0 = not told), how much of its mask is drawn while that fades
@@ -157,6 +160,9 @@ static float EmberNow = 0.0f, BehindNow = 0.0f;
 #define FROM_BEHIND BehindNow
 static float TunnelGain = 1.0f;
 #define TUNNEL_GAIN TunnelGain
+static float DustNow = 0.0f;                 // effects.json Dust, for a mouth and its cards (DustVolume)
+#define DUST DustNow
+static float TearBendNow = 0.0f;             // effects.json TearBend, for a mouth (TearShift)
 #include <Wormhole/WormholeField.hlsli>
 
 // ---- Solid things ----
@@ -337,6 +343,28 @@ void OverSky(inout float4 ours, float4 cards, float2 uv, float emissivity)
     Counts = 100.0f;
 }
 
+#ifdef USES_LBUFFER
+// What a mouth bends: the scene looked up along from (in view space) instead of straight through it. Not the opening itself,
+// which stands in the scene as well (it would be seen a second time, beside itself), nor a ship that has gone in (it isn't
+// there for those outside). eye1: the eye in the mouth's frame; across, upward, normal: its axes; w: the depth of the pixel.
+float3 BentScene(float3 from, float2 screenUV, float w, float3 across, float3 upward, float3 normal, float3 eye1, float R, bool passing, float side1, float scale)
+{
+    float2 fromUV = ComputeUV(from / -from.z);
+    float sound = ComputeRefractionFalloff(fromUV, w, 0.1f);
+    float3 scene = ApplyRefractionFalloff(screenUV, LBuffer.SampleLevel(LinearSampler, fromUV, 0).rgb, sound);
+    float3 fromRay = float3(dot(from, across), dot(from, upward), -dot(from, normal));
+    float2 hits = eye1.xy - fromRay.xy * (eye1.z / (abs(fromRay.z) > 1e-4f ? fromRay.z : 1e-4f));
+    scene = lerp(scene, min(SampleSkyboxColor(fromUV), 4.0f), eye1.z * fromRay.z < 0.0f ? smoothstep(R + 0.22f, R + 0.12f, length(hits)) : 0.0f);
+    if (passing)
+    {
+        float there = SolidAt(UVToScreen(saturate(fromUV)), ComputeScreenRay(fromUV), scale);
+        if (there < NOTHING_THERE * 0.5f && GoneIn(eye1 + fromRay * there, side1, HiddenTo))
+            scene = min(SampleSkyboxColor(fromUV), 4.0f);
+    }
+    return scene;
+}
+#endif
+
 #ifdef PASS_UNLIT
 #define NOTHING_HERE { discard; return; }
 #else
@@ -404,6 +432,15 @@ void __MaterialPixel(
     {
         HiddenTo = floor(said / 16.0f) / 7.875f;
         RockAt = clamp(fmod(said, 16.0f) - 1.0f, 0.02f, SHROUD_LENGTH);
+    }
+    // (Whole numbers below 2^24, so they come apart exactly.)
+    float strengths = materialInstance.TransitionFarDistance;
+    if (!isTunnel && materialInstance.RefractiveIndex < 1.5f && strengths >= 0.0f && strengths < 1e6f)
+    {
+        TearBendNow = floor(strengths / 1024.0f) / 100.0f;
+#ifndef PASS_UNLIT
+        DustNow = fmod(strengths, 1024.0f) / 100.0f;   // (not in the mask: that stays exactly what stands behind the opening)
+#endif
     }
 #ifdef PASS_UNLIT
     if (isTunnel ? (sizeBits & 0x1FCu) != 0x100u : (sizeBits & 0x2000u) == 0u) NOTHING_HERE;   // (in the lanes)
@@ -790,25 +827,33 @@ void __MaterialPixel(
             // What is behind is looked up where space was pushed from, by the same measure as in the preview. (The shield's own
             // refraction goes by the slope alone: far off, where a wave should hardly stir the stars, it stood there like glass.)
             float pull = warp * 3.0f + lens * 0.10f;
-            float bends = smoothstep(0.0015f, 0.020f, abs(pull)) * MayBend(ray.z) * (1.0f - result.w);
+            // As it tears, far more: the stars round it pulled into arcs and dragged round with its spin (TearShift), easing into
+            // the gentle bending above by the time it stands open.
+            float2 tear = TearBendNow > 0.0f ? TearShift(at, way < -0.5f ? -1.0f : 1.0f, look, TearBendNow) : float2(0.0f, 0.0f);
+            float bends = smoothstep(0.0015f, 0.020f, max(abs(pull), length(tear))) * MayBend(ray.z) * (1.0f - result.w);
             float3 outward = (across * at.x + upward * at.y) / max(r, 0.001f);
-            float3 from = normalize(eyeRay * surfaceAt - outward * pull);
+            float3 sideways = across * tear.x + upward * tear.y;
+            float3 from = normalize(eyeRay * surfaceAt - outward * pull + sideways);
             if (bends > 0.004f && from.z < -0.01f)
             {
-                float2 fromUV = ComputeUV(from / -from.z);
-                float sound = ComputeRefractionFalloff(fromUV, input.PositionScreenSpace.w, 0.1f);
-                float3 scene = ApplyRefractionFalloff(screenUV, LBuffer.SampleLevel(LinearSampler, fromUV, 0).rgb, sound);
-                float3 fromRay = float3(dot(from, across), dot(from, upward), -dot(from, normal));
-                // Not the opening itself, which stands in the scene as well: it would be seen a second time, beside itself.
                 float3 eye1 = float3(at, 0.0f) - ray * surfaceAt;
-                float2 hits = eye1.xy - fromRay.xy * (eye1.z / (abs(fromRay.z) > 1e-4f ? fromRay.z : 1e-4f));
-                scene = lerp(scene, min(SampleSkyboxColor(fromUV), 4.0f), eye1.z * fromRay.z < 0.0f ? smoothstep(R + 0.22f, R + 0.12f, length(hits)) : 0.0f);
-                if (passing)
+                float3 scene = BentScene(from, screenUV, input.PositionScreenSpace.w, across, upward, normal, eye1, R, passing, side1, entityInstanceCustomData.Scale);
+                if (length(tear) > 0.004f)
                 {
-                    // Not the ship that has gone in: it isn't there for those outside.
-                    float there = SolidAt(UVToScreen(saturate(fromUV)), ComputeScreenRay(fromUV), entityInstanceCustomData.Scale);
-                    if (there < NOTHING_THERE * 0.5f && GoneIn(float3(at, 0.0f) - ray * surfaceAt + fromRay * there, side1, HiddenTo))
-                        scene = min(SampleSkyboxColor(fromUV), 4.0f);
+                    // Space is still being torn and wrenched round: what is seen through it is smeared along the way it is pulled,
+                    // a short streak, longer the harder it is bent (four more looks, from a little less to a little more).
+                    float taken = 1.0f;
+                    float3 to = eyeRay * surfaceAt - outward * pull;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float3 from1 = normalize(to + sideways * (0.85f + 0.075f * (float(k) + look.dither)));
+                        if (from1.z < -0.01f)
+                        {
+                            scene += BentScene(from1, screenUV, input.PositionScreenSpace.w, across, upward, normal, eye1, R, passing, side1, entityInstanceCustomData.Scale);
+                            taken += 1.0f;
+                        }
+                    }
+                    scene /= taken;
                 }
                 result.rgb += scene * bends / max(materialInstance.EmissivityStrength, 0.001f);
                 result.w = saturate(result.w + bends);

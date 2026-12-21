@@ -18,6 +18,10 @@ public sealed class EffectSettings
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>Red, green and blue, 0 to 1.</summary>
     public float[] Colour { get; set; } = [0.316f, 0.648f, 1f];
+    /// <summary>How hard space bends round a wormhole as it tears open, pulling the stars behind it into arcs, 0 to 2. 0 keeps only the gentle bending round its rim.</summary>
+    public float TearBend { get; set; } = 1f;
+    /// <summary>Thin streaks of dark dust drawn in out of the space round an entrance, 0 to 2. 0 turns them off.</summary>
+    public float Dust { get; set; } = 1f;
     /// <summary>How much the view kicks wider as you pass a mouth and while you race through the tunnel, 0 to 1. 0 keeps your own field of view.</summary>
     public float ViewStretch { get; set; } = 1f;
     /// <summary>How much the view shakes in the tunnel and as you pass a mouth, 0 to 3. 0 keeps it still.</summary>
@@ -26,6 +30,12 @@ public sealed class EffectSettings
     public float TunnelBumps { get; set; } = 1f;
     /// <summary>How hard the wave a collapsing wormhole sends out shakes the view as it reaches you, 0 to 3. 0 = only the old knock as it ends.</summary>
     public float ShockHit { get; set; } = 1f;
+    /// <summary>The world darkens as you near a wormhole, as if its light were drawn into it; the wormhole itself keeps its light.</summary>
+    public bool DarkenNear { get; set; } = true;
+    /// <summary>How far from a wormhole's opening the darkening begins, in its radii (1 to 50).</summary>
+    public float DarkenFrom { get; set; } = 6f;
+    /// <summary>How much of the light is gone at its horizon, 0 to 0.9.</summary>
+    public float DarkenMost { get; set; } = 0.6f;
     /// <summary>A hush before a wormhole tears open nearby: the game's other sounds dip for half a second, then its crack breaks it.</summary>
     public bool SilenceBeforeTear { get; set; } = true;
     /// <summary>The lights of ships near a wormhole flicker and dim as it tears open (if its drive's panel allows it). false keeps them steady on this PC.</summary>
@@ -68,11 +78,15 @@ public sealed class EffectSettings
         TunnelGlow = In(TunnelGlow, 0, 10, d.TunnelGlow);
         HullLight = In(HullLight, 0, 10, d.HullLight);
         Streamers = In(Streamers, 0, 3, d.Streamers);
+        TearBend = In(TearBend, 0, 2, d.TearBend);
+        Dust = In(Dust, 0, 2, d.Dust);
         LightStrength = In(LightStrength, 0, 10, d.LightStrength);
         Volume = In(Volume, 0, 2, d.Volume);
         ViewStretch = In(ViewStretch, 0, 2, d.ViewStretch);
         Rumble = In(Rumble, 0, 3, d.Rumble);
         TunnelBumps = In(TunnelBumps, 0, 3, d.TunnelBumps);
+        DarkenFrom = In(DarkenFrom, 1, 50, d.DarkenFrom);
+        DarkenMost = In(DarkenMost, 0, 0.9f, d.DarkenMost);
         ShockHit = In(ShockHit, 0, 3, d.ShockHit);
         Flash = In(Flash, 0, 2, d.Flash);
         ExitFade = In(ExitFade, 0, 10, d.ExitFade);

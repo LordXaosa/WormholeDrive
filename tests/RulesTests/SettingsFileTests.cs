@@ -54,4 +54,15 @@ public class SettingsFileTests
         Assert.Equal(JsonSerializer.Serialize(d), JsonSerializer.Serialize(same)); // what it starts with is all sane
         Assert.Equal(d.Colour, new EffectSettings { Colour = [1, 1] }.Sane().Colour);
     }
+
+    [Fact]
+    public void Space_bends_as_it_tears_and_entrances_draw_in_dust_unless_turned_off()
+    {
+        EffectSettings d = new();
+        Assert.Equal((1f, 1f), (d.TearBend, d.Dust));
+        // The shader takes each 0 to 2 in hundredths (FieldMaterial.Strengths): more is held at 2, less at 0, nonsense is the default.
+        EffectSettings s = new EffectSettings { TearBend = 7, Dust = -1 }.Sane();
+        Assert.Equal((2f, 0f), (s.TearBend, s.Dust));
+        Assert.Equal((1f, 1f), (new EffectSettings { TearBend = float.NaN, Dust = float.PositiveInfinity }.Sane().TearBend, new EffectSettings { Dust = float.NaN }.Sane().Dust));
+    }
 }

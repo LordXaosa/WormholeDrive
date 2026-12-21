@@ -11,6 +11,8 @@ namespace WormholeDrive.Game.Effects;
 /// how far the eye is open. That number travels in the renderer's contrast setting, which nothing in the game reads.
 /// Right before an opening and in the tunnel, where ours is nearly all there is to see, the eye is held as it was: going by a
 /// picture that goes by the eye, it would open wider and wider.
+/// And near a wormhole the world darkens, as if its light were drawn into it (<see cref="Tick"/> darken): the eye is narrowed by so
+/// many stops. The shader undoes the eye for the wormhole itself, so it alone keeps its light.
 /// </summary>
 internal sealed class ScreenTone : IDisposable
 {
@@ -19,8 +21,12 @@ internal sealed class ScreenTone : IDisposable
     private const float Widest = 12f;
 
     private float _open = float.NaN; // as a power of two; written by the renderer's news, read once a frame
-    private (bool Adapts, float Luminance, float Exposure)? _free;
-    private bool _sent;
+    /// <summary>The game's own eye settings, from before we first changed them; null while they are the game's.</summary>
+    private (bool Adapts, float Luminance, float Exposure)? _game;
+    private bool _holding, _sent;
+    private float _heldAt, _darkened;
+    /// <summary>What we last wrote: if the game's eye settings are found otherwise, the game has set its own meanwhile.</summary>
+    private (bool Adapts, float Luminance, float Exposure)? _wrote;
 
     public ScreenTone() => RenderEngineComponent.Instance.RenderOutputManager.OnExposureChanged += Heard;
 
@@ -28,29 +34,50 @@ internal sealed class ScreenTone : IDisposable
 
     /// <param name="show">There is something of ours to be seen.</param>
     /// <param name="hold">It fills the view.</param>
-    public void Tick(bool show, bool hold)
+    /// <param name="darken">How many stops darker the world is drawn near a wormhole; 0 = not at all.</param>
+    public void Tick(bool show, bool hold, float darken = 0f)
     {
         float open = Volatile.Read(ref _open);
         bool known = show && float.IsFinite(open) && MathF.Abs(open) <= Widest;
-        if (!known && !_sent)
+        darken = float.IsFinite(darken) ? Math.Clamp(darken, 0f, 4f) : 0f;
+        bool darkening = darken > 0.01f;
+        if (!known && !_sent && _game == null)
             return;
         RenderSettings render = RenderEngineComponent.Instance.RenderContracts.GetSettings();
         PostProcessSettings post = render.PostProcessSettings;
-        if (known && hold && _free == null && post.EyeAdaptation)
+        bool want = known && hold;
+        // The game set its own meanwhile (another frame setup): those are its settings now, to go back to.
+        if (_game != null && _wrote is { } wrote && (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) != wrote)
+            (_game, _holding) = ((post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure), false);
+        if (_game == null && (want && post.EyeAdaptation || darkening))
+            _game = (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure);
+        if (_game is { } game)
         {
-            _free = (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure);
-            (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) = (false, 1f, open);
+            bool holding = want && game.Adapts;
+            if (holding)
+            {
+                // Held where the eye was, as the game would have it: what it reads now is narrowed already by what we darken.
+                if (!_holding)
+                    _heldAt = open + _darkened;
+                (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) = (false, 1f, _heldAt - darken);
+            }
+            else
+                (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) = (game.Adapts, game.Luminance, game.Exposure - darken);
+            (_holding, _darkened) = (holding, darken);
+            if (!holding && !darkening)
+            {
+                (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) = game;
+                (_game, _darkened) = (null, 0f);
+            }
         }
-        else if (_free is { } was && !(known && hold))
-        {
-            (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) = was;
-            _free = null;
-        }
-        float contrast = known ? Told + (_free != null ? post.LuminanceExposure : open) : 1f;
-        if (MathF.Abs(contrast - post.Contrast) < 0.002f && post.EyeAdaptation == render.PostProcessSettings.EyeAdaptation)
+        float contrast = known ? Told + (_holding ? post.LuminanceExposure : open) : 1f;
+        PostProcessSettings now = render.PostProcessSettings;
+        if (MathF.Abs(contrast - now.Contrast) < 0.002f && post.EyeAdaptation == now.EyeAdaptation
+            && MathF.Abs(post.LuminanceExposure - now.LuminanceExposure) < 0.002f && post.ConstantLuminance == now.ConstantLuminance)
             return; // as good as said already
         post.Contrast = contrast;
         render.PostProcessSettings = post;
+        _wrote = _game != null ? (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) : null;
         _sent = known;
     }
 

@@ -878,7 +878,7 @@ internal sealed class WormholeClient : IDisposable
         bool fills = _ride != null || _mouths.Values.Any(m => (m.View.Centre - eye).Length() < 5 * m.View.Radius);
         _fillsUntil = fills ? now + 1.5 : _fillsUntil;
         if (_tone != null || _ride != null || _mouths.Count > 0)
-            (_tone ??= new ScreenTone()).Tick(_ride != null || _mouths.Count > 0, now < _fillsUntil);
+            (_tone ??= new ScreenTone()).Tick(_ride != null || _mouths.Count > 0, now < _fillsUntil, Darken(now, eye));
         // (Never while the view is still in a lane: the server may hold the ship in there well past the trip's end, its exit still forming,
         // another ship still coming out of it, or no room yet.)
         if (_ahead is { } loaded && now > loaded.Until && TransitLanes.LaneAt(eye) < 0)
@@ -1031,6 +1031,41 @@ internal sealed class WormholeClient : IDisposable
         {
             // (tried again next frame)
         }
+    }
+
+    /// <summary>
+    /// How many stops darker the world is drawn: by the mouth whose light-drawing reaches the player most, by where they are (their seat
+    /// or their body), never in the tunnel. Exits pour light out rather than draw it in: only entrances and gates darken.
+    /// </summary>
+    private float Darken(double now, Vector3D eye)
+    {
+        EffectSettings settings = _effects.Current;
+        float target = DarkenTarget(now, eye, settings);
+        // Never a jump: it comes and goes at most two stops a second, also as the ride takes over just before the nose is in.
+        double dt = Math.Clamp(now - _darkAt, 0, 0.25);
+        _darkAt = now;
+        _darkNow += (float)Math.Clamp(target - _darkNow, -2 * dt, 2 * dt);
+        return _darkNow;
+    }
+
+    private float _darkNow;
+    private double _darkAt;
+
+    private float DarkenTarget(double now, Vector3D eye, EffectSettings settings)
+    {
+        if (!settings.DarkenNear || _ride is { InTunnel: true } || TransitLanes.LaneAt(eye) >= 0)
+            return 0f;
+        Vector3D at = _ownPlace.Find() ?? eye;
+        double share = 0;
+        foreach (ShownMouth mouth in _mouths.Values)
+        {
+            if (mouth.Lingering || mouth.View.Kind == MouthKind.Exit)
+                continue;
+            double age = now - mouth.OpenedAt;
+            double fromHorizon = (at - mouth.View.Centre).Length() - mouth.View.Radius;
+            share = Math.Max(share, Darkening.Share(fromHorizon, mouth.View.Radius, settings.DarkenFrom, settings.DarkenMost, mouth.Cycle.Aperture(age)));
+        }
+        return (float)Darkening.Stops(share);
     }
 
     private const double HushReach = 2000; // m past a mouth's radius that its hush is heard

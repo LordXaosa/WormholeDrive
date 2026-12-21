@@ -49,6 +49,16 @@ internal sealed class FieldMaterial : IDisposable
 
     private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
 
+    /// <summary>
+    /// How hard space bends as it tears and how much dark dust an entrance draws in, each 0 to 2, in one number: hundredths of the
+    /// first times 1024 and hundredths of the second, whole numbers the shader takes apart exactly (WormholePixel.hlsl).
+    /// </summary>
+    private static float Strengths(float tearBend, float dust)
+    {
+        static float Hundredths(float value) => MathF.Round((float.IsFinite(value) ? Math.Clamp(value, 0f, 2f) : 1f) * 100f);
+        return Hundredths(tearBend) * 1024f + Hundredths(dust);
+    }
+
     // A station gate draws as a way in from its station's side, so from behind (its far face) it shows what every back does:
     // the ember-orange rim and the burning dark beyond, where going in leads.
     private static float Way(MouthKind kind, bool dark) => kind switch { MouthKind.Exit => dark ? -2f : -1f, _ => 1f };
@@ -81,6 +91,9 @@ internal sealed class FieldMaterial : IDisposable
             // are (the last 2e6), nothing is known of that sky.
             if (farSky is { } turn)
                 (b.EdgeSmoothness, b.TransitionCloseDistance, b.TransitionFarDistance) = FarSky.Packed(turn);
+            // A mouth and its cards have no use for the last of them: there it carries two more of the player's settings.
+            if (surface is Surface.Mouth or Surface.Cards)
+                b.TransitionFarDistance = Strengths(settings.TearBend, settings.Dust);
         }
         else
         {
