@@ -186,7 +186,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             trip = new Trip(id, group, lane, frame)
             {
                 News = ride, Crew = crew, StartedAt = now, Wreck = wreck, Dampers = dampers, Cruise = cruise, TunnelRadius = mouth.Cycle.Radius,
-                Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * flown.HalfLength, voyage.Seconds, rules.DarkDamage) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since,
+                Storm = dark && rules.DarkDamage > 0 ? _dark.Gather(group, 2 * flown.HalfLength, voyage.Seconds, DarkShare(rules)) : null, EntranceId = mouth.Key, Course = course, Bubble = bubble, TunnelSince = since,
                 Turned = led.Orientation, Straight = straight, FromMiddle = led.Position - to.Position, ExitSpeed = speed, Gyros = gyros, Voyage = voyage, Hole = mouth.Hole, ExitMouth = exit, HalfLength = flown.HalfLength, Width = flown.Width,
             };
         }
@@ -212,6 +212,14 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     }
 
     private const string Unstable = "The wormhole is unstable (see the plugin's log).";
+
+    /// <summary>How much of a ship this trip through the dark passage costs, picked now (Rules: between DarkDamageLeast and DarkDamageMost).</summary>
+    private double DarkShare(WormholeConfig rules)
+    {
+        double share = rules.DarkShare(_chance);
+        Log.Write($"Dark passage: this trip costs about {share:P0} of the ship (between {rules.DarkDamageLeast:P0} and {rules.DarkDamageMost:P0}).");
+        return share;
+    }
 
     private void ReleaseLane(int lane)
     {

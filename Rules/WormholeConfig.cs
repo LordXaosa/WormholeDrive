@@ -86,8 +86,15 @@ public sealed record WormholeConfig
     public double DarkMaxKm { get; init; } = 10_000;
     /// <summary>Whether a pilot can steer out of it early, as out of any other tunnel: out somewhere near where they had got to. Off: it has to be sat out.</summary>
     public bool DarkSteering { get; init; } = true;
-    /// <summary>About how much of the ship is gone when it does, 0 to 0.9.</summary>
+    /// <summary>0 turns its damage off. Any other value: each trip loses a share picked between <see cref="DarkDamageLeast"/> and <see cref="DarkDamageMost"/>.</summary>
     public double DarkDamage { get; init; } = 0.5;
+    /// <summary>The least share of a ship a trip through it may cost, 0 to 0.9.</summary>
+    public double DarkDamageLeast { get; init; } = 0.1;
+    /// <summary>The most share of a ship a trip through it may cost, 0 to 0.9: each trip picks its own between the two.</summary>
+    public double DarkDamageMost { get; init; } = 0.6;
+
+    /// <summary>How much of a ship this trip through the dark passage costs: picked at random between the least and the most; 0 when its damage is off.</summary>
+    public double DarkShare(Random chance) => DarkDamage <= 0 ? 0 : DarkDamageLeast + (DarkDamageMost - DarkDamageLeast) * chance.NextDouble();
 
     // What a wormhole does to those who are careless with it
     /// <summary>How big the blast is where the edge of a wormhole touches a ship as it opens or closes, against a small warhead. 0: none.</summary>
@@ -350,6 +357,8 @@ public sealed record WormholeConfig
             DarkTimeFactor = In(DarkTimeFactor, 1, 20, d.DarkTimeFactor),
             DarkMaxKm = In(DarkMaxKm, 100, 100_000, d.DarkMaxKm),
             DarkDamage = In(DarkDamage, 0, 0.9, d.DarkDamage),
+            DarkDamageLeast = Math.Min(In(DarkDamageLeast, 0, 0.9, d.DarkDamageLeast), In(DarkDamageMost, 0, 0.9, d.DarkDamageMost)),
+            DarkDamageMost = Math.Max(In(DarkDamageLeast, 0, 0.9, d.DarkDamageLeast), In(DarkDamageMost, 0, 0.9, d.DarkDamageMost)),
             CapacitorMWh = In(CapacitorMWh, 0, 10_000, d.CapacitorMWh),
             ChargeMW = In(ChargeMW, 0.1, 10_000, d.ChargeMW),
             OpenBaseMWh = In(OpenBaseMWh, 0, 10_000, d.OpenBaseMWh),

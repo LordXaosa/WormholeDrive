@@ -39,6 +39,10 @@ internal sealed class WormholeClient : IDisposable
         public List<(double At, double X, double Y)> Touches { get; } = new();
         /// <summary>While the player's own ship goes through it: whether on the other side than most (<see cref="MouthView.Backwards"/>). For the log.</summary>
         public bool? OwnSide { get; set; }
+        /// <summary>The lights of ships near it flicker as it tears open (its drive's panel allows it).</summary>
+        public bool Flicker { get; init; }
+        /// <summary>The stage it was drawn at last frame: the wave it sends out as it collapses goes past the view between the two.</summary>
+        public double LastStage { get; set; }
         /// <summary>Whether the player's own ship flew against its axis as it began to go in: from behind. Null while it doesn't.</summary>
         public bool? FliesBack { get; set; }
     }
@@ -72,6 +76,8 @@ internal sealed class WormholeClient : IDisposable
     private long? _inside;
     private readonly OwnPassage _ownPassage;
     private readonly LaneSight _laneSight;
+    private readonly ShipLights _shipLights;
+    private readonly List<(Vector3D Centre, double Radius, double Tear)> _tearing = new();
     private readonly BodyWatch _bodyWatch = new(); // (#86: how the player's body is drawn after a trip, for the log)
     private readonly OwnPlace _ownPlace;
     private FieldMaterial? _darkMaterial;
@@ -103,6 +109,7 @@ internal sealed class WormholeClient : IDisposable
         _farSide = new FarSide(_solids, _unseen);
         _ownPassage = new OwnPassage(session);
         _laneSight = new LaneSight(session, _unseen);
+        _shipLights = new ShipLights(session);
         _ownPlace = new OwnPlace(session);
     }
 
@@ -122,6 +129,8 @@ internal sealed class WormholeClient : IDisposable
         catch (Exception ex)
         {
             // A failure here only costs a frame of looks; it must never stop the hook, or wormholes would freeze on screen.
+            // Nothing it was doing to the rest of the game may be left half done: the lights and the hush go back at once.
+            client.LetGo();
             if (client._now - client._failedAt > 60)
             {
                 client._failedAt = client._now;
@@ -390,6 +399,8 @@ internal sealed class WormholeClient : IDisposable
         Vector3D eye = camera.Entity.Data.GetWorldTransform().Position;
         IReadOnlyList<(Vector3D, double)> shields = Shields(now);
         IReadOnlyList<Solid> solids = TransitLanes.LaneAt(eye) < 0 && _mouths.Count > 0 && _effects.Current.HideOutside ? _solids.All(now) : [];
+        _tearing.Clear();
+        float hush = 1f;
         foreach ((long id, ShownMouth mouth) in _mouths.ToList())
         {
             double age = now - mouth.OpenedAt;
@@ -412,6 +423,10 @@ internal sealed class WormholeClient : IDisposable
                     mouth.NextThunder = age + 8 + 14 * _random.NextDouble();
                 }
             }
+            if (!mouth.Lingering && mouth.Flicker && _effects.Current.LightFlicker && Tear(age, mouth.Cycle) is { } tear)
+                _tearing.Add((mouth.View.Centre, mouth.View.Radius, tear));
+            if (!mouth.Lingering && _effects.Current.SilenceBeforeTear && (eye - mouth.View.Centre).Length() < mouth.View.Radius + HushReach)
+                hush = Math.Min(hush, Hush(age - mouth.Cycle.TearsAt));
             if (!mouth.Lingering && Crossed(age, seconds, mouth.Cycle.TearsAt))
                 _sounds.Play("horn", mouth.View.Centre, volume, near: (float)mouth.View.Radius * 2, reach: 1.6f * Reach(mouth.View.Radius));
             mouth.View.Show(age, mouth.Lingering || wake != null ? null : mouth.Storm.Current, wake);
@@ -430,12 +445,25 @@ internal sealed class WormholeClient : IDisposable
                 _known.Remove(id);
                 _passing.Remove(id);
             }
-            else if (!mouth.Lingering && (Crossed(age, seconds, mouth.Cycle.TearsAt) || Crossed(age, seconds, mouth.Cycle.OpeningSeconds) || Crossed(age, seconds, mouth.Cycle.EndsAt - 0.1)))
-                _screen.Shake(camera, mouth.View.Centre, mouth.View.Radius);
+            else
+            {
+                double away = (eye - mouth.View.Centre).Length() / Math.Max(1, mouth.View.Radius);
+                bool knock = (_effects.Current.ShockHit <= 0 || away > ShockWave.Furthest) && Crossed(age, seconds, mouth.Cycle.EndsAt - 0.1);
+                if (!mouth.Lingering && (Crossed(age, seconds, mouth.Cycle.TearsAt) || Crossed(age, seconds, mouth.Cycle.OpeningSeconds) || knock))
+                    _screen.Shake(camera, mouth.View.Centre, mouth.View.Radius);
+                // As it collapses, its wave runs out over everyone round it: it shakes the view as its front goes by.
+                double stage = mouth.Cycle.Stage(age);
+                if (!mouth.Lingering && _effects.Current.ShockHit > 0 && ShockWave.Hits(mouth.LastStage, stage, away) is { } strength)
+                    _screen.Hit(camera, strength, _effects.Current);
+                mouth.LastStage = stage;
+            }
         }
         _backdrop.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && OutsideView(id, m, eye));
         _rushing = _ride?.Rush ?? 0;
+        _shipLights.Tick(Hooks.Flicker?.On == true ? _tearing : [], now);
+        _sounds.Dip(hush);
         _screen.Rush(camera, _rushing, now, _effects.Current);
+        _screen.Bump(camera, _rushing, now, _effects.Current);
         _screen.Tick(camera, seconds, _effects.Current);
         if (now != _soundsAt) // (a second camera must not seem a pause)
             _sounds.Tick((float)seconds, paused: false);
@@ -600,7 +628,7 @@ internal sealed class WormholeClient : IDisposable
             _sounds.Play(flash ? "pass" : "open", news.Centre, volume, near: (float)news.Radius, reach: reach);
         // The hum swells as the ring forms.
         SoundBoard.Voice? hum = flash || closing ? null : _sounds.Play("hum", news.Centre, 0.8f * volume, loop: true, near: (float)news.Radius, reach: reach, fadeIn: _now - openedAt < 3 ? 6f : 0.5f);
-        _mouths[news.Id] = new ShownMouth(view, cycle, openedAt, hum, flash, new ArcStorm(new Random(_random.Next()))) { CloseSounded = again && closing };
+        _mouths[news.Id] = new ShownMouth(view, cycle, openedAt, hum, flash, new ArcStorm(new Random(_random.Next()))) { CloseSounded = again && closing, Flicker = news.Flicker, LastStage = cycle.Stage(_now - openedAt) };
     }
 
     /// <summary>
@@ -991,6 +1019,42 @@ internal sealed class WormholeClient : IDisposable
         oldDark?.Dispose();
     }
 
+    /// <summary>After a failed frame: the ship lights and the game's sound go back as they are.</summary>
+    private void LetGo()
+    {
+        try
+        {
+            _shipLights.Restore();
+            _sounds.Dip(1f);
+        }
+        catch (Exception)
+        {
+            // (tried again next frame)
+        }
+    }
+
+    private const double HushReach = 2000; // m past a mouth's radius that its hush is heard
+
+    /// <summary>How far through the tear a mouth is (0..1): from a moment before it rips until it has opened. Null outside that.</summary>
+    private static double? Tear(double age, MouthCycle cycle)
+    {
+        double from = cycle.TearsAt - 1.2, until = cycle.OpeningSeconds;
+        return age > from && age < until && until > from ? (age - from) / (until - from) : null;
+    }
+
+    /// <summary>
+    /// The hush before it tears open, by the time to the tear (negative before it): the other sounds sink over half a second, hold
+    /// down, and are back in full the moment its crack (the horn, which plays in the same sound group) breaks it.
+    /// </summary>
+    private static float Hush(double sinceTear) => sinceTear switch
+    {
+        < -0.75 => 1f,
+        < -0.25 => (float)(1 - 0.85 * (sinceTear + 0.75) / 0.5),
+        < -0.08 => 0.15f,
+        < 0 => (float)(0.15 + 0.85 * (sinceTear + 0.08) / 0.08),
+        _ => 1f,
+    };
+
     private static bool Crossed(double age, double seconds, double moment) => age >= moment && age - seconds < moment;
 
     private static float Reach(double radius) => (float)Math.Clamp(radius * 25, 1500, 6000);
@@ -1005,6 +1069,7 @@ internal sealed class WormholeClient : IDisposable
         Release("the sun", _tunnelLight);
         Release("the exposure", _tone);
         Release("the view", _screen);
+        Release("the ship lights", _shipLights);
         Release("the flames and smoke of those who pass", _passingEffects);
         Release("what was out of the picture", _unseen);
         Release("the benchmark", _benchmark);

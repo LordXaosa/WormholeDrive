@@ -20,12 +20,42 @@ public readonly record struct Ordeal(double Length, double Seconds, double Share
     public double Reach => Math.Clamp(Length / 90, 0.22, 1);
     public double Force => Math.Clamp(Length / 110, 0.15, 1);
 
-    /// <summary>When a blast goes off: spread over the time, never evenly. <paramref name="chance"/> 0 to 1.</summary>
+    /// <summary>When each blast goes off, picked once for the trip (<see cref="Scatter"/>); null: spread evenly, each a little off its beat.</summary>
+    public double[]? Times { get; init; }
+
+    /// <summary>When a blast goes off. <paramref name="chance"/> 0 to 1, used only without <see cref="Times"/>.</summary>
     public double When(int blast, double chance)
     {
+        if (Times is { Length: > 0 } times)
+            return times[Math.Clamp(blast, 0, times.Length - 1)];
         double room = Math.Max(0.5, Seconds - Quiet - Last);
         return Quiet + room * Math.Clamp((blast + 0.1 + 0.8 * chance) / Blasts, 0, 1);
     }
+
+    /// <summary>
+    /// The same ordeal with its blasts placed at random over the trip, as lightning comes: in bursts and lulls, never on a beat
+    /// (the gaps between them as random as the gaps between raindrops), and never two in the same moment.
+    /// </summary>
+    public Ordeal Scatter(Random chance)
+    {
+        double room = Math.Max(0.5, Seconds - Quiet - Last);
+        var gaps = new double[Blasts + 1];
+        for (int i = 0; i < gaps.Length; i++)
+            gaps[i] = -Math.Log(1 - 0.999 * chance.NextDouble());
+        double total = gaps.Sum(), at = 0;
+        var times = new double[Blasts];
+        for (int i = 0; i < Blasts; i++)
+        {
+            at += gaps[i] / total * room;
+            times[i] = Quiet + at;
+            if (i > 0)
+                times[i] = Math.Max(times[i], times[i - 1] + MinGap);
+        }
+        return this with { Times = times };
+    }
+
+    /// <summary>The least time between two blasts, in seconds.</summary>
+    private const double MinGap = 0.12;
 
     /// <summary>How much of it may be gone by a moment.</summary>
     public double MayBeLost(double t)

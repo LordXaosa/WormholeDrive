@@ -41,6 +41,8 @@ public partial class WormholeDriveComponent : GameComponent, IInSceneListener
     public float OpenSeconds { get; set; }
     /// <summary>Its wormholes start to close as soon as a ship is through.</summary>
     public bool CloseBehind { get; set; }
+    /// <summary>The lights of ships near its wormholes flicker and dim as they tear open.</summary>
+    public bool LightFlicker { get; set; } = true;
     /// <summary>What cools it; null while nobody has chosen and neither was found aboard.</summary>
     public Rules.CoolantKind? Coolant { get; set; }
     /// <summary>Whether it turns to the other one when that runs out.</summary>
@@ -103,7 +105,7 @@ public partial class WormholeDriveComponent : GameComponent, IInSceneListener
         CooldownLeft = ob.CooldownLeft;
         GatePlace = new Rules.GatePlace(ob.GateRight, ob.GateUp, ob.GateAhead, ob.GateTurn).Sane();
         Heat = new Rules.HeatState(ob.Heat, ob.HeatClimb, ob.HeatTripped, ob.HeatLoad > 0 ? ob.HeatLoad : 1);
-        (OpenSeconds, CloseBehind) = (ob.OpenSeconds, ob.CloseBehind);
+        (OpenSeconds, CloseBehind, LightFlicker) = (ob.OpenSeconds, ob.CloseBehind, !ob.NoLightFlicker);
         (Coolant, BackupCoolant) = (Rules.CoolantPlan.Named(ob.Coolant), !ob.NoBackupCoolant);
         Alarm = Rules.AlarmSounds.Find(ob.Alarm).Name;
     }
@@ -121,7 +123,7 @@ public partial class WormholeDriveComponent : GameComponent, IInSceneListener
         (ob.GateRight, ob.GateUp, ob.GateAhead, ob.GateTurn) = (GatePlace.Right, GatePlace.Up, GatePlace.Ahead, GatePlace.Turn);
         ob.Alarm = Alarm;
         (ob.Heat, ob.HeatClimb, ob.HeatTripped, ob.HeatLoad) = (Heat.Degrees, Heat.Climb, Heat.Tripped, Heat.Hot ? Heat.Load : 1);
-        (ob.OpenSeconds, ob.CloseBehind) = (OpenSeconds, CloseBehind);
+        (ob.OpenSeconds, ob.CloseBehind, ob.NoLightFlicker) = (OpenSeconds, CloseBehind, !LightFlicker);
         (ob.Coolant, ob.NoBackupCoolant) = (Coolant is { } kind ? Rules.CoolantPlan.Name(kind) : "", !BackupCoolant);
     }
 

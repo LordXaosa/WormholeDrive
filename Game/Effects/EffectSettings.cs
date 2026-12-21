@@ -22,6 +22,14 @@ public sealed class EffectSettings
     public float ViewStretch { get; set; } = 1f;
     /// <summary>How much the view shakes in the tunnel and as you pass a mouth, 0 to 3. 0 keeps it still.</summary>
     public float Rumble { get; set; } = 1f;
+    /// <summary>Light, uneven bumps of the view now and then while you travel in a tunnel, 0 to 3. 0 keeps it to the steady rumble.</summary>
+    public float TunnelBumps { get; set; } = 1f;
+    /// <summary>How hard the wave a collapsing wormhole sends out shakes the view as it reaches you, 0 to 3. 0 = only the old knock as it ends.</summary>
+    public float ShockHit { get; set; } = 1f;
+    /// <summary>A hush before a wormhole tears open nearby: the game's other sounds dip for half a second, then its crack breaks it.</summary>
+    public bool SilenceBeforeTear { get; set; } = true;
+    /// <summary>The lights of ships near a wormhole flicker and dim as it tears open (if its drive's panel allows it). false keeps them steady on this PC.</summary>
+    public bool LightFlicker { get; set; } = true;
     /// <summary>The faint blue light as you pass a mouth, 0 to 1. Lower it if flashes bother you.</summary>
     public float Flash { get; set; } = 1f;
     /// <summary>Draws wormholes into the scene itself first, so nothing on their far side is left in the picture, not even by a station's shield.</summary>
@@ -64,6 +72,8 @@ public sealed class EffectSettings
         Volume = In(Volume, 0, 2, d.Volume);
         ViewStretch = In(ViewStretch, 0, 2, d.ViewStretch);
         Rumble = In(Rumble, 0, 3, d.Rumble);
+        TunnelBumps = In(TunnelBumps, 0, 3, d.TunnelBumps);
+        ShockHit = In(ShockHit, 0, 3, d.ShockHit);
         Flash = In(Flash, 0, 2, d.Flash);
         ExitFade = In(ExitFade, 0, 10, d.ExitFade);
         LoadAheadKm = In(LoadAheadKm, 0, 20, d.LoadAheadKm);

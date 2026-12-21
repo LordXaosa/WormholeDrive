@@ -47,7 +47,7 @@ internal sealed class DarkPassage(Session session, ServerNews news)
     public Storm Gather(Travellers group, double length, double seconds, double share)
     {
         List<CubeBlockComponent> hull = Blocks(group);
-        return new Storm(new Ordeal(length, seconds, share), Math.Max(1e-3, hull.Sum(b => (double)b.HealthIntegrity))) { Hull = hull };
+        return new Storm(new Ordeal(length, seconds, share).Scatter(_chance), Math.Max(1e-3, hull.Sum(b => (double)b.HealthIntegrity))) { Hull = hull };
     }
 
     private static List<CubeBlockComponent> Blocks(Travellers group)

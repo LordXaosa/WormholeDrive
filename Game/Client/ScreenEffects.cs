@@ -18,6 +18,8 @@ internal sealed class ScreenEffects : IDisposable
     private float _flash, _flashing, _stretch, _kick, _rush;
     private bool _cut;
     private float? _ourFov;
+    private readonly Random _random = new();
+    private double _bumpAt = double.NaN;
 
     /// <summary>The view has passed a mouth. Both sides of it look the same there, so there is little to hide; a cut is another matter.</summary>
     public void Cross(bool cut)
@@ -34,6 +36,35 @@ internal sealed class ScreenEffects : IDisposable
         float power = (float)(2.2 * rush * swell) * Math.Clamp(settings.Rumble, 0f, 3f);
         if (power > 0.05f)
             camera.Entity.TryGet<CameraShakeComponent>()?.Shake(new CameraShakeArgs { Power = power });
+    }
+
+    /// <summary>Now and then, never on a beat: a light bump, as if the ship rode over something in the tunnel.</summary>
+    /// <param name="rush">0 outside, 1 at full speed.</param>
+    public void Bump(CameraComponent camera, double rush, double now, EffectSettings settings)
+    {
+        if (rush < 0.3 || settings.TunnelBumps <= 0)
+        {
+            _bumpAt = double.NaN;
+            return;
+        }
+        if (double.IsNaN(_bumpAt))
+            _bumpAt = now + 1 + 3 * _random.NextDouble();
+        if (now < _bumpAt)
+            return;
+        _bumpAt = now + 1.5 + 4 * _random.NextDouble();
+        float power = (float)((1.2 + 1.6 * _random.NextDouble()) * rush) * Math.Clamp(settings.TunnelBumps, 0f, 3f) * Math.Min(1f, settings.Rumble); // (Rumble 0 keeps the view still)
+        camera.Entity.TryGet<CameraShakeComponent>()?.Shake(new CameraShakeArgs { Power = power });
+    }
+
+    /// <summary>The wave of a collapsing wormhole has reached the view: a hard shake and the view kicks wide for a moment.</summary>
+    /// <param name="strength">1 close to the ring, less further out (Rules/ShockWave.Hits).</param>
+    public void Hit(CameraComponent camera, double strength, EffectSettings settings)
+    {
+        float power = (float)(9 * strength) * Math.Clamp(settings.ShockHit, 0f, 3f) * Math.Min(1f, settings.Rumble);
+        if (power <= 0.05f)
+            return;
+        camera.Entity.TryGet<CameraShakeComponent>()?.Shake(new CameraShakeArgs { Power = power });
+        _kick = Math.Max(_kick, (float)(0.7 * strength * Math.Min(1, settings.ShockHit) * Math.Min(1, settings.ViewStretch)));
     }
 
     /// <summary>The knock of going through a mouth.</summary>

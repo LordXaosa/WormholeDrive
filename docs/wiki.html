@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.19</p>
+    <p class="ver">For version 0.8.20</p>
   </header>
 
   <section id="start">
@@ -198,10 +198,11 @@
       <li>Leave the planet. Wormholes cannot open inside gravity, and no planet may be in the way.</li>
       <li>Point the ship where you want to go. Set the <strong>jump distance</strong> in the drive's panel.</li>
       <li>Check the details area. If anything is <span class="red">red</span>, you do not have enough of it yet.</li>
-      <li>Press <strong>Open wormhole</strong>. It takes about 10 seconds to form in front of you.</li>
+      <li>Press <strong>Open wormhole</strong>. It takes about 10 seconds to form in front of you. Just before it rips open, the sound around you falls quiet for a moment, then it breaks with a crack, and your ship's lights flicker and dim as it tears.</li>
       <li>Fly in. The wormhole pulls you through once your nose is inside.</li>
     </ol>
     <p class="note">You can put <strong>Open wormhole</strong> and <strong>Close wormhole</strong> on your cockpit hotbar.</p>
+    <p>When a wormhole collapses, it sends a wave out around it. Anyone it reaches feels it pass: the view shakes and kicks wide for a moment.</p>
   </section>
 
   <section id="tunnel">
@@ -219,6 +220,7 @@
       <li>From the moment the exit comes into view you see the sky on the other side through it, with a ripple across the opening. Once your ship is back in normal space, that sky fades away and the stations, asteroids and ships there fade in. <code>ExitFade</code> in <a href="#effects">effects.json</a> sets how fast.</li>
       <li>While you are in the tunnel, nobody outside sees your ship, your crew or any marker of yours: no GPS, signal or name goes by on their screens. They see you go in at the entrance and come out at the exit.</li>
       <li>You come out as fast as you went in, and never slower than 50 m/s.</li>
+      <li>The ride is never quite smooth: now and then the ship bumps lightly, as if it rode over something in the tunnel.</li>
     </ul>
     <p>If the server saves or restarts during a trip, your ship carries on when the world is back.</p>
   </section>
@@ -231,6 +233,7 @@
       <tr><td>Jump distance</td><td>How far the wormhole reaches.</td></tr>
       <tr><td>Stays open</td><td>How long it stays open, in seconds. Longer costs more power and coolant.</td></tr>
       <tr><td>Open wormhole backwards</td><td>Opens it with its back to you, so that flying straight on takes you into the <a href="#dark">dark passage</a>. Ships only.</td></tr>
+      <tr><td>Lights flicker as it tears open</td><td>The lights of ships near the wormhole flicker and dim while it rips open, as if the drive took all the power there is. Only on screen: no light block is changed. On by default; each player can also turn it off for themselves with <code>LightFlicker</code>.</td></tr>
       <tr><td>Close behind the first ship</td><td>It starts to close when a ship is through. Unused power comes back.</td></tr>
       <tr><td>Cool with</td><td>Ice or hydrogen. A new drive picks what it finds first, ice before hydrogen.</td></tr>
       <tr><td>If that runs out</td><td>Use the other one, or nothing.</td></tr>
@@ -293,7 +296,7 @@
 
   <section id="dark">
     <h2>The dark passage</h2>
-    <p>The back of a wormhole glows orange, and you can fly into it. That tunnel is dark and full of lightning, and takes about half of your ship with it. To go there on purpose, use <strong>Open wormhole backwards</strong> on the panel: the wormhole opens ahead with its back to you, and you fly straight in.</p>
+    <p>The back of a wormhole glows orange, and you can fly into it. That tunnel is dark and full of lightning, and it costs you part of your ship: each trip picks its own share, between a tenth and more than half by default (<code>DarkDamageLeast</code> and <code>DarkDamageMost</code> in the server's config), and the strikes come at random, in bursts and lulls. To go there on purpose, use <strong>Open wormhole backwards</strong> on the panel: the wormhole opens ahead with its back to you, and you fly straight in.</p>
     <ul class="plain">
       <li>You cannot choose where it ends. It may be beside a station gate or out in space.</li>
       <li>You can break out early like in any tunnel, but not exactly where you aim.</li>
@@ -464,7 +467,9 @@
 <div class="group" id="config-the-dark-passage"><h3>The dark passage</h3><p>What you get for flying into a wormhole from behind.</p><dl class="settings">
 <div class="setting"><dt>DarkPassage<span>true</span></dt><dd>true = wormholes can be entered from behind. false = nothing happens there.</dd></div>
 <div class="setting"><dt>DarkSteering<span>true</span></dt><dd>true = pilots can steer out of it early.</dd></div>
-<div class="setting"><dt>DarkDamage<span>0.5</span></dt><dd>About how much of the ship is destroyed inside. 0 = none, 0.5 = half, 0.9 = almost all.</dd></div>
+<div class="setting"><dt>DarkDamage<span>0.5</span></dt><dd>0 = it does no damage. Any other value: each trip destroys a share of the ship picked between DarkDamageLeast and DarkDamageMost.</dd></div>
+<div class="setting"><dt>DarkDamageLeast<span>0.1</span></dt><dd>The least share of the ship a trip destroys (0 to 0.9). 0.1 = a tenth.</dd></div>
+<div class="setting"><dt>DarkDamageMost<span>0.6</span></dt><dd>The most share of the ship a trip destroys (0 to 0.9). 0.6 = more than half. Each trip picks its own share between the two, and spreads its lightning strikes at random over the trip.</dd></div>
 <div class="setting"><dt>DarkTimeFactor<span>1</span></dt><dd>How long it takes compared to the normal trip. 1 = the same, 2 = twice as long.</dd></div>
 <div class="setting"><dt>DarkMaxKm<span>10000</span></dt><dd>It ends somewhere within this distance, in km.</dd></div>
 </dl></div>
@@ -493,7 +498,11 @@
 <div class="group" id="effects-comfort-and-sound"><h3>Comfort and sound</h3><p>Turn these down if the effects are too much.</p><dl class="settings">
 <div class="setting"><dt>ViewStretch<span>1</span></dt><dd>How much the view widens as you pass through and race along (0 to 2). 0 = off.</dd></div>
 <div class="setting"><dt>Rumble<span>1</span></dt><dd>How much the view shakes (0 to 3). 0 = off.</dd></div>
+<div class="setting"><dt>TunnelBumps<span>1</span></dt><dd>Light, uneven bumps of the view now and then in the tunnel (0 to 3). 0 = off.</dd></div>
+<div class="setting"><dt>ShockHit<span>1</span></dt><dd>How hard the wave from a collapsing wormhole shakes your view when it reaches you (0 to 3). 0 = off.</dd></div>
 <div class="setting"><dt>Flash<span>1</span></dt><dd>Strength of the blue flash as you pass through (0 to 2). 0 = off.</dd></div>
+<div class="setting"><dt>LightFlicker<span>true</span></dt><dd>true = ship lights near a wormhole flicker and dim as it tears open (when its drive&#39;s panel allows it). false = they stay steady on your screen.</dd></div>
+<div class="setting"><dt>SilenceBeforeTear<span>true</span></dt><dd>true = other sounds dip for half a second just before a wormhole near you tears open, then its crack breaks the silence.</dd></div>
 <div class="setting"><dt>Volume<span>1</span></dt><dd>Volume of wormhole sounds (0 to 2).</dd></div>
 </dl></div>
 <div class="group" id="effects-other"><h3>Other</h3><p>Loading, updates and testing.</p><dl class="settings">
@@ -521,7 +530,7 @@
       <dt>My frame rate drops near wormholes.</dt>
       <dd>Lower <code>Steps</code> in <code>effects.json</code>, for example to 16.</dd>
       <dt>The flashes or the shaking bother me.</dt>
-      <dd>Set <code>Flash</code>, <code>Rumble</code> and <code>ViewStretch</code> to 0 in <code>effects.json</code>.</dd>
+      <dd>Set <code>Flash</code>, <code>Rumble</code>, <code>TunnelBumps</code>, <code>ShockHit</code> and <code>ViewStretch</code> to 0, and <code>LightFlicker</code> to <code>false</code>, in <code>effects.json</code>.</dd>
       <dt>I found a bug.</dt>
       <dd>Please <a href="https://github.com/skyehosting/WormholeDrive/issues">report it on GitHub</a> and add the newest <code>WormholeDrive_</code> log from the folder above.</dd>
     </dl>

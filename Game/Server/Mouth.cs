@@ -52,5 +52,5 @@ internal sealed class Mouth(long id, Doorway door, MouthCycle cycle, MouthKind k
 
     public Mouth AddBack() => Back ??= new Mouth(Id, new Doorway(Door.Centre, Kind == MouthKind.Exit ? Door.Axis : -Door.Axis), Cycle, MouthKind.Entrance, OpenedAt, Hole) { Dark = true };
 
-    public MouthNews News(double now) => new(Id, Door.Centre, Door.Axis, Cycle.Radius, Kind, Age(now), Cycle.ClosesAt, Cycle.Seed) { Dark = Kind == MouthKind.Exit && Hole.DarkSeconds != null };
+    public MouthNews News(double now) => new(Id, Door.Centre, Door.Axis, Cycle.Radius, Kind, Age(now), Cycle.ClosesAt, Cycle.Seed) { Dark = Kind == MouthKind.Exit && Hole.DarkSeconds != null, Flicker = Kind != MouthKind.Exit && Hole.Drive?.LightFlicker == true };
 }

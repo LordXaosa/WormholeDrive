@@ -33,6 +33,7 @@ internal static class Hooks
     public static Feature Outline = null!;
     public static Feature NoMarkers = null!;
     public static Feature LaneMarkers = null!;
+    public static Feature Flicker = null!;
     public static Feature MarkerFade = null!;
     public static Feature Details = null!;
     public static Feature Hotbar = null!;
@@ -119,6 +120,13 @@ internal static class Hooks
         }, NoMarkers);
         LaneMarkers = Feature.Define("No markers of ships in wormhole lanes (players)", f =>
             f.Prefix("Keen.Game2.Client.GameSystems.GPS.GPSMarkerHelpers", "DisplayMarker", typeof(Client.Markers), nameof(Client.Markers.NotInLanes)));
+        Flicker = Feature.Define("Ship lights flicker as a wormhole tears open (players)", f =>
+        {
+            foreach (string light in new[] { "PointLightEntity", "SpotLightEntity", "AreaLightEntity", "CapsuleLightEntity" })
+                f.Prefix("Keen.VRage.Render.Contracts." + light, "SetParameters", typeof(Client.ShipLights), nameof(Client.ShipLights.Dim), allOverloads: true);
+            f.NeedMethod("Keen.Game2.Client.WorldObjects.Shared.Render.Lights.LightRenderComponent", "UpdateLight");
+            f.NeedProperty("Keen.Game2.Client.WorldObjects.Shared.Render.Lights.LightRenderComponent", "HasLight");
+        });
         Outline = Feature.Define("Outline of where a station gate opens (players)", f =>
         {
             const string Lines = "Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent";

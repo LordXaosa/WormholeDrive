@@ -53,6 +53,8 @@ public sealed record MouthNews(long Id, Spot Centre, Spot Axis, double Radius, M
 {
     /// <summary>The way out of the dark passage: red and orange all round.</summary>
     public bool Dark { get; init; }
+    /// <summary>The lights of ships near it flicker and dim as it tears open (its drive's panel allows it).</summary>
+    public bool Flicker { get; init; }
 }
 
 public sealed record MouthClosing(long Id, double ClosesAt);

@@ -246,8 +246,36 @@ internal sealed class SoundBoard : IDisposable
             throw new InvalidOperationException($"FMOD {result}: {Error.String(result)}");
     }
 
+    private float? _dipFrom;
+    private float _dipSet;
+
+    /// <summary>
+    /// Turns the game's sound effects (ours with them) down to this share of where the player has them, for the hush before a
+    /// wormhole tears open; 1 puts them back. Only the volume the game's own slider sets is touched, never the player's saved settings,
+    /// and if they move the slider meanwhile, theirs is kept.
+    /// </summary>
+    public void Dip(float share)
+    {
+        if (_manager == null || !_bus.isValid())
+            return;
+        if (share >= 0.999f)
+        {
+            if (_dipFrom is { } was && _bus.getVolume(out float now) == RESULT.OK && MathF.Abs(now - _dipSet) < 1e-4f)
+                _bus.setVolume(was);
+            _dipFrom = null;
+            return;
+        }
+        if (_bus.getVolume(out float current) != RESULT.OK)
+            return;
+        if (_dipFrom == null || MathF.Abs(current - _dipSet) > 1e-4f)
+            _dipFrom = current; // (first, or the player moved the slider meanwhile: theirs is where it goes back to)
+        _dipSet = _dipFrom.Value * Math.Clamp(share, 0f, 1f);
+        _bus.setVolume(_dipSet);
+    }
+
     public void Dispose()
     {
+        Dip(1f);
         foreach (Voice voice in _voices)
             if (voice.Event.hasHandle())
                 Stop(voice);

@@ -28,6 +28,7 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
         JumpKm = _drive.JumpKm;
         GateMetres = _drive.GateMetres;
         CloseBehind = _drive.CloseBehind;
+        LightFlicker = _drive.LightFlicker;
         foreach (Rules.AlarmSound one in Rules.AlarmSounds.All)
             AlarmChoices.Add(one.Name);
         Alarm = _drive.Alarm;
@@ -67,6 +68,7 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             MaxOpenSeconds = (float)Math.Max(Rules.WormholeConfig.LeastOpenSeconds + 1, view.Rules.MaxOpenSeconds > 0 ? view.Rules.MaxOpenSeconds : view.Rules.OpenSeconds);
             if (view.Rules.OpenFor(_drive.OpenSeconds) is var open && Math.Abs(OpenSeconds - open) > 0.01) OpenSeconds = (float)open;
             if (CloseBehind != _drive.CloseBehind) CloseBehind = _drive.CloseBehind;
+            if (LightFlicker != _drive.LightFlicker) LightFlicker = _drive.LightFlicker;
             CanOpen = view.CanOpen;
             CanClose = view.CanClose;
             DebugOn = view.Rules.Debug;
@@ -153,6 +155,9 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
                 break;
             case nameof(CloseBehind):
                 _drive.CloseBehind = CloseBehind;
+                break;
+            case nameof(LightFlicker):
+                _drive.LightFlicker = LightFlicker;
                 break;
             case nameof(GateMetres):
                 _drive.GateMetres = float.IsFinite(GateMetres) ? Math.Clamp(GateMetres, 10f, MaxGateMetres) : _drive.GateMetres;

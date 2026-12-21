@@ -55,6 +55,9 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Close behind the first ship"), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.False)]
     public bool CloseBehindShown { get => CloseBehind; set => CloseBehind = value; }
 
+    [NoSerialize, NoReplicate, NoCopyPaste, NoToolbarAction, Group(Main), Label("Lights flicker as it tears open"), ShowForceWritableInInspectorWhen(nameof(IsStation), ShowWhen.False)]
+    public bool LightFlickerShown { get => LightFlicker; set => LightFlicker = value; }
+
     // Runs in the player's game: the press travels to the server as a counter that went up.
     [Group(Main), Button("Open wormhole"), Label("Open wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanOpen), WritableWhen.True)]
     public void Open() => OpenPresses++;
@@ -147,6 +150,7 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
         nameof(JumpKm) => nameof(JumpKmShown),
         nameof(OpenSeconds) => nameof(OpenSecondsShown),
         nameof(CloseBehind) => nameof(CloseBehindShown),
+        nameof(LightFlicker) => nameof(LightFlickerShown),
         nameof(GateMetres) => nameof(GateMetresShown),
         nameof(GateRight) => nameof(GateRightShown),
         nameof(GateUp) => nameof(GateUpShown),
@@ -203,6 +207,9 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
 
     [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Close behind the first ship")]
     private bool _closeBehind;
+
+    [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Lights flicker as it tears open")]
+    private bool _lightFlicker = true;
 
     [Notify, SyncFromClients, InheritAllToProperty, HideInInspector, Label("Gate size (m)"), Slider, Range(10f, nameof(MaxGateMetres))]
     private float _gateMetres = 25f;

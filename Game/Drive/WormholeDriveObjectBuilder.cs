@@ -35,6 +35,8 @@ public partial class WormholeDriveObjectBuilder
     public string Coolant = "";
     /// <summary>It doesn't turn to the other one when that runs out.</summary>
     public bool NoBackupCoolant;
+    /// <summary>Ship lights near its wormholes stay steady as they tear open (kept the other way round, so that drives of older saves flicker).</summary>
+    public bool NoLightFlicker;
     /// <summary>Which alarm it sounds (Rules/AlarmSounds.cs).</summary>
     public string Alarm = "";
 }
