@@ -393,6 +393,7 @@ void __MaterialPixel(
     look.arcLife = float((packed >> 26) & 63u) / 63.0f;
     look.wakeAt = float2(0.0f, 0.0f);
     look.wakeAge = -1.0f;
+    look.wakeAge2 = -1.0f;
     uint sizeBits = asuint(entityInstanceCustomData.Scale);
     bool isTunnel = materialInstance.RefractiveIndex > 1.5f && materialInstance.RefractiveIndex < 2.5f;
     bool passing = !isTunnel && (sizeBits & 0x200u) != 0u, aboard = !isTunnel && (sizeBits & 0x400u) != 0u;
@@ -415,10 +416,13 @@ void __MaterialPixel(
         StormNow = 1.0f;
         StormTints(look);
     }
-    if (!isTunnel && (sizeBits & 1u) != 0u)
+    if (!isTunnel && (sizeBits & 7u) != 7u)
     {
-        look.wakeAt = (float2(float((sizeBits >> 1) & 15u), float((sizeBits >> 5) & 15u)) - 7.0f) / 7.0f;
-        look.wakeAge = float(packed >> 20) / 4095.0f * 7.0f;
+        // (Rules/Wake.cs: where in bits 0-5, the first one's age in 23-31, how much younger the second is in 20-22 and 6-8.)
+        look.wakeAt = (float2(float(sizeBits & 7u), float((sizeBits >> 3) & 7u)) - 3.0f) / 3.0f;
+        look.wakeAge = float(packed >> 23) / 511.0f * 7.0f;
+        uint gap = ((packed >> 20) & 7u) << 3 | ((sizeBits >> 6) & 7u);
+        look.wakeAge2 = gap == 0u ? -1.0f : look.wakeAge - float(gap) * 7.0f / 63.0f;
         look.arcDir = 0.0f;
         look.arcLife = 0.0f;
     }

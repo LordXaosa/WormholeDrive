@@ -74,7 +74,7 @@ public partial class WormholeDriveDetailModelServer : WormholeDriveDetailModel, 
             ShowCoolant(view);
             if (DateTime.UtcNow - _switchedAt > TimeSpan.FromSeconds(2)) // (what was just switched here is on its way to the rules)
                 ShowRules(view.Rules);
-            CanOpenBackwards = view.CanOpen && view.Rules.Debug && !view.IsStation;
+            CanOpenBackwards = view.CanOpen && !view.IsStation;
             if (JumpKm != _drive.JumpKm) JumpKm = _drive.JumpKm;
             if (GateMetres != _drive.GateMetres) GateMetres = _drive.GateMetres;
             ShowStations(Rules.StationList.Next(Destinations, Destination, view.Destinations));

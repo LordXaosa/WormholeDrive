@@ -35,8 +35,8 @@ internal sealed class WormholeClient : IDisposable
         public bool CloseSounded { get; set; }
         /// <summary>When (in its age) distant thunder next rolls while it holds open.</summary>
         public double NextThunder { get; set; } = double.NaN;
-        /// <summary>When (in its age) a ship last broke its surface, and where (MouthView.Local).</summary>
-        public (double At, double X, double Y)? Touched { get; set; }
+        /// <summary>When (in its age) ships broke its surface, and where (MouthView.Local): the two whose ripples run now (Wake.Of).</summary>
+        public List<(double At, double X, double Y)> Touches { get; } = new();
         /// <summary>While the player's own ship goes through it: whether on the other side than most (<see cref="MouthView.Backwards"/>). For the log.</summary>
         public bool? OwnSide { get; set; }
         /// <summary>Whether the player's own ship flew against its axis as it began to go in: from behind. Null while it doesn't.</summary>
@@ -396,7 +396,7 @@ internal sealed class WormholeClient : IDisposable
             mouth.View.Shielded = shields.Count > 0 && ShieldCover.InFront(eye, mouth.View.Centre, mouth.View.Radius, shields);
             Mask(id, mouth, eye, solids, seconds);
             float volume = _effects.Current.Volume;
-            Wake? wake = mouth.Touched is { } touch && new Wake(touch.X, touch.Y, age - touch.At) is { Running: true } running ? running : null;
+            Wake? wake = Wake.Of(mouth.Touches, age);
             if (!mouth.Lingering && wake == null && mouth.Storm.Advance(mouth.Cycle.Stage(age), seconds))
                 _sounds.Play(ArcSounds[_random.Next(ArcSounds.Length)], mouth.View.Centre, (0.55f + 0.45f * (float)_random.NextDouble()) * volume,
                     near: (float)mouth.View.Radius, reach: 0.6f * Reach(mouth.View.Radius));
@@ -522,7 +522,14 @@ internal sealed class WormholeClient : IDisposable
         if (news.Touched is { } touched && _mouths.TryGetValue(touched.Id, out ShownMouth? rippling))
         {
             (double x, double y) = rippling.View.Local(touched.At);
-            rippling.Touched = (_now - rippling.OpenedAt, x, y);
+            double at = _now - rippling.OpenedAt;
+            rippling.Touches.RemoveAll(t => at - t.At >= Wake.Seconds);
+            // Two run at once. Another one sent while one runs starts where that one did, so that it runs on from there, unmoved, once
+            // the first is gone; and while two run, a third adds nothing rather than cut one off.
+            if (rippling.Touches.Count == 0)
+                rippling.Touches.Add((at, x, y));
+            else if (rippling.Touches.Count == 1)
+                rippling.Touches.Add((at, rippling.Touches[0].X, rippling.Touches[0].Y));
         }
         if (news.Passing is { } passing)
         {

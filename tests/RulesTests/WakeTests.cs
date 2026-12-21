@@ -9,7 +9,16 @@ public class WakeTests
     private static (bool Runs, double X, double Y) ReadSize(float size)
     {
         uint bits = BitConverter.SingleToUInt32Bits(size);
-        return ((bits & 1) != 0, (((bits >> 1) & 15) - 7.0) / 7, (((bits >> 5) & 15) - 7.0) / 7);
+        return ((bits & 7) != 7, ((bits & 7) - 3.0) / 3, (((bits >> 3) & 7) - 3.0) / 3);
+    }
+
+    /// <summary>The two ages, as the shader reads them back (seconds; the second -1 when none runs).</summary>
+    private static (double First, double Second) ReadAges(float size, uint packed)
+    {
+        uint bits = BitConverter.SingleToUInt32Bits(size);
+        double first = (packed >> 23) / 511.0 * 7;
+        uint gap = ((packed >> 20) & 7) << 3 | ((bits >> 6) & 7);
+        return (first, gap == 0 ? -1 : first - gap * 7.0 / 63);
     }
 
     [Theory]
@@ -21,10 +30,39 @@ public class WakeTests
         var wake = new Wake(x, y, 2.5);
         (bool runs, double gotX, double gotY) = ReadSize(Wake.PackSize(120f, wake));
         Assert.True(runs);
-        Assert.InRange(gotX - x, -0.072, 0.072);
-        Assert.InRange(gotY - y, -0.072, 0.072);
-        Assert.Equal(2.5, (wake.PackAge() >> 20) / 4095.0 * 7, 2);
+        Assert.InRange(gotX - x, -0.17, 0.17);
+        Assert.InRange(gotY - y, -0.17, 0.17);
+        Assert.Equal((2.5, -1.0), ReadAges(Wake.PackSize(120f, wake), wake.PackAge()), new Close(0.02));
         Assert.Equal(0u, wake.PackAge() & 0xFFFFF); // stage and seed untouched
+    }
+
+    /// <summary>#88: a second ship's ripple runs through the first instead of cutting it off.</summary>
+    [Theory]
+    [InlineData(4.0, 1.0), InlineData(6.9, 0.05), InlineData(0.3, 0.1), InlineData(5, 4.6)]
+    public void Two_ripples_run_together(double first, double second)
+    {
+        var wake = new Wake(0.6, -0.35, first, second);
+        (double gotFirst, double gotSecond) = ReadAges(Wake.PackSize(120f, wake), wake.PackAge());
+        Assert.Equal(first, gotFirst, 0.02);
+        Assert.InRange(gotSecond, second - 0.06, second + 0.06);
+        Assert.True(gotSecond < gotFirst);
+    }
+
+    [Fact]
+    public void A_ship_after_another_starts_where_it_did_and_neither_jumps()
+    {
+        var touches = new List<(double At, double X, double Y)> { (10, 0.5, 0.2), (13, 0.5, 0.2) };
+        Assert.Equal(new Wake(0.5, 0.2, 5, 2), Wake.Of(touches, 15));
+        // Once the first has run out, the second goes on from the same place, just as old as it was.
+        Assert.Equal(new Wake(0.5, 0.2, 4.5), Wake.Of(touches, 17.5));
+        Assert.Null(Wake.Of(touches, 21));
+        Assert.Null(Wake.Of([], 1));
+    }
+
+    private sealed class Close(double within) : IEqualityComparer<(double, double)>
+    {
+        public bool Equals((double, double) a, (double, double) b) => Math.Abs(a.Item1 - b.Item1) <= within && Math.Abs(a.Item2 - b.Item2) <= within;
+        public int GetHashCode((double, double) obj) => 0;
     }
 
     [Theory]
@@ -62,7 +100,7 @@ public class WakeTests
     [Fact]
     public void It_says_where_a_shield_is()
     {
-        uint Bits(bool shielded, bool masked) => BitConverter.SingleToUInt32Bits(Wake.PackSize(105f, null, shielded: shielded, masked: masked)) & 0x3FFF;
+        uint Bits(bool shielded, bool masked) => BitConverter.SingleToUInt32Bits(Wake.PackSize(105f, null, shielded: shielded, masked: masked)) & 0x3E00;
         Assert.Equal((0u, 0x1000u, 0x2000u, 0x3000u), (Bits(false, false), Bits(true, false), Bits(false, true), Bits(true, true)));
     }
 

@@ -32,9 +32,11 @@ internal sealed class MouthWatch(Session session)
     /// <summary>A ship's nose reached an opening, on its way in: the mouth, and where the ship's middle is.</summary>
     public event Action<Mouth, Vector3D>? Touched;
 
-    private const double TouchEvery = 2.5;
+    private const double TouchEvery = 0.4; // s: what else of the same ship touches meanwhile is one with it (and the players' games show two at a time)
     private double _saidAt = double.NegativeInfinity;
     private readonly Dictionary<long, double> _touchedAt = new();
+    /// <summary>The grids of every ship that sent a ripple over a mouth, until it has run out: the rest of that ship sends none (#88).</summary>
+    private readonly Dictionary<(long Mouth, DEntity Grid), double> _rippled = new();
     private readonly HashSet<(long, DEntity)> _through = new();
 
     /// <summary>Doesn't take these in again through the mouth they have just come out of. Any other is open to them at once.</summary>
@@ -109,6 +111,19 @@ internal sealed class MouthWatch(Session session)
     private static double Room(Mouth mouth, Vector3D middle, double now) =>
         mouth.Cycle.Formed(mouth.Age(now)) ? mouth.Cycle.Radius * mouth.Cycle.Aperture(mouth.Age(now)) : mouth.EdgeTowards(middle, now);
 
+    /// <summary>Every grid of the ship a grid belongs to: joined by rotors, pistons, hinges, connectors or landing gear.</summary>
+    private static IEnumerable<Entity> Ship(Entity grid)
+    {
+        try
+        {
+            return grid.Get<CubeGridComponent>().GetAllGridsInShip().Append(grid).Distinct().ToList();
+        }
+        catch (Exception)
+        {
+            return [grid];
+        }
+    }
+
     /// <summary>Notices a ship's nose breaking the surface, once for each approach. Only for looks: nothing depends on it.</summary>
     private void Touch(Mouth mouth, Entity entity, Vector3D middle, double now)
     {
@@ -127,10 +142,15 @@ internal sealed class MouthWatch(Session session)
         Vector3D off = middle - mouth.Door.Centre;
         if ((off - mouth.Door.Axis * Vector3D.Dot(off, mouth.Door.Axis)).Length() > (mouth.Cycle.Formed(mouth.Age(now)) ? mouth.Cycle.Radius : Room(mouth, middle, now)) || !_through.Add(key))
             return;
-        // A ship is often many grids: the first to touch speaks for them all.
-        if (_touchedAt.TryGetValue(mouth.Key, out double last) && now - last < TouchEvery)
+        // A ship is often many grids: the first to touch speaks for them all, however long the ship is and however slowly it goes in
+        // (its stern, a rover on its deck, what is docked to it would each have sent a ripple of their own, cutting off its first).
+        foreach (var gone in _rippled.Where(r => r.Value <= now).Select(r => r.Key).ToList())
+            _rippled.Remove(gone);
+        if (_rippled.ContainsKey((mouth.Key, entity.DEntity)) || _touchedAt.TryGetValue(mouth.Key, out double last) && now - last < TouchEvery)
             return;
         _touchedAt[mouth.Key] = now;
+        foreach (Entity grid in Ship(entity))
+            _rippled[(mouth.Key, grid.DEntity)] = now + Wake.Seconds;
         Touched?.Invoke(mouth, middle);
     }
 

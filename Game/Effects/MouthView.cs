@@ -57,7 +57,7 @@ internal sealed class MouthView : IDisposable
     public double Stage { get; private set; }
     /// <summary>Which way it tears open, and which side of it turns colour first.</summary>
     public int Seed => _cycle.Seed;
-    /// <summary>How long ago a ship broke its surface, in seconds.</summary>
+    /// <summary>How long ago a ship last broke its surface, in seconds.</summary>
     public double? TouchedFor { get; private set; }
     public double Radius => _cycle.Radius;
     /// <summary>The way its tunnel runs: with the traffic at an entrance, against it at an exit.</summary>
@@ -181,12 +181,12 @@ internal sealed class MouthView : IDisposable
     }
 
     /// <param name="bolt">The lightning now, from the mouth's <see cref="ArcStorm"/>.</param>
-    /// <param name="wake">The ripple of a ship going through; no bolt strikes while it runs.</param>
+    /// <param name="wake">The ripples of ships going through; no bolt strikes while they run.</param>
     public void Show(double age, (int Direction, double Life)? bolt, Wake? wake)
     {
         // The meshes keep the full radius; the shader draws the opening's shape for the stage, from warp to ring to nothing.
         double stage = Stage = _cycle.ShownStage(age);
-        TouchedFor = wake?.Age;
+        TouchedFor = wake?.Younger ?? wake?.Age;
         float radius = (float)(_cycle.Radius * _scale);
         float flash = (float)MouthCycle.Flare(stage);
         if (bolt is { } b)

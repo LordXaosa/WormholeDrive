@@ -59,6 +59,10 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     [Group(Main), Button("Open wormhole"), Label("Open wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanOpen), WritableWhen.True)]
     public void Open() => OpenPresses++;
 
+    // Its back to the ship, so that flying straight on goes in from behind: the way into the dark passage. Ships only: a gate has both sides already.
+    [Group(Main), Button("Open wormhole backwards"), Label("Open wormhole backwards"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(IsStation), ShowWhen.False), WritableInInspectorWhen(nameof(CanOpenBackwards), WritableWhen.True)]
+    public void OpenBackwards() => BackwardsPresses++;
+
     [Group(Main), Button("Close wormhole"), Label("Close wormhole"), ActionIcon("ActionIconButton"), WritableInInspectorWhen(nameof(CanClose), WritableWhen.True)]
     public void Close() => ClosePresses++;
 
@@ -109,9 +113,6 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
 
     [Group(Test), Button("Charge now (debug)"), Label("Charge now (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
     public void ChargeNow() => ChargePresses++;
-
-    [Group(Test), Button("Open backwards (debug)"), Label("Open backwards (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True), WritableInInspectorWhen(nameof(CanOpenBackwards), WritableWhen.True)]
-    public void OpenBackwards() => BackwardsPresses++;
 
     [Group(Test), Button("Escort ships (debug)"), Label("Escort ships (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
     public void CallEscorts() => EscortPresses++;

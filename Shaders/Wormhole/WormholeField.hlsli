@@ -22,8 +22,9 @@ struct WormholeLook
     float arcLife;       // and how far through its life it is, 0..1; 0 = no bolt
     float ride;          // 0 = seen through the opening, 1 = travelling inside
     float way;           // 1 an entrance (clouds sucked in), -1 an exit (clouds pouring out), 0 a station gate
-    float2 wakeAt;       // where a ship last broke the surface, in radii from the middle
+    float2 wakeAt;       // where a ship broke the surface, in radii from the middle
     float wakeAge;       // and how many seconds ago; below 0 = none (Rules/Wake.cs, 7 s)
+    float wakeAge2;      // a second ship's, sent since from the same spot and running on with it; below 0 = none
     float eyeOut;        // how far outside the opening's plane the eye is, in radii: close to, the opening shows the tunnel itself
     float tunnelZ;       // where the opening is along the tunnel the ride will show, so the one runs into the other
     float path;          // how far along the trip the ship is, in radii, for what the tunnel has in store; below 0 = nothing
@@ -242,10 +243,23 @@ float3 Interior(float3 origin, float3 ray, WormholeLook look, int steps)
 #define SHOCK_SPAN 0.32   // the shock wave's life, in stage (3.2 s after a 10 s closing)
 
 // Space is drawn thin across the opening, like the surface of still water, and slow ripples run over it. One endless swell
-// spreads from the middle; a ship breaking the surface sends a second from where it went through. The surface is the bottom
+// spreads from the middle; a ship breaking the surface sends another from where it went through. The surface is the bottom
 // of a bowl: at the ring it turns up over the torus, and the same waves climb it and fade as they go round.
 // xy: the spot; further: how much longer the way to it is over the surface than straight out (0 on the flat).
 // Returns which way and how steeply the surface leans; height: crests and troughs, about -1..1.
+// One ship's ripple over it, added to height and lean: age in seconds (below 0 = none), from where it broke the surface.
+void ShipWake(float2 xy, float further, float2 at, float age, inout float height, inout float2 lean)
+{
+    if (age < 0.0) return;
+    float2 from = xy - at;
+    float d = length(from);
+    float x = d + further - 0.46 * age;
+    float ring = smoothstep(0.10, -0.06, x) * exp(min(x, 0.0) / 0.62) * smoothstep(0.0, 0.16, d)
+               * smoothstep(0.0, 0.35, age) * exp(-age * 0.33) * smoothstep(7.0, 5.0, age) * 2.1;
+    height += sin(x * 19.0) * ring;
+    lean += from / max(d, 1e-4) * cos(x * 19.0) * ring;
+}
+
 float2 Ripple(float2 xy, float further, WormholeLook look, out float height)
 {
     float s = look.stage, t = abs(look.time);
@@ -257,17 +271,9 @@ float2 Ripple(float2 xy, float further, WormholeLook look, out float height)
     float strong = smoothstep(0.0, 0.20, r) * lerp(1.0, 0.72, saturate(r));
     height = (0.84 * sin(a) - 0.16 * cos(2.0 * a)) * strong;
     float2 lean = dir * (0.84 * cos(a) + 0.32 * sin(2.0 * a)) * strong;
-    if (look.wakeAge >= 0.0)
-    {
-        // A ship's: a front running out, rings following it in, until it has all died away.
-        float2 from = xy - look.wakeAt;
-        float d = length(from);
-        float x = d + further - 0.46 * look.wakeAge;
-        float ring = smoothstep(0.10, -0.06, x) * exp(min(x, 0.0) / 0.62) * smoothstep(0.0, 0.16, d)
-                   * smoothstep(0.0, 0.35, look.wakeAge) * exp(-look.wakeAge * 0.33) * smoothstep(7.0, 5.0, look.wakeAge) * 2.1;
-        height += sin(x * 19.0) * ring;
-        lean += from / max(d, 1e-4) * cos(x * 19.0) * ring;
-    }
+    // Each ship's: a front running out, rings following it in, until it has all died away. Two run through each other as on water.
+    ShipWake(xy, further, look.wakeAt, look.wakeAge, height, lean);
+    ShipWake(xy, further, look.wakeAt, look.wakeAge2, height, lean);
     height *= stir;
     return lean * stir;
 }

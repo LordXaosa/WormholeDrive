@@ -594,12 +594,10 @@ internal sealed class WormholeServer
         Log.Write($"{drive.Name} charged at once ({ShipOpener.Energy(power.OwnKwh)}).");
     }
 
-    /// <summary>For testing: a wormhole ahead of the ship with its back to it, so that flying straight on goes in from behind.</summary>
+    /// <summary>A wormhole ahead of the ship with its back to it, so that flying straight on goes in from behind: the dark passage.</summary>
     private void OpenBackwards(WormholeDriveComponent drive, DrivePower power)
     {
-        if (!Rules.Debug)
-            Tell(drive, DebugOff);
-        else if (GateLinks.OnStation(drive))
+        if (GateLinks.OnStation(drive))
             Tell(drive, "Only a ship's drive opens backwards. A gate has both sides already: fly round it.");
         else
         {
