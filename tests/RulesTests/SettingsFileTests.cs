@@ -59,10 +59,10 @@ public class SettingsFileTests
     public void Space_bends_as_it_tears_and_entrances_draw_in_dust_unless_turned_off()
     {
         EffectSettings d = new();
-        Assert.Equal((1f, 1f), (d.TearBend, d.Dust));
+        Assert.Equal((1f, 0f), (d.TearBend, d.Dust)); // (dust off unless asked for)
         // The shader takes each 0 to 2 in hundredths (FieldMaterial.Strengths): more is held at 2, less at 0, nonsense is the default.
         EffectSettings s = new EffectSettings { TearBend = 7, Dust = -1 }.Sane();
         Assert.Equal((2f, 0f), (s.TearBend, s.Dust));
-        Assert.Equal((1f, 1f), (new EffectSettings { TearBend = float.NaN, Dust = float.PositiveInfinity }.Sane().TearBend, new EffectSettings { Dust = float.NaN }.Sane().Dust));
+        Assert.Equal((1f, 0f), (new EffectSettings { TearBend = float.NaN, Dust = float.PositiveInfinity }.Sane().TearBend, new EffectSettings { Dust = float.NaN }.Sane().Dust));
     }
 }

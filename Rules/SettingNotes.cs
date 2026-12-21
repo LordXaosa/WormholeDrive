@@ -141,7 +141,7 @@ public static class SettingNotes
             ("Streamers", "Faint trails behind your ship in the tunnel (0 to 3). 0 = off."),
             ("Colour", "Colour of the ring: red, green and blue, each 0 to 1."),
             ("TearBend", "How hard space bends as a wormhole tears open, pulling the stars behind it into arcs (0 to 2). 0 = only the gentle bending round an open ring."),
-            ("Dust", "Thin streaks of dark dust drawn into entrances out of the space around them, glinting in the ring's light (0 to 2). 0 = off."),
+            ("Dust", "Thin streaks of dark dust drawn into entrances out of the space around them, glinting in the ring's light (0 to 2). 0 = off, as it comes; 1 = as made."),
             ("DarkenNear", "true = the world darkens as you near a wormhole, as if its light were drawn in. The wormhole keeps its own light."),
             ("DarkenFrom", "How far from a wormhole the darkening begins, in its radii (1 to 50). 6 = six times its radius from the opening."),
             ("DarkenMost", "How much of the light is gone at the opening (0 to 0.9). 0.6 = most of it."),

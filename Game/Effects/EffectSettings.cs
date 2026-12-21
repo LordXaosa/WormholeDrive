@@ -21,7 +21,7 @@ public sealed class EffectSettings
     /// <summary>How hard space bends round a wormhole as it tears open, pulling the stars behind it into arcs, 0 to 2. 0 keeps only the gentle bending round its rim.</summary>
     public float TearBend { get; set; } = 1f;
     /// <summary>Thin streaks of dark dust drawn in out of the space round an entrance, 0 to 2. 0 turns them off.</summary>
-    public float Dust { get; set; } = 1f;
+    public float Dust { get; set; } = 0f; // (off unless asked for: the operator, 21 Dec)
     /// <summary>How much the view kicks wider as you pass a mouth and while you race through the tunnel, 0 to 1. 0 keeps your own field of view.</summary>
     public float ViewStretch { get; set; } = 1f;
     /// <summary>How much the view shakes in the tunnel and as you pass a mouth, 0 to 3. 0 keeps it still.</summary>

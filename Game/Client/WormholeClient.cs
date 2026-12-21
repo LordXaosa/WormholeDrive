@@ -1045,11 +1045,17 @@ internal sealed class WormholeClient : IDisposable
         double dt = Math.Clamp(now - _darkAt, 0, 0.25);
         _darkAt = now;
         _darkNow += (float)Math.Clamp(target - _darkNow, -2 * dt, 2 * dt);
+        // (For the log: does the game take it? 0.8.21 was tested with no change seen.)
+        if (_darkNow > 0.05f && now - _darkToldAt > 2)
+        {
+            _darkToldAt = now;
+            Log.Write($"View: the world is drawn {_darkNow:0.00} stops darker near a wormhole (wanted {target:0.00}): {_tone?.Said}.");
+        }
         return _darkNow;
     }
 
     private float _darkNow;
-    private double _darkAt;
+    private double _darkAt, _darkToldAt = double.NegativeInfinity;
 
     private float DarkenTarget(double now, Vector3D eye, EffectSettings settings)
     {

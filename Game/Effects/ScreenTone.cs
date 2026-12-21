@@ -28,6 +28,10 @@ internal sealed class ScreenTone : IDisposable
     /// <summary>What we last wrote: if the game's eye settings are found otherwise, the game has set its own meanwhile.</summary>
     private (bool Adapts, float Luminance, float Exposure)? _wrote;
 
+    /// <summary>What it did last frame, for the log while the world is darkened (WormholeClient).</summary>
+    public string Said => $"the eye {(Volatile.Read(ref _open) is var o && float.IsFinite(o) ? o.ToString("0.00") : "?")}, {(_holding ? "held" : "free")}, offset {(_game is { } g ? g.Exposure.ToString("0.00") : "-")} -> {_lastExposure:0.00}, the game's eye adaptation {(_game is { Adapts: true } ? "on" : _game == null ? "-" : "off")}";
+    private float _lastExposure;
+
     public ScreenTone() => RenderEngineComponent.Instance.RenderOutputManager.OnExposureChanged += Heard;
 
     private void Heard(ExposureData eye) => Volatile.Write(ref _open, eye.ActualExposure);
@@ -78,6 +82,7 @@ internal sealed class ScreenTone : IDisposable
         post.Contrast = contrast;
         render.PostProcessSettings = post;
         _wrote = _game != null ? (post.EyeAdaptation, post.ConstantLuminance, post.LuminanceExposure) : null;
+        _lastExposure = post.LuminanceExposure;
         _sent = known;
     }
 
