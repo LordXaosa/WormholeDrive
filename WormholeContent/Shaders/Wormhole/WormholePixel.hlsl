@@ -878,13 +878,15 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
             hole = smoothstep(R + soft, R - soft, r);
             // The exit from afar is light. Where the sky beyond it is known (look.farSky: the host draws that sky in the hole, turned as
             // the view will be once the ship is out), the light clears from its middle outwards as the exit comes near, and is gone a
-            // moment before the ship is put back into the world (Doorway.Deep, look.clearAt): from some three seconds before that to one.
+            // moment before the ship is put back into the world (Doorway.Deep, look.clearAt): it begins soon after the exit comes into
+            // view (Flight.Sight, 100 radii), some five seconds before the ship is out, and is gone about one before. (It began at a sixth
+            // of that distance, three seconds before: the exit stayed white most of the way, and turned only at the last.)
             // Where it isn't, what showed through the hole would be the lane's own sky, another: there it clears only once the ship is
             // really out (look.cleared), as it always did.
             float toExit = frontZ - origin.z, bright = 0.0;   // (in radii)
             if (ray.z > 0.0 && look.clearAt > 0.0)
             {
-                float gone = 1.25 * look.clearAt + 1.0, begins = gone + 6.0 + 2.0 * look.clearAt;
+                float gone = 1.25 * look.clearAt + 1.0, begins = gone + 48.0 + 2.0 * look.clearAt;
                 bright = look.farSky > 0.5 ? 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, saturate((begins - toExit) / (begins - gone)))
                                             : smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, toExit + 0.6 * r);   // (by nearness, at the latest)
             }

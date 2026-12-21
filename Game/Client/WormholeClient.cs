@@ -622,7 +622,12 @@ internal sealed class WormholeClient : IDisposable
             return null;
         try
         {
-            return FieldMaterial.Tunnel(_effects.Current, dark, turn);
+            FieldMaterial made = FieldMaterial.Tunnel(_effects.Current, dark, turn);
+            // (Said, so that a test tells whether the exit could show its far side before the ship was out: without this line it stayed
+            // light until then. Should the tunnel then not take it, TunnelView says so.)
+            double turned = 2 * Math.Acos(Math.Clamp(Math.Abs(Quaternion.Normalize(turn).W), 0, 1)) * 180 / Math.PI;
+            Log.Write($"View: the sky beyond the exit is drawn in the {(dark ? "dark passage" : "tunnel")} ahead from now on (turned {turned:0} degrees).");
+            return made;
         }
         catch (Exception ex)
         {
