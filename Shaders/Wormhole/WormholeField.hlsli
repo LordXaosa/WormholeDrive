@@ -362,6 +362,8 @@ int WhatLies(int i, int seed)
 #define SIDE_LEN 44.0            // how far a side branch is followed as it curves away, in radii
 #define TURN_SWING 9.0
 #define TURN_CLEAR 4             // stretches a hard turn keeps from the last that may hold anything: it is over long before the exit shows
+#define DRAIN_SLOT 8.0           // drains in the wall stand in slots this long along the way, in radii, at most one in each (none reaches past its own)
+#define DRAINS 8                 // how many slots of them are noted at once: from just behind the eye to past what it can see
 
 struct Route
 {
@@ -373,6 +375,9 @@ struct Route
     int sides;           // how many side branches are near
     float4 sideA[SIDES]; // each one: where it leaves (z, from the eye), which way round, how wide (in the tunnel's radii), how fast it curves away
     float4 sideB[SIDES]; // and how it winds round as it goes, where along it it forks again (0: never), which way that fork goes
+    int drainFrom;       // the first slot of drains noted (DrainIn), from just behind the eye: what is in them
+    float4 drainA[DRAINS];  // each: where its middle is (z, from the eye), which way round, its throat's radius, where its lip begins
+    float4 drainB[DRAINS];  // and how deep its throat is followed, how big it is, and whether there is one (1) or not (0)
 };
 
 // The bridge in stretch i: the way it runs across the tunnel (xy) and the side of it the ship passes on (z, 0 = no bridge).
@@ -388,12 +393,87 @@ float3 BridgeIn(int i, WormholeLook look, out bool crossed)
     return float3(cos(tilt), sin(tilt), KnotHash(seed, i, 201) < 0.5 ? -1.0 : 1.0);
 }
 
+// ---- Drains in the wall (BRANCHES) ----
+// Here and there the tunnel's gas drains away through a funnel in its wall, the way a lake drains down a spillway: round it the wall
+// rolls over a smooth round lip and falls straight away into a throat, a tunnel of its own diving out of this one. They come in every
+// size: small wells, middling ones, and some so big their throat is nearly as wide as the tunnel itself, the mouth of another tunnel
+// lit from far down it. Each lies against the wall and curves with it, the big ones wrapped part way round the tunnel, and bends with
+// its bends. The gas pours straight in over the lip in a sheet of fine streaks, without turning; rings of ripples run in to it over
+// the wall round about.
+// Whether there is one in a slot depends on nothing but the trip (never on where the ship is), so none ever comes or goes in view.
+
+// Whether the side branch of stretch i (k: the first or second there) may be there, and if so where it leaves (along the whole way,
+// in radii), which way round and how fast it winds. (As PlanRoute's, but not counting how many are near at once.)
+bool SideMayBe(int i, int k, int seed1, WormholeLook look, out float3 side)
+{
+    side = float3(0.0, 0.0, 0.0);
+    int knot = 2 * i + k;
+    if (i < 2 || float(i) > look.cells - 2.0 || KnotHash(seed1, knot, 210) > 0.36 * min(BRANCHES, 2.0)) return false;
+    side = float3(float(i) * STRETCH + float(k) * 11.0 + (KnotHash(seed1, knot, 212) - 0.5) * 6.0, KnotHash(seed1, knot, 214) * TAU, (KnotHash(seed1, knot, 213) - 0.5) * 0.07);
+    return true;
+}
+
+// The drain in slot j (a: where its middle is, z from the eye; which way round; its throat's radius; where its lip begins, along the
+// wall from its middle. b: how deep its throat is followed, past the wall; how big it is, 0 for a small well, 1 for the mouth of a
+// tunnel; 1). False: none.
+bool DrainIn(int j, int seed, WormholeLook look, out float4 a, out float4 b)
+{
+    a = float4(0.0, 0.0, 0.0, 0.0); b = float4(0.0, 0.0, 0.0, 0.0);
+    if (KnotHash(seed, j, 400) > 0.30 + 0.30 * min(BRANCHES, 2.0)) return false;
+    // None by the entrance, nor in the last stretches, nor where the way forks, a side branch leaves or a bridge stands.
+    if (float(j) * DRAIN_SLOT < 25.0 || float(j) * DRAIN_SLOT > look.cells * STRETCH - 45.0) return false;
+    float along1 = (float(j) + 0.35 + 0.30 * KnotHash(seed, j, 401)) * DRAIN_SLOT;
+    float round1 = KnotHash(seed, j, 403) * TAU;
+    // Half are small wells, a third middling, the rest the mouths of tunnels: a throat as wide as the lip is round (its fillet), and
+    // the bigger the deeper it is followed.
+    float kind = KnotHash(seed, j, 402), size1 = KnotHash(seed, j, 404), round2 = KnotHash(seed, j, 405);
+    float throat, fillet, deep, big;
+    if (kind < 0.50) { throat = 0.06 + 0.08 * size1; fillet = throat * (0.9 + 0.7 * round2); deep = 2.5; big = 0.0; }
+    else if (kind < 0.82) { throat = 0.18 + 0.16 * size1; fillet = throat * (0.8 + 0.5 * round2); deep = 4.0; big = 0.35; }
+    else { throat = 0.60 + 0.35 * size1; fillet = throat * (0.6 + 0.4 * round2); deep = 6.5; big = 1.0; }
+    float lip = throat + fillet;
+    // Past a fork the other way runs on beside ours, the way -forkWay: none whose throat would reach over towards it. (The fork
+    // before it, and the one after; forks stand six stretches apart, from the third.)
+    int seedRoute = seed - 48;
+    for (int n = 0; n < 2; n++)
+    {
+        int fork = 2 + 6 * (int(floor((along1 / STRETCH - 2.0) / 6.0)) + n);
+        if (fork <= 0 || float(fork) >= look.cells) continue;
+        float fromFork = along1 - (float(fork) + 0.5) * STRETCH;
+        if (fromFork < -12.0 - lip || fromFork > 70.0) continue;
+        if (fromFork < 25.0) return false;
+        float side = KnotHash(seedRoute, fork, 201) < 0.5 ? -1.0 : 1.0;
+        float angle = 3.14159 + side * (0.25 + 0.75 * KnotHash(seedRoute, fork, 202));
+        if (BRANCHES > 0.0 && look.flies < 0.5 && float(fork + TURN_CLEAR) <= look.cells) angle = side * (1.5708 + (KnotHash(seedRoute, fork, 204) - 0.5) * 1.1);
+        if (dot(float2(cos(round1), sin(round1)), float2(sin(angle), cos(angle))) < 0.3) return false;
+    }
+    // (A side branch winds round as it curves away: kept clear of the side of the tunnel it is on, while it is near the wall.)
+    int i0 = int(floor((along1 - 14.0 - 14.0) / STRETCH));
+    for (int i = i0; i <= i0 + 2; i++)
+        for (int k = 0; k < 2; k++)
+        {
+            float3 sb;
+            if (!SideMayBe(i, k, seedRoute + 16, look, sb)) continue;
+            float x = along1 - sb.x;
+            if (x < -3.0 - lip || x > 14.0) continue;
+            float apart = abs(frac((round1 - sb.y - sb.z * max(x, 0.0)) / TAU + 0.5) - 0.5) * TAU;
+            if (apart < 0.9 + lip / TUNNEL_WALL) return false;
+        }
+    int stretch = int(floor(along1 / STRETCH));
+    bool crossed;
+    if (abs(along1 - (float(stretch) + 0.5) * STRETCH) < 4.5 + lip && BridgeIn(stretch, look, crossed).z != 0.0) return false;
+    a = float4(along1 - look.path, round1, throat, lip);
+    b = float4(deep, big, 1.0, 0.0);
+    return true;
+}
+
 Route PlanRoute(WormholeLook look)
 {
     Route route;
     route.forkZ = 1e5; route.forkWay = float2(0.0, 1.0); route.drift = float2(0.0, 0.0); route.driftSoon = float2(0.0, 0.0);
-    route.turn = 0.0; route.sides = 0;
+    route.turn = 0.0; route.sides = 0; route.drainFrom = 0;
     for (int n = 0; n < SIDES; n++) { route.sideA[n] = float4(0.0, 0.0, 0.0, 0.0); route.sideB[n] = float4(0.0, 0.0, 0.0, 0.0); }
+    for (int m = 0; m < DRAINS; m++) { route.drainA[m] = float4(0.0, 0.0, 0.0, 0.0); route.drainB[m] = float4(0.0, 0.0, 0.0, 0.0); }
     if (look.path < 0.0) return route;
     // Forks stand six stretches apart: the nearest one is all there is to see.
     int seed = int(look.routeSeed + 0.5), fork = 2 + 6 * int(floor((look.path / STRETCH - 2.5) / 6.0 + 0.5));
@@ -444,6 +524,16 @@ Route PlanRoute(WormholeLook look)
         float2 aside = float2(-bar.y, bar.x) * bar.z * 0.44;
         route.drift += aside * exp(-z * z / 72.0);
         route.driftSoon += aside * exp(-(z - LOOK_AHEAD) * (z - LOOK_AHEAD) / 72.0);
+    }
+    if (BRANCHES > 0.0)
+    {
+        route.drainFrom = int(floor((look.path - 12.0) / DRAIN_SLOT));
+        for (int m = 0; m < DRAINS; m++)
+        {
+            float4 a, b;
+            if (!DrainIn(route.drainFrom + m, seed + 48, look, a, b)) continue;
+            route.drainA[m] = a; route.drainB[m] = b;
+        }
     }
     return route;
 }
@@ -561,16 +651,76 @@ float SideOpen(float3 p, float2 q0, float4 A, float4 B, out float2 qOut)
     return open;
 }
 
+// A drain in the wall (DrainIn), as Route notes it.
+struct Drain
+{
+    float z;        // where its middle is (from the eye)
+    float round1;   // which way round
+    float throat;   // its throat's radius, in the tunnel's radii
+    float lip;      // how far from its middle its lip begins, along the wall
+    float deep;     // how far down its throat is followed, past the wall
+    float big;      // 0 for a small well, 1 for the mouth of a tunnel
+};
+
+// Whether a point is at a drain (1) or not (0); q0: the point off the middle of our way. open: how much room there is round it there,
+// in radii, the wall and the drain together (below 0 inside the wall). at: the drain's own measures there, for its look: how far from
+// its middle along the wall (in its lip's radii), which way round its middle, how far in over its lip (0 where the lip begins, 1 at
+// the throat), and how much of the ripples round it reach there; set for a point near one, at it or not. kind: how big the drain is
+// (Drain.big) and how deep its throat is followed, and how far down its throat the point is (0 above the wall).
+float DrainAt(float3 p, float2 q0, Route route, WormholeLook look, out float open, out float4 at, out float3 kind)
+{
+    open = 0.0; at = float4(9.0, 0.0, 0.0, 0.0); kind = float3(0.0, 1.0, 0.0);
+    if (BRANCHES <= 0.0 || look.path < 0.0) return 0.0;
+    int j = int(floor((p.z + look.path) / DRAIN_SLOT)), m = j - route.drainFrom;
+    if (m < 0 || m >= DRAINS) return 0.0;
+    float4 A = route.drainA[m], B = route.drainB[m];
+    if (B.z < 0.5) return 0.0;
+    Drain d;
+    d.z = A.x; d.round1 = A.y; d.throat = A.z; d.lip = A.w; d.deep = B.x; d.big = B.y;
+    float dz = p.z - d.z;
+    float2 dir = float2(cos(d.round1), sin(d.round1));
+    float R = length(q0);
+    float turned = atan2(dot(q0, float2(-dir.y, dir.x)), dot(q0, dir));
+    if (abs(turned) > 1.6) return 0.0;   // (the far side of the tunnel)
+    // Across it, measured round the wall, so it lies against it and curves with it; below the wall, its throat runs straight out.
+    float s = sin(turned), across = R * s + TUNNEL_WALL * (turned - s);
+    float rho = length(float2(across, dz));
+    // The ripples fade before the slot ends, so no edge shows where the next one begins.
+    float toEdge = min(d.z - (float(j) * DRAIN_SLOT - look.path), (float(j) + 1.0) * DRAIN_SLOT - look.path - d.z);
+    float ripples = 1.0 - smoothstep(0.0, 1.0, max((rho - d.lip) / (1.3 * d.lip), abs(dz) / toEdge));
+    at = float4(rho / d.lip, atan2(dz, across), 0.0, ripples);
+    kind = float3(d.big, d.deep, max(R - TUNNEL_WALL, 0.0));
+    if (rho >= d.lip) return 0.0;
+    // The wall and the throat (no deeper than it is followed) joined by a quarter round of the fillet's radius: flat where the lip
+    // begins, falling straight away at the throat.
+    float fillet = d.lip - d.throat;
+    float2 u = float2(R - TUNNEL_WALL, max(rho - d.throat, R - TUNNEL_WALL - d.deep));
+    open = length(max(float2(fillet, fillet) - u, float2(0.0, 0.0))) - max(fillet, min(u.x, u.y));
+    at.z = saturate((d.lip - rho) / fillet);
+    return 1.0;
+}
+
 // TubeR with the side branches (BRANCHES): how far out a point is, in the width of whatever it is in, and how much room is left
 // round it, in radii. side: how much it is in a side branch rather than in the tunnel, and deep how far into that, past the wall,
 // 0..1, for its light. seam also says where a branch's mouth meets the wall: its lip. Without the web it is TubeR exactly.
+// A drain sinks the wall (and the clouds along it) where it is: a point there counts as that much nearer the middle.
 float TubeWeb(float3 p, WormholeLook look, Route route, float backZ, float frontZ, out float2 q, out float seam, out float open, out float side, out float deep)
 {
     float2 q0;
     float R = TubeR(p, look, route, backZ, frontZ, q, seam, q0);
     open = TUNNEL_WALL - R;
     side = 0.0; deep = 0.0;
-    if (BRANCHES <= 0.0 || route.sides == 0 || R < 0.55) return R;   // (the middle is the tunnel's own)
+    if (BRANCHES <= 0.0 || R < 0.55) return R;   // (the middle is the tunnel's own)
+    float atDrain;
+    float4 drain;
+    float3 kind;
+    if (DrainAt(p, q0, route, look, atDrain, drain, kind) > 0.0)
+    {
+        // (Counted from the wall as it is there, sunk into the drain: the clouds along it follow it down.)
+        open = atDrain;
+        return TUNNEL_WALL - atDrain;   // (no side branch is near a drain)
+    }
+    if (route.sides == 0) return R;
     float width = 1.0, own = open;
     for (int k = 0; k < SIDES; k++)
     {
@@ -673,168 +823,15 @@ float3 WallStars(float2 u, float flow, float t)
     return lerp(float3(0.55, 0.75, 1.0), float3(0.95, 0.97, 1.0), Hash(cell + 8.3)) * tail * exp(-off * off / (seen * seen)) * wide / seen * (0.25 + 1.5 * size * size);
 }
 
-// ---- The web beyond the walls (BRANCHES) ----
-// The tunnel is one strand of a far larger web: past its walls, in the warped space the sky is seen through, hang rings of the same
-// stuff, small passages that close on themselves, some strung together by thin threads into little networks of their own, others
-// standing half in the wall, an arch of a passage that leaves it and dives back in. They stand along the way as bridges do, so they
-// go by as the ship flies, the nearer the faster, and bend with the tunnel; lit from inside it, by its light.
-#define RING_SLOT 4.5     // they stand in slots this long along the way, in radii, at most one in each
-#define RING_REACH 15.0   // how far past the wall a line of sight is followed for them
-#define WEB_FAR 34.0      // past a wall this far off, deep in the haze, they are not looked for (from 24 on they fade)
-
-// The ring in slot j, if there is one: its middle (z from the eye), the way its axis points, its radius and thickness, and whether it is
-// an arch (1) or floats free (0).
-bool RingIn(int j, int seed, Route route, WormholeLook look, out float3 at, out float3 axis, out float2 size, out float arch)
+// The streaks of gas pouring into a drain (DrainAt's at): fine, straight in over the lip and down its throat, never turning.
+float DrainSheet(float4 at, float3 kind, WormholeLook look)
 {
-    at = float3(0.0, 0.0, 0.0); axis = float3(0.0, 0.0, 1.0); size = float2(0.0, 0.0); arch = 0.0;
-    int knot = 2 * j;   // (seven slots of the hash each, and the next knot for its threads: WebBeyond)
-    if (KnotHash(seed, knot, 300) > 0.28 + 0.30 * min(BRANCHES, 2.0)) return false;
-    float round1 = KnotHash(seed, knot, 301) * TAU, big = KnotHash(seed, knot, 302), h = KnotHash(seed, knot, 303), tilt = KnotHash(seed, knot, 304);
-    float2 dir = float2(cos(round1), sin(round1));
-    // None by the entrance, nor in the last stretches: all are well behind once the ship is out, and gone with the tunnel.
-    if (float(j) * RING_SLOT < 25.0 || float(j) * RING_SLOT > look.cells * STRETCH - 25.0) return false;
-    float z = (float(j) + 0.2 + 0.6 * KnotHash(seed, knot, 305)) * RING_SLOT - look.path;
-    float out1;
-    if (h < 0.38)
-    {
-        // Its plane holds the way out from the wall, so half of it rises out of the wall and comes back into it.
-        arch = 1.0;
-        size = float2(0.45 + 1.25 * big, 0.0);
-        size.y = size.x * (0.07 + 0.06 * tilt);
-        out1 = TUNNEL_WALL + 0.10 + 0.30 * big;
-        float a = tilt * 3.14159;
-        axis = float3(float2(-dir.y, dir.x) * cos(a), sin(a));
-    }
-    else
-    {
-        size = float2(0.28 + 1.35 * big * big, 0.0);
-        size.y = size.x * (0.07 + 0.09 * h);
-        out1 = TUNNEL_WALL + 1.6 * size.x + 0.9 + 5.0 * tilt * tilt;   // (the bigger, the further out)
-        float a = KnotHash(seed, knot, 306) * TAU, b = tilt * 2.0 - 1.0;
-        axis = float3(float2(cos(a), sin(a)) * sqrt(1.0 - b * b), b);
-        // Space sways them a little, slowly.
-        out1 += 0.12 * sin(look.time * 0.37 + float(j) * 1.7);
-        round1 += 0.03 * sin(look.time * 0.29 + float(j) * 2.3);
-        dir = float2(cos(round1), sin(round1));
-    }
-    at = float3(OurWay(z, route, look) + dir * out1, z);
-    return true;
+    float2 round1 = float2(cos(at.y), sin(at.y)) * (2.4 + 3.0 * kind.x);   // (more of them round a big one)
+    return Threads(float3(round1, (1.0 - at.x) * 1.2 + kind.z * 0.9 - look.time * 0.55), 5.0);
 }
 
-// The light of a thin thread from a to b, as a line of sight from p0 (tWall from the eye) passes it.
-float3 Thread(float3 p0, float3 ray, float3 a, float3 b, float tWall, float time, float3 tint)
-{
-    float3 ab = b - a, w0 = p0 - a;
-    float bb = dot(ab, ab), rb = dot(ray, ab), d = dot(ray, w0), e = dot(ab, w0);
-    float s = saturate((e - rb * d) / max(bb - rb * rb, 1e-5));
-    float3 on = a + ab * s;
-    float along = max(dot(on - p0, ray), 0.0);
-    if (along > RING_REACH) return float3(0.0, 0.0, 0.0);
-    float3 off = p0 + ray * along - on;
-    // Never thinner than a pixel: what would be is dimmed instead, so far threads don't shimmer. A faint sheath of gas round it.
-    float wide = 0.020, seen = max(wide, (tWall + along) * 0.0011), gap = dot(off, off);
-    if (gap > 100.0 * seen * seen) return float3(0.0, 0.0, 0.0);
-    // Gas, not wire: uneven along it, broken here and there, with pulses of light running down it.
-    float len = sqrt(bb);
-    float wisp = saturate(Cloud(float3(s * len * 0.22 + time * 0.03, a.x * 0.13, a.y * 0.13 + 0.5)) * 1.6 - 0.35);
-    float pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(s * len * 1.6 - time * 2.7), 4.0);
-    return tint * (0.45 * exp(-gap / (seen * seen)) * wide / seen + 0.14 * exp(-gap / (25.0 * seen * seen))) * pulse * wisp * exp(-along * 0.08 - tWall * 0.035);
-}
-
-// The same along a thread that bows out of the straight, outwards from the tunnel's middle there: a curve, in three pieces.
-float3 Strand(float3 p0, float3 ray, float3 a, float3 b, float2 home, float tWall, float time, float3 tint)
-{
-    float3 mid = (a + b) * 0.5;
-    float2 out1 = mid.xy - home;
-    float3 bow = float3(out1 / max(length(out1), 1e-3) * 0.30 * length(b - a), 0.0);
-    // (A parabola through a and b, bowed by bow at the middle, at a third and two thirds of the way.)
-    float3 c1 = lerp(a, b, 1.0 / 3.0) + bow * (8.0 / 9.0), c2 = lerp(a, b, 2.0 / 3.0) + bow * (8.0 / 9.0);
-    return Thread(p0, ray, a, c1, tWall, time, tint) + Thread(p0, ray, c1, c2, tWall, time + 0.6, tint) + Thread(p0, ray, c2, b, tWall, time + 1.2, tint);
-}
-
-// What of the web a line of sight finds past the wall it meets tWall from the eye. rgb: its light; a: how much of the sky it hides.
-// Everything in it is gas, as the tunnel is, and glows: a ring is a hollow tube of light, brightest along its edges where you see
-// through most of its skin, dusky along its middle with the sky showing through, and soft all round, with no hard outline.
-float4 WebBeyond(float3 origin, float3 ray, float tWall, Route route, WormholeLook look)
-{
-    float4 got = float4(0.0, 0.0, 0.0, 0.0);
-    float inReach = 1.0 - smoothstep(WEB_FAR - 10.0, WEB_FAR, tWall);
-    if (BRANCHES <= 0.0 || look.path < 0.0 || inReach <= 0.0) return got;
-    int seed = int(look.routeSeed + 0.5) + 32;
-    float3 p0 = origin + ray * tWall;
-    float zA = p0.z, zB = p0.z + ray.z * RING_REACH;
-    // The slots the line passes, and one on either side for the threads that reach into them.
-    int j0 = int(floor((min(zA, zB) - 2.8 + look.path) / RING_SLOT));
-    int j1 = min(int(floor((max(zA, zB) + 2.8 + look.path) / RING_SLOT)), j0 + 5);
-    float3 white = lerp(float3(0.80, 0.92, 1.0), float3(0.42, 0.050, 0.020), STORM);
-    float3 tint = lerp(look.rimTint, white, 0.45) * (0.55 + 0.45 * min(BRANCHES, 1.5));
-    float open1 = 1.0;
-    bool last = false;
-    float3 lastAt = float3(0.0, 0.0, 0.0), light = float3(0.0, 0.0, 0.0);
-    for (int j = j0 - 1; j <= j1 + 1; j++)
-    {
-        float3 at, axis;
-        float2 size;
-        float arch;
-        bool here = RingIn(j, seed, route, look, at, axis, size, arch);
-        if (!here) { last = false; continue; }
-        float2 home = OurWay(at.z, route, look);
-        // Strung to the one before, through both their middles; one floating free hangs from the wall by another.
-        if (last && KnotHash(seed, 2 * j + 1, 300) < 0.70)
-            light += Strand(p0, ray, lastAt, at, home, tWall, look.time + float(j), tint);
-        if (arch < 0.5 && KnotHash(seed, 2 * j + 1, 301) < 0.55)
-        {
-            float2 outward = normalize(at.xy - home);
-            light += Thread(p0, ray, float3(home + outward * TUNNEL_WALL, at.z - 0.6), at - float3(outward * size.x, 0.0), tWall, look.time * 0.8 + float(j) * 2.0, tint) * 0.7;
-        }
-        last = true; lastAt = at;
-        if (j < j0 || j > j1) continue;
-        // Whether the line comes near it at all; then walked along to where it comes nearest the ring's own middle line.
-        float3 c = at - p0;
-        float soft = 0.6 * size.y;
-        float b = dot(c, ray), reach = size.x * 1.05 + size.y * 1.3 + 4.0 * soft, d2 = dot(c, c) - b * b;
-        if (d2 > reach * reach || b + reach < 0.0) continue;
-        float half1 = sqrt(reach * reach - d2), t = max(b - half1, 0.0), tB = b + half1, near1 = 1e3, tNear = t;
-        float3 e1 = normalize(cross(axis, abs(axis.z) < 0.9 ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0))), e2 = cross(axis, e1);
-        float3 nearL = float3(1.0, 0.0, 0.0);
-        for (int i = 0; i < 16; i++)
-        {
-            float3 l = p0 + ray * t - at;
-            float3 local = float3(dot(l, e1), dot(l, e2), dot(l, axis));
-            float big = size.x * (1.0 + 0.04 * sin(atan2(local.y, local.x) * 2.0 + look.time * 0.5 + float(j) * 1.7));
-            float gap = length(float2(length(local.xy) - big, local.z));
-            if (gap < near1) { near1 = gap; tNear = t; nearL = local; }
-            t += max(gap * 0.9, 0.03 * size.x);
-            if (t > tB) break;
-        }
-        // How thick it is there: it breathes, thicker and thinner round it as light runs through it.
-        float around = atan2(nearL.y, nearL.x);
-        float thick = size.y * (1.0 + 0.30 * sin(around * 3.0 - look.time * 1.3 + float(j)));
-        float pixel = (tWall + tNear) * 0.0012, out1 = near1 - thick;
-        if (out1 > 5.0 * soft + pixel) continue;
-        float inside = saturate(near1 / thick);
-        float skin = out1 < 0.0 ? 0.30 + 0.70 * inside * inside * inside : exp(-out1 / (soft + pixel));
-        // Lit from inside the tunnel (its middle, and a little from the way ahead): the side towards it glows, the far side dusky.
-        float2 r2 = normalize(nearL.xy);
-        float3 nLocal = nearL - float3(r2 * size.x, 0.0);
-        nLocal /= max(length(nLocal), 1e-4);
-        float3 n = e1 * nLocal.x + e2 * nLocal.y + axis * nLocal.z;
-        float3 pw = p0 + ray * tNear;
-        float facing = saturate(dot(n, normalize(float3(OurWay(pw.z, route, look) - pw.xy, 0.4))) * 0.6 + 0.4);
-        // Streaks of gas winding along it, as in the tunnel's own walls, and pulses of light running round, as through a passage.
-        float across = atan2(nLocal.z, dot(nLocal.xy, r2));
-        // (Slow round the ring, quick across it: the streaks run along it.)
-        float2 slow = r2 * (0.20 + 0.10 * size.x) - float2(0.0, look.time * 0.05);
-        float gas = Cloud(float3(slow + float(j) * 0.37, cos(across) * 0.35 + float(j) * 0.11));
-        float hair = Threads(float3(slow * 1.4 + float(j) * 0.71, across * 0.45 + float(j) * 0.23), 5.0);
-        float runs = pow(0.5 + 0.5 * sin(around * (2.0 + floor(size.x * 2.0)) - look.time * 2.4 + float(j) * 1.9), 5.0);
-        float fade = exp(-tNear * 0.05) * (arch > 0.5 ? smoothstep(0.0, 0.7, tNear) : 1.0);   // (an arch melts into the wall it leaves)
-        float3 glow = look.rimTint * (0.10 + 0.55 * facing * facing) * (0.35 + gas) + tint * (hair * 0.45 + runs * 0.40) * (0.3 + 0.7 * inside) * facing;
-        light += open1 * glow * skin * fade;
-        open1 *= 1.0 - saturate(skin * (0.35 + 0.5 * gas)) * fade * 0.85;
-    }
-    return float4(light, 1.0 - open1) * inReach;
-}
+// The ripples running in to a drain over the wall round it, -1..1 (0 where none reach).
+float DrainRipples(float4 at, WormholeLook look) { return sin((at.x - 1.0) * 12.0 + look.time * 2.6) * at.w * smoothstep(1.0, 1.25, at.x); }
 
 // The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
 // none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
@@ -903,6 +900,23 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
         float fine = Cloud(at * float3(3.1, 3.1, 2.6) + float3(0.37, 0.11, look.time * 0.021));
         float depth = smoothstep(CLOUDS_FROM, CLOUDS_FROM + 0.22, r);
         float mass = saturate(body * 1.45 + fine * 0.95 - 1.38 + 0.12 * depth + 0.50 * STORM) * depth;
+        // In a drain the clouds become a smooth sheet of streaks pouring in, lit along the lip where it rolls over, dark down the throat.
+        float sheet = 0.0, rolls = 0.0, down = 0.0, wave = 0.0, farEnd = 0.0;
+        if (BRANCHES > 0.0)
+        {
+            float unused1;
+            float4 drain;
+            float3 kind;
+            DrainAt(p, p.xy - OurWay(p.z, route, look), route, look, unused1, drain, kind);
+            // (Down the throat of a big one its own clouds go on, as in a tunnel, and its far end shines up it.)
+            float inside = 1.0 - smoothstep(0.55, 0.95, drain.x), sheetOn = inside * (1.0 - 0.6 * kind.x * smoothstep(0.3, 1.5, kind.z));
+            sheet = DrainSheet(drain, kind, look) * sheetOn;
+            mass = lerp(mass, saturate(0.08 + 0.75 * sheet) * depth, sheetOn);
+            rolls = exp(-(drain.z - 0.45) * (drain.z - 0.45) / 0.03) * inside;
+            down = max(smoothstep(0.15, 1.2, kind.z), 0.55 * smoothstep(0.2, 0.75, drain.z) * inside) * (1.0 - 0.85 * kind.x);   // (the sheet darkens as it falls)
+            farEnd = kind.x * smoothstep(0.1, 0.8, kind.z / kind.y) * inside;
+            wave = DrainRipples(drain, look);
+        }
         if (mass > 0.002)
         {
             // Lit from within the tunnel: thin edges glow, thick hearts stay dusky, the hollows violet.
@@ -911,6 +925,7 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
             float3 tint = lerp(look.deepTint * 0.16 + look.rimTint * 0.07, look.rimTint * 0.62 + look.deepTint * 0.18, saturate(0.10 + 1.05 * lit))
                         + lerp(look.rimTint, white, 0.55) * lit * lit * 0.75;
             float3 glow = lerp(tint * (0.62 + 0.5 * shine), haze, max(1.0 - exp(-t * t * 0.0042), 0.75 * shine * smoothstep(4.0, 18.0, t))) + look.rimTint * (exp(-max(toEnd, 0.0) * 1.2) * 0.8 + ThroatRing(toEnd, look, unused) * 0.20);
+            if (BRANCHES > 0.0) glow = glow * (1.0 + 0.45 * wave) * (1.0 - 0.90 * down) + lerp(look.rimTint, white, 0.5) * (rolls * (0.05 + 0.20 * sheet) + farEnd * (0.25 + 0.30 * lit));
             // Seen along the tunnel the same cloud is far deeper than seen across it: evened out, so the way ahead stays open.
             float hides = 1.0 - exp(-mass * 6.5 * stride / (1.0 + 0.30 * t));
             light += clear * glow * hides;
@@ -943,11 +958,19 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
         float lean;
         float ring = ThroatRing(toEnd, look, lean) * (0.10 + 1.3 * Cloud(float3(w * 0.45 + 0.2, toEnd * 0.06)));
         float3 sky = WarpedSky(u, p.z, flow, tOut, lean, look) * 2.9;
+        float unused1, down = 0.0;
+        float4 drain = float4(9.0, 0.0, 0.0, 0.0);
+        float3 kind = float3(0.0, 1.0, 0.0);
         if (BRANCHES > 0.0 && !bridge)
         {
-            // The web hangs in that space, before the sky.
-            float4 web = WebBeyond(origin, ray, tOut, route, look);
-            sky = sky * (1.0 - web.a) + web.rgb;
+            // Down a drain the sky is gone: dark, streaked by the gas pouring down, and far below the glow of the small tunnel it leads to.
+            DrainAt(p, p.xy - OurWay(p.z, route, look), route, look, unused1, drain, kind);
+            // (A big one is the mouth of a tunnel: far down it its light, as at the end of a branch.)
+            // (Its walls brighten all the way down, in the gas's own bands, as a tunnel's do towards its light.)
+            float farEnd = lerp(smoothstep(0.6, 1.0, kind.z / kind.y), pow(saturate(kind.z / kind.y), 0.6), kind.x);
+            down = drain.x < 1.0 ? smoothstep(0.02, 0.5, kind.z) : 0.0;
+            float3 below = look.rimTint * 0.003 + lerp(look.rimTint, white, 0.55) * farEnd * (0.05 + 1.3 * kind.x) * (0.45 + 1.1 * veil);
+            sky = lerp(sky, below + lerp(look.rimTint, white, 0.4) * DrainSheet(drain, kind, look) * 0.08 * (1.0 - 0.8 * smoothstep(0.3, 2.0, kind.z)), down);
         }
         float3 wall = sky
                     + lerp(look.rimTint, white, 0.22) * ring * 0.34
@@ -963,6 +986,10 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
             // Deep in a side branch its own light fills it; its mouth burns round its lip where it meets the wall.
             far1 = max(far1, 0.45 * deep);
             wall += lerp(look.rimTint, white, 0.5) * seam * side * (0.25 + 0.5 * veil);
+            // A drain's lip burns where the wall rolls over into it, and the ripples run in to it over the wall.
+            if (drain.x < 1.0) wall += lerp(look.rimTint, white, 0.45) * exp(-(drain.z - 0.45) * (drain.z - 0.45) / 0.03) * (0.10 + 0.25 * veil) * (1.0 - down);
+            wall *= 1.0 + 0.45 * DrainRipples(drain, look);
+            far1 *= 1.0 - down;   // (no haze down its throat: it is dark)
         }
         if (bridge)
         {

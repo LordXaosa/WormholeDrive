@@ -156,7 +156,7 @@ internal sealed class RideView : IDisposable
     }
 
     // A ship held steady in its lane (RideNews.Still: no sway, no lean): the ride is worked out as if it swayed and leant as ships otherwise do, from where the
-    // view would be then, and the tunnel drawn the other way round about the ship's middle (Rules/Tilt.cs). Walls, rings, bridges, gas, the
+    // view would be then, and the tunnel drawn the other way round about the ship's middle (Rules/Tilt.cs). Walls, drains, bridges, gas, the
     // sky beyond the exit and the mouths' hum then stand to the ship exactly as they would to one that swayed. None out of the lane.
     private Tilt _tilt = Tilt.None, _tiltShown = Tilt.None, _tiltFrom = Tilt.None;
     private Vector3D _pivot;

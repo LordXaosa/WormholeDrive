@@ -147,7 +147,7 @@
   <header>
     <h1>Wiki</h1>
     <p>How to build, power and fly a wormhole drive, and what every setting does. All numbers are the defaults. A server can change every one of them, so yours may differ.</p>
-    <p class="ver">For version 0.8.25</p>
+    <p class="ver">For version 0.8.26</p>
   </header>
 
   <section id="start">
@@ -223,7 +223,7 @@
       <li>From the moment the exit comes into view you see the sky on the other side through it, with a ripple across the opening. Once your ship is back in normal space, that sky fades away and the stations, asteroids and ships there fade in. <code>ExitFade</code> in <a href="#effects">effects.json</a> sets how fast.</li>
       <li>While you are in the tunnel, nobody outside sees your ship, your crew or any marker of yours: no GPS, signal or name goes by on their screens. They see you go in at the entrance and come out at the exit.</li>
       <li>You come out as fast as you went in, and never slower than 50 m/s.</li>
-      <li>The tunnel is one strand of a much bigger web: side branches open in its walls and curve away, rings and small tunnel loops float beyond the walls linked by thin threads, and now and then the way ahead banks hard into a branch while the old way peels off behind. <code>TunnelBranches</code> and <code>TunnelWeb</code> in <a href="#effects">effects.json</a> turn it off or set how much of it there is.</li>
+      <li>The tunnel is one strand of a much bigger web: side branches open in its walls and curve away, the gas pours away down drains in the walls (small wells, middling funnels and a few so big they are the mouths of tunnels of their own, with rings of ripples running in to them), and now and then the way ahead banks hard into a branch while the old way peels off behind. <code>TunnelBranches</code> and <code>TunnelWeb</code> in <a href="#effects">effects.json</a> turn it off or set how much of it there is.</li>
       <li>The ride is never quite smooth: now and then the ship bumps lightly, as if it rode over something in the tunnel.</li>
     </ul>
     <p>If the server saves or restarts during a trip, your ship carries on when the world is back.</p>
@@ -493,8 +493,8 @@
 <div class="setting"><dt>HullLight<span>1</span></dt><dd>Light from the tunnel on ships inside it (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>LightStrength<span>1</span></dt><dd>Light that wormholes cast around them (0 to 10). 0 = off.</dd></div>
 <div class="setting"><dt>Streamers<span>1</span></dt><dd>Faint trails behind your ship in the tunnel (0 to 3). 0 = off.</dd></div>
-<div class="setting"><dt>TunnelBranches<span>true</span></dt><dd>true = the tunnel is one strand of a web: side branches open in its walls, the ride banks hard into one now and then, and rings and threads of glowing gas drift past beyond the walls.</dd></div>
-<div class="setting"><dt>TunnelWeb<span>1</span></dt><dd>How much of that web you see: how many branches and rings, and how bright (0 to 2). 1 = as made, 0 = none.</dd></div>
+<div class="setting"><dt>TunnelBranches<span>true</span></dt><dd>true = the tunnel is one strand of a web: side branches open in its walls, the ride banks hard into one now and then, and its gas drains away down funnels of every size.</dd></div>
+<div class="setting"><dt>TunnelWeb<span>1</span></dt><dd>How much of that web you see: how many branches and drains, and how bright (0 to 2). 1 = as made, 0 = none.</dd></div>
 <div class="setting"><dt>Colour<span>[0.316, 0.648, 1]</span></dt><dd>Colour of the ring: red, green and blue, each 0 to 1.</dd></div>
 <div class="setting"><dt>TearBend<span>1</span></dt><dd>How hard space bends as a wormhole tears open, pulling the stars behind it into arcs (0 to 2). 0 = only the gentle bending round an open ring.</dd></div>
 <div class="setting"><dt>Dust<span>0</span></dt><dd>Thin streaks of dark dust drawn into entrances out of the space around them, glinting in the ring&#39;s light (0 to 2). 0 = off, as it comes; 1 = as made.</dd></div>

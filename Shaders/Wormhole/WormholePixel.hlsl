@@ -10,7 +10,7 @@
 //   CollisionHighlightDistance   a mouth and its cards: steps of the march through the clouds, quality against cost
 //                                the tunnel (which marches as many steps whatever it says): how much of the web it is one strand of,
 //                                0..2, from effects.json (TunnelBranches, TunnelWeb; Rules/TunnelRoute.cs Web): side branches in its walls,
-//                                a hard turn into one now and then, and rings and threads beyond them; 0 none (BRANCHES in WormholeField.hlsli)
+//                                a hard turn into one now and then, and drains in its walls; 0 none (BRANCHES in WormholeField.hlsli)
 //   EmissivityStrength           brightness
 //   AnimationSpeed               how bright the tunnel is, and the light that runs along ships in it
 //   TexCoordFar                  mouth: the point in units of the radius, across the axis.

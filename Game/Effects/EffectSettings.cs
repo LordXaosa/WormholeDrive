@@ -12,11 +12,11 @@ public sealed class EffectSettings
     /// <summary>The faint streamers of wind off the back corners of your ship in the tunnel, 0 to 3. 0 turns them off.</summary>
     public float Streamers { get; set; } = 1f;
     /// <summary>
-    /// The tunnel as one strand of a web: side branches open in its walls, now and then the ride banks hard into one, and rings and
-    /// threads of the same glowing gas drift past in the warped space beyond the walls. false draws the tunnel as it was without them.
+    /// The tunnel as one strand of a web: side branches open in its walls, now and then the ride banks hard into one, and its gas pours
+    /// away down drains in its walls, small wells to the mouths of tunnels. false draws the tunnel as it was without them.
     /// </summary>
     public bool TunnelBranches { get; set; } = true; // (on as it comes, to be seen: the operator, 21 Dec)
-    /// <summary>How much of that web shows, 0 to 2: how many branches and rings, and how bright. 0 is the same as TunnelBranches false.</summary>
+    /// <summary>How much of that web shows, 0 to 2: how many branches and drains, and how bright. 0 is the same as TunnelBranches false.</summary>
     public float TunnelWeb { get; set; } = 1f;
     /// <summary>0 turns the lights that mouths cast off.</summary>
     public float LightStrength { get; set; } = 1f;
