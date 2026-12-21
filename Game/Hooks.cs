@@ -32,6 +32,7 @@ internal static class Hooks
     public static Feature RockOpen = null!;
     public static Feature Outline = null!;
     public static Feature NoMarkers = null!;
+    public static Feature LaneMarkers = null!;
     public static Feature MarkerFade = null!;
     public static Feature Details = null!;
     public static Feature Hotbar = null!;
@@ -116,6 +117,8 @@ internal static class Hooks
             f.Postfix(ScreenMarkers, "DrawHUDMarkers", typeof(Hooks), nameof(DrewMarkers));
             f.Prefix("Keen.Game2.Client.GameSystems.GPS.GPSMarkerHelpers", "DisplayMarker", typeof(Client.Markers), nameof(Client.Markers.SeeThrough));
         }, NoMarkers);
+        LaneMarkers = Feature.Define("No markers of ships in wormhole lanes (players)", f =>
+            f.Prefix("Keen.Game2.Client.GameSystems.GPS.GPSMarkerHelpers", "DisplayMarker", typeof(Client.Markers), nameof(Client.Markers.NotInLanes)));
         Outline = Feature.Define("Outline of where a station gate opens (players)", f =>
         {
             const string Lines = "Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent";

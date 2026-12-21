@@ -80,7 +80,8 @@ public class VoyageTests
         Assert.Equal(1, lanes.Take());
         Assert.Equal(4095, TransitLanes.LaneAt(TransitLanes.PositionOf(4095) + new Vector3D(5000, -500, 20)));
         Assert.Equal(-1, TransitLanes.LaneAt(new Vector3D(4e6, 1e6, 0)));
-        Assert.Equal(-1, TransitLanes.LaneAt(TransitLanes.PositionOf(10) + new Vector3D(0, TransitLanes.Spacing, 0)));
+        Assert.Equal(-1, TransitLanes.LaneAt(TransitLanes.PositionOf(10) - new Vector3D(0, TransitLanes.Spacing, 0))); // (below the block: lane 10 is in its bottom row)
+        Assert.Equal(26, TransitLanes.LaneAt(TransitLanes.PositionOf(10) + new Vector3D(0, TransitLanes.Spacing, 0))); // (the next row up)
     }
 
     [Fact]

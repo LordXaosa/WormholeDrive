@@ -71,6 +71,7 @@ internal sealed class WormholeClient : IDisposable
     /// <summary>The mouth whose tunnel the player's eyes are in this frame, out in the world; null while they aren't.</summary>
     private long? _inside;
     private readonly OwnPassage _ownPassage;
+    private readonly LaneSight _laneSight;
     private readonly BodyWatch _bodyWatch = new(); // (#86: how the player's body is drawn after a trip, for the log)
     private readonly OwnPlace _ownPlace;
     private FieldMaterial? _darkMaterial;
@@ -101,6 +102,7 @@ internal sealed class WormholeClient : IDisposable
         _rocks = new Rocks(_solids, _unseen);
         _farSide = new FarSide(_solids, _unseen);
         _ownPassage = new OwnPassage(session);
+        _laneSight = new LaneSight(session, _unseen);
         _ownPlace = new OwnPlace(session);
     }
 
@@ -908,14 +910,17 @@ internal sealed class WormholeClient : IDisposable
         }
         _who.Settle(id => _mouths.TryGetValue(id, out ShownMouth? m) && m.View.Passing);
         _probe.Settle(_mouths.ContainsKey);
+        _laneSight.Tick(eye, now);
+        Markers.ViewIn(TransitLanes.LaneAt(eye));
         _unseen.Settle();
         _farSide.Settle();
         _passingEffects.Settle(_unseen.Out);
         _ride?.Remask(_farSide.AllClear);
         _inside = TransitLanes.LaneAt(eye) < 0 && frame.Hidden is { } inside && _mouths.ContainsKey(inside) ? inside : null;
-        if (TransitLanes.LaneAt(eye) >= 0)
-            // (Already from a moment before they come out: not for a single frame may they stand in rock out there as something solid.)
-            _ownPassage.Tick(ServerRules.Untouched && _ride is { Emerging: true } ? _ride.ExitMouth : null, 0, _followed, now);
+        if (TransitLanes.LaneAt(eye) is >= 0 and var viewLane)
+            // (Already from a moment before they come out: not for a single frame may they stand in rock out there as something solid.
+            // And in a lane rock reaches into, all the way: the server lets the ship through it, LaneCheck.)
+            _ownPassage.Tick(ServerRules.Untouched && _ride is { Emerging: true } ? _ride.ExitMouth : _laneSight.RockInLane ? TransitLanes.PassageOf(viewLane) : null, 0, _followed, now);
         else if (ServerRules.Untouched && _mouths.FirstOrDefault(m => m.Value.View.Aboard) is { Value.View: { } through } own)
             _ownPassage.Tick(own.Key, Vector3D.Dot(eye - through.Stands, through.Backwards ? -through.Inwards : through.Inwards), _followed, now);
         else

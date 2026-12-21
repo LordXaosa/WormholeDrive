@@ -38,6 +38,10 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     private double _carriedAt;
     private const double ClearFirst = 8, TellFirst = 1.2; // seconds before a ship comes out: nobody goes in there any more, and everyone is told
     private readonly TransitLanes _lanes = new(journal.NextLane);
+    private readonly LaneCheck _laneCheck = new(session);
+    /// <summary>Lanes something stood in when they were taken: those in them pass through it (TransitLanes.PassageOf).</summary>
+    private readonly HashSet<int> _blocked = new();
+    private bool _spawnsPrevented;
     private readonly List<(Landing Landing, double Until)> _releasing = new();
     private readonly HashSet<int> _unknownLanes = new();
     /// <summary>When each mouth is clear of the last ship that came out of it.</summary>
@@ -93,7 +97,18 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             dampers = Dampeners.Log(group);
             if (held != null)
                 dampers.Join(held);
-            lane = shared.Count > 0 ? shared[0].Lane : _lanes.Take();
+            if (shared.Count > 0)
+                lane = shared[0].Lane;
+            else
+            {
+                HashSet<Entity> busy = [.. Busy(), .. group.Members];
+                lane = _lanes.Take(l => _laneCheck.Clear(l, busy), out bool blocked);
+                if (blocked)
+                {
+                    _blocked.Add(lane);
+                    Log.Write($"The next {TransitLanes.Looked} free wormhole lanes all have rock or a ship in them: lane {lane} is used all the same, and those in it pass through what is there.");
+                }
+            }
             // (One note for the whole tunnel: whoever is found in it after a crash comes out at the same exit.)
             journal.Record(lane, new TripEnd(exit.Door.Centre, exit.Door.Axis, speed, [.. shared.SelectMany(t => t.Gyros?.OffSpots ?? []), .. gyros.OffSpots],
                 [.. shared.SelectMany(t => t.Dampers?.Names ?? []), .. dampers.Names]) { Notes = shared.Count > 0 ? journal.EndOf(lane)?.Notes : null }, _lanes.Next);
@@ -101,7 +116,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         catch (Exception ex)
         {
             if (lane >= 0 && shared.Count == 0)
-                _lanes.Release(lane);
+                ReleaseLane(lane);
             dampers?.Release();
             Log.Write($"Trip not started, its way back couldn't be written down: {ex.Message}");
             why = Unstable;
@@ -144,6 +159,8 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
                 Log.Write($"Someone afloat aboard couldn't be steadied, they come along all the same: {ex.Message}");
             }
             group.Move(from, to, (Vector3)(axis * (cruise + 60 * (course.Along(1 / 60.0, false) - course.Along(0, false)))));
+            if (_blocked.Contains(lane))
+                untouched.Let(TransitLanes.PassageOf(lane), group.Members, now); // (in the same moment: not one step of the world in there as something solid)
             var crew = new Crew(group);
             crew.Moved(now);
             try
@@ -179,7 +196,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             Log.Write($"Trip not started, the ship couldn't be taken in whole: {ex}");
             group.MoveBack(to, from, was, lane);
             if (shared.Count == 0)
-                _lanes.Release(lane);
+                ReleaseLane(lane);
             gyros.Release();
             dampers.Release();
             why = Unstable;
@@ -195,6 +212,34 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     }
 
     private const string Unstable = "The wormhole is unstable (see the plugin's log).";
+
+    private void ReleaseLane(int lane)
+    {
+        _lanes.Release(lane);
+        _blocked.Remove(lane);
+    }
+
+    /// <summary>A lane taken up again from a saved game: if something stands in it, those in it pass through it as before.</summary>
+    private void Reblock(int lane)
+    {
+        try
+        {
+            if (!_laneCheck.Clear(lane, Busy()))
+                _blocked.Add(lane);
+        }
+        catch (Exception ex)
+        {
+            _blocked.Add(lane);
+            Log.Write($"Lane {lane} couldn't be looked into, so those in it pass through whatever is there: {ex.Message}");
+        }
+    }
+
+    /// <summary>In a lane something stood in when it was taken, those in it touch nothing out there, every moment they are in it.</summary>
+    private void PassThroughLane(Trip trip, double now)
+    {
+        if (_blocked.Contains(trip.Lane) && trip.Group.Root.Data.TryGet<WorldTransform>(out WorldTransform at) && TransitLanes.LaneAt(at.Position) == trip.Lane)
+            untouched.Let(TransitLanes.PassageOf(trip.Lane), trip.Group.Members, now);
+    }
 
     /// <summary>Those whose tunnel a newcomer shares. Nobody, if it is their own: the first one in, or the tunnel has flown on for so long that another is dug.</summary>
     private List<Trip> InTunnel(Travellers group, Mouth mouth, WormholeConfig rules, double seconds, double now) =>
@@ -395,6 +440,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             return;
         }
         trip.Crew?.Keep(now, seconds);
+        PassThroughLane(trip, now);
         Fly(trip, rules, now, 0);
         if (trip.ExitMouth is { Waiting: true } shut && !trip.Early && trip.Voyage is { } bound && new ExitCue(shut.Cycle.OpeningSeconds, rules.ExitSpareSeconds).Due(bound.Remaining(now)))
             Nearing?.Invoke(shut);
@@ -626,7 +672,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
         if (!trip.Arrived)
             trip.Dampers?.Release(); // else they come back on once it has flown clear (Coast)
         if (!_trips.Any(t => t.Lane == trip.Lane))
-            _lanes.Release(trip.Lane);
+            ReleaseLane(trip.Lane);
         if (trip.Hole != null && !_emerging.Any(e => e.Trip == trip))
             trip.Hole.Riding = Math.Max(0, trip.Hole.Riding - 1); // (else once it is wholly out of the opening)
     }
@@ -689,6 +735,21 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
     /// </summary>
     private void Rescue(WormholeConfig rules, double now)
     {
+        // First of all, every time: what a game saved before 0.8.18 left in the old lanes goes to the same lanes in the new place
+        // (also whoever comes back into the game later, standing out there).
+        _laneCheck.MoveFromOldLanes(lane => journal.EndOf(lane) != null);
+        if (!_spawnsPrevented)
+        {
+            _spawnsPrevented = true;
+            try
+            {
+                LaneSpawns.Prevent(session, server: true);
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"The game may still spawn asteroids where the wormhole lanes are (those in a lane then pass through them): {ex.Message}");
+            }
+        }
         var busy = _trips.Select(t => t.Lane).ToHashSet();
         foreach (Entity e in session.GetEntitiesOfType<CubeGridComponent>().Concat(session.GetEntitiesOfType<CharacterComponent>()).ToList())
         {
@@ -708,6 +769,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             if (GoOn(rules, lane, end, now))
             {
                 busy.Add(lane);
+                Reblock(lane);
                 continue;
             }
             Travellers group = Travellers.Gather(session, e);
@@ -722,6 +784,7 @@ internal sealed class TripRunner(Session session, Func<WormholeConfig> config, S
             trip.Landing = Prepare(trip, ArrivalCentre(trip, end.Exit, end.Axis), end.Axis, now);
             _trips.Add(trip);
             busy.Add(lane);
+            Reblock(lane);
             Log.Write($"Bringing {group.Members.Count} stranded in lane {lane} out at their exit.");
         }
     }
