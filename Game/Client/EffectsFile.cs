@@ -25,6 +25,55 @@ internal sealed class EffectsFile
     /// <summary>What is wrong with the file, until the player has been told.</summary>
     public string? Problem { get; set; }
 
+    /// <summary>
+    /// Changed from within the game (the drive panel's Visuals): in force at once and written into the file, every other value in it
+    /// staying as it was typed, and whatever the mod doesn't know staying too. If the file can't be written, it counts until the game ends.
+    /// </summary>
+    /// (Called from the panel, on the game's interface thread: in force at once, written by <see cref="WriteChanges"/> on the game's own
+    /// thread once a slider has stood still for half a second, so a drag writes the file once, not at every step.)
+    public void Change(Action<EffectSettings> change)
+    {
+        lock (_gate)
+        {
+            _pending.Add(change);
+            _changedAt = Environment.TickCount64;
+            EffectSettings now = Current.Copy();
+            change(now);
+            Current = now.Sane();
+        }
+    }
+
+    private readonly object _gate = new();
+    private readonly List<Action<EffectSettings>> _pending = new();
+    private long _changedAt;
+
+    /// <summary>Writes what was changed in the game into the file, once it has been still for half a second. Once a frame.</summary>
+    public void WriteChanges()
+    {
+        List<Action<EffectSettings>> changes;
+        lock (_gate)
+        {
+            if (_pending.Count == 0 || Environment.TickCount64 - _changedAt < 500)
+                return;
+            changes = _pending.ToList();
+            _pending.Clear();
+        }
+        try
+        {
+            string text = File.Exists(_path) ? File.ReadAllText(_path) : new EffectSettings().ToJson(Format);
+            EffectSettings typed = LenientJson.Read<EffectSettings>(text, Format, out _);
+            foreach (Action<EffectSettings> change in changes)
+                change(typed);
+            SafeFile.Write(_path, SettingsText.Keep(text, typed.ToJson(Format), SettingsText.Names(new EffectSettings(), Format)));
+            lock (_gate)
+                _seen = File.GetLastWriteTimeUtc(_path); // (our own writing isn't read again)
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"effects.json couldn't be written ({ex.Message}): the change counts until the game ends.");
+        }
+    }
+
     public bool Refresh(double now)
     {
         if (now - _checkedAt < 3)
@@ -39,11 +88,15 @@ internal sealed class EffectsFile
                 File.WriteAllText(_path, new EffectSettings().ToJson(Format));
             }
             DateTime stamp = File.GetLastWriteTimeUtc(_path);
-            if (stamp == _seen)
-                return false;
+            lock (_gate)
+                if (stamp == _seen || _pending.Count > 0)
+                    return false; // (unchanged, or changed in the game and not yet written: then the game's change counts)
             string text = File.ReadAllText(_path);
             _seen = stamp; // (a broken one isn't read again until it is saved again)
             EffectSettings read = LenientJson.Read<EffectSettings>(text, Format, out IReadOnlyList<string> wrong);
+            bool ownWeb = EffectSettings.OwnWebIn(text);
+            if (ownWeb)
+                read.WebFromServer = false; // (a web of their own from before WebFromServer stays theirs, whatever else is wrong in the file)
             if (wrong.Count > 0)
                 Complain($"effects.json: {string.Join("; ", wrong)}. Everything else in it counts.");
             else if (NewSettings.MissingFrom(text, SettingNotes.Effects))
@@ -60,7 +113,8 @@ internal sealed class EffectsFile
                     Log.Write($"effects.json is from an older version, but the new settings couldn't be written into it ({ex.Message}). What is in it counts all the same.");
                 }
             }
-            Current = read.Sane();
+            lock (_gate)
+                Current = read.Sane();
             return !first;
         }
         catch (JsonException ex)

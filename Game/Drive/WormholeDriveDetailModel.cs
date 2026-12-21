@@ -28,7 +28,7 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
     // [NoSerialize] keeps it out of saving and out of the table of types, which each side numbers for itself. But the game's panel
     // leaves out what is marked so, unless an attribute makes it show: ForceShowInInspector, and where it depends on something
     // ShowForceWritableInInspectorWhen in place of ShowInInspectorWhen. (A member with two such attributes breaks the whole page.)
-    private const string Main = "Wormhole", Gate = "Gate", Cool = "Cooling", Warn = "Alarm", Test = "Testing (debug)";
+    private const string Main = "Wormhole", Gate = "Gate", Cool = "Cooling", Warn = "Alarm", Visuals = "Visuals (your screen only)", Test = "Testing (debug)";
 
     [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Label("Status"), Multiline, ReadOnlyInInspector]
     public string StatusNow => Status;
@@ -113,6 +113,24 @@ public partial class WormholeDriveDetailModel : BlockDetailModel
 
     [Group(Warn), Button("Try the alarm"), Label("Try the alarm"), ActionIcon("ActionIconButton")]
     public void TryAlarm() => AlarmPresses++;
+
+    // How this player sees the tunnel: their own effects.json (Game/Client/VisualChoices.cs), on their PC only, never sent anywhere.
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web as the server sets it")]
+    public bool WebFromServerShown { get => Client.VisualChoices.FromServer; set { Client.VisualChoices.FromServer = value; WebShownChanged(); } }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web: branches, drains and runs")]
+    public bool WebOnShown { get => Client.VisualChoices.WebOn; set { Client.VisualChoices.WebOn = value; WebShownChanged(); } }
+
+    [NoSerialize, NoReplicate, NoCopyPaste, ForceShowInInspector, NoToolbarAction, Group(Visuals), Label("Tunnel web density"), Slider, Range(0f, 2f)]
+    public float WebDensityShown { get => Client.VisualChoices.Density; set { Client.VisualChoices.Density = value; WebShownChanged(); } }
+
+    /// <summary>Each of the three changes what the others show.</summary>
+    private void WebShownChanged()
+    {
+        InvokePropertyChanged(nameof(WebFromServerShown));
+        InvokePropertyChanged(nameof(WebOnShown));
+        InvokePropertyChanged(nameof(WebDensityShown));
+    }
 
     [Group(Test), Button("Charge now (debug)"), Label("Charge now (debug)"), ActionIcon("ActionIconButton"), ShowInInspectorWhen(nameof(DebugOn), ShowWhen.True)]
     public void ChargeNow() => ChargePresses++;

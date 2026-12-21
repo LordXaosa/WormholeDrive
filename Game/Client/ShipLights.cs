@@ -54,19 +54,22 @@ internal sealed class ShipLights(Session session) : IDisposable
     {
         if (Update == null || Lit == null)
             return;
-        if (tearing.Count == 0)
+        bool stutter = tearing.Count == 0 && now < _stutterUntil;
+        if (tearing.Count == 0 && !stutter)
         {
             Restore();
             return;
         }
+        IReadOnlyList<(Vector3D Centre, double Radius, double Tear)> round = stutter ? [(_stutterAt, 0.0, 0.5)] : tearing;
         if (now - _lookedAt > LookEvery)
         {
             _lookedAt = now;
-            _near = Near(tearing);
+            _near = Near(round);
         }
         // Strongest in the middle of the tear: a few unsteady flickers as it begins, deep dips and blackouts as it rips, settling as it opens.
-        double tear = tearing.Max(t => t.Tear);
-        double strength = Math.Sin(Math.PI * Math.Clamp(tear, 0, 1));
+        // A stutter in the tunnel is gentler: a few dips, seldom out.
+        double tear = round.Max(t => t.Tear);
+        double strength = stutter ? 0.45 : Math.Sin(Math.PI * Math.Clamp(tear, 0, 1));
         if (now >= _nextChange)
         {
             bool blackout = _random.NextDouble() < 0.25 * strength;
@@ -77,6 +80,18 @@ internal sealed class ShipLights(Session session) : IDisposable
         foreach (LightRenderComponent light in _near)
             Send(light, _level);
     }
+
+    /// <summary>The lights of the ships round a place (the view, in the tunnel) stutter for a moment, as the ship bumps.</summary>
+    public void Stutter(Vector3D at, double now)
+    {
+        if (now >= _stutterUntil)
+            _lookedAt = double.NegativeInfinity; // (looked for afresh: the ship has flown on since)
+        _stutterAt = at;
+        _stutterUntil = now + 0.25 + 0.45 * _random.NextDouble();
+    }
+
+    private Vector3D _stutterAt;
+    private double _stutterUntil = double.NegativeInfinity;
 
     /// <summary>Every light it dimmed goes back to what the game has for it.</summary>
     public void Restore()

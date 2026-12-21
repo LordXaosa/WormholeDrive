@@ -355,7 +355,9 @@ void OverSky(inout float4 ours, float4 cards, float2 uv, float emissivity)
 float3 BentScene(float3 from, float2 screenUV, float w, float3 across, float3 upward, float3 normal, float3 eye1, float R, bool passing, float side1, float scale)
 {
     float2 fromUV = ComputeUV(from / -from.z);
-    float sound = ComputeRefractionFalloff(fromUV, w, 0.1f);
+    // (Where what it bends lies off the screen there is nothing to show: it eases back to the scene as it is over the screen's outer
+    // fifth, not a tenth, so turning the view never shows an edge.)
+    float sound = ComputeRefractionFalloff(fromUV, w, 0.2f);
     float3 scene = ApplyRefractionFalloff(screenUV, LBuffer.SampleLevel(LinearSampler, fromUV, 0).rgb, sound);
     float3 fromRay = float3(dot(from, across), dot(from, upward), -dot(from, normal));
     float2 hits = eye1.xy - fromRay.xy * (eye1.z / (abs(fromRay.z) > 1e-4f ? fromRay.z : 1e-4f));
@@ -832,10 +834,11 @@ void __MaterialPixel(
 #ifdef USES_LBUFFER
             // What is behind is looked up where space was pushed from, by the same measure as in the preview. (The shield's own
             // refraction goes by the slope alone: far off, where a wave should hardly stir the stars, it stood there like glass.)
-            float pull = warp * 3.0f + lens * 0.10f;
+            // (Half what it was before 0.8.27: "a little more subtle, like half the effect", the operator.)
+            float pull = (warp * 3.0f + lens * 0.10f) * 0.5f;
             // As it tears, far more: the stars round it pulled into arcs and dragged round with its spin (TearShift), easing into
             // the gentle bending above by the time it stands open.
-            float2 tear = TearBendNow > 0.0f ? TearShift(at, way < -0.5f ? -1.0f : 1.0f, look, TearBendNow) : float2(0.0f, 0.0f);
+            float2 tear = TearBendNow > 0.0f ? TearShift(at, way < -0.5f ? -1.0f : 1.0f, look, 0.5f * TearBendNow) : float2(0.0f, 0.0f);
             float bends = smoothstep(0.0015f, 0.020f, max(abs(pull), length(tear))) * MayBend(ray.z) * (1.0f - result.w);
             float3 outward = (across * at.x + upward * at.y) / max(r, 0.001f);
             float3 sideways = across * tear.x + upward * tear.y;

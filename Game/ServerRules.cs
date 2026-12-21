@@ -18,10 +18,23 @@ internal static class ServerRules
         set => _told = value;
     }
 
+    private static float? _web;
+
+    /// <summary>
+    /// How much of the web the tunnel is a strand of, as the server sets it (0 to 2, 0: none); where this game runs the world, as its
+    /// own config does. Null where nothing says so (a server older than 0.8.27): then the player's own counts.
+    /// </summary>
+    public static float? Web
+    {
+        get => _web ?? (Server.ConfigFile.Here ? Rules.TunnelRoute.Web(Server.ConfigFile.Live.TunnelWeb, (float)Server.ConfigFile.Live.TunnelWebDensity) : null);
+        set => _web = value;
+    }
+
     /// <summary>As a world closes: what its server said doesn't hold for the next one.</summary>
     public static void Forget()
     {
         _told = null;
+        _web = null;
         Untouched = false;
         Server.ConfigFile.Gone();
     }

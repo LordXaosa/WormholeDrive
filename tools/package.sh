@@ -8,7 +8,18 @@ node tools/inline_shader.js Shaders/Wormhole/WormholePixel.hlsl WormholeContent/
 # The site's wiki says what this version's settings and prices are.
 dotnet run -c Release --project tools/wiki -- . | tail -1
 dotnet build -c Release --nologo -v q
-dotnet test tests/RulesTests -c Release --nologo -v q
+# The tests take seconds; the test runner itself now and then loses its test host or hangs. Each try gets three minutes, and a
+# stuck one is stopped (only the test hosts it started) and tried again, up to three times. A test that fails stops the release.
+for try in 1 2 3; do
+  began=$(date +%s)
+  if VSTEST_CONNECTION_TIMEOUT=200 timeout 180 dotnet test tests/RulesTests -c Release --nologo -v q > obj/tests.txt 2>&1; then
+    grep -E "Passed!|Failed!" obj/tests.txt; break
+  fi
+  if grep -qE "Failed!|\[FAIL\]|error CS" obj/tests.txt && ! grep -q "Test Run Aborted" obj/tests.txt; then cat obj/tests.txt; echo "NOT RELEASED: a test failed"; exit 1; fi
+  echo "TEST RUNNER STUCK OR DROPPED (try $try of 3): stopped and started again"
+  powershell -NoProfile -Command "Get-Process testhost -ErrorAction SilentlyContinue | Where-Object { \$_.StartTime -ge [DateTimeOffset]::FromUnixTimeSeconds($began).LocalDateTime } | Stop-Process -Force" || true
+  [ "$try" = 3 ] && { tail -5 obj/tests.txt; echo "NOT RELEASED: the test runner hung three times"; exit 1; }
+done
 [ "$1" = "--content" ] || [ ! -f WormholeContent/Content/definitionsets.vrb ] && bash tools/content/build_content.sh
 # Built next to the installed copy: a running game may be using release/WormholeDrive.
 STAGE="$ROOT/release/new"; OUT="$STAGE/WormholeDrive"; rm -rf "$STAGE"; mkdir -p "$OUT/WormholeContent/Shaders/Wormhole" "$OUT/Sounds"

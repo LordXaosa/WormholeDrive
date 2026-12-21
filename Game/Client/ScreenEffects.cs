@@ -54,22 +54,25 @@ internal sealed class ScreenEffects : IDisposable
             camera.Entity.TryGet<CameraShakeComponent>()?.Shake(new CameraShakeArgs { Power = power });
     }
 
-    /// <summary>Now and then, never on a beat: a light bump, as if the ship rode over something in the tunnel.</summary>
+    /// <summary>Now and then, never on a beat: a light bump, as if the ship rode over something in the tunnel. True when one came now.</summary>
     /// <param name="rush">0 outside, 1 at full speed.</param>
-    public void Bump(CameraComponent camera, double rush, double now, EffectSettings settings)
+    public bool Bump(CameraComponent camera, double rush, double now, EffectSettings settings)
     {
         if (rush < 0.3 || settings.TunnelBumps <= 0)
         {
             _bumpAt = double.NaN;
-            return;
+            return false;
         }
         if (double.IsNaN(_bumpAt))
             _bumpAt = now + 1 + 3 * _random.NextDouble();
         if (now < _bumpAt)
-            return;
+            return false;
         _bumpAt = now + 1.5 + 4 * _random.NextDouble();
         float power = (float)((1.2 + 1.6 * _random.NextDouble()) * rush) * Math.Clamp(settings.TunnelBumps, 0f, 3f) * Math.Min(1f, settings.Rumble); // (Rumble 0 keeps the view still)
+        if (power <= 0.05f)
+            return false; // (no shake, nothing with it: Rumble 0 keeps the view still)
         camera.Entity.TryGet<CameraShakeComponent>()?.Shake(new CameraShakeArgs { Power = power });
+        return true;
     }
 
     /// <summary>The wave of a collapsing wormhole has reached the view: a hard shake and the view kicks wide for a moment.</summary>

@@ -47,6 +47,10 @@ internal sealed class FieldMaterial : IDisposable
     /// <summary>Whether wormholes have to do with the game's own shield material: a plain disc in their colour, and no more.</summary>
     public static bool Plain(EffectSettings settings) => settings.SimpleMaterial || !WormholeShaders.Available;
 
+    /// <summary>How much of the web the tunnel shows, 0 to 2: as the server sets it, or as the player does (EffectSettings.WebFromServer).</summary>
+    public static float WebNow(EffectSettings settings) =>
+        settings.WebFromServer && ServerRules.Web is { } server ? server : TunnelRoute.Web(settings.TunnelBranches, settings.TunnelWeb);
+
     private static float Sane(float value) => float.IsFinite(value) ? Math.Clamp(value, 0f, 10f) : 1f;
 
     /// <summary>
@@ -87,7 +91,7 @@ internal sealed class FieldMaterial : IDisposable
             b.CollisionHighlightDistance = Math.Clamp(steps, 8, 64);
             // The tunnel marches as many steps whatever it is told: there the same number carries how much of the web it is one strand of.
             if (surface == Surface.Tunnel)
-                b.CollisionHighlightDistance = TunnelRoute.Web(settings.TunnelBranches, settings.TunnelWeb);
+                b.CollisionHighlightDistance = WebNow(settings);
             b.EmissivityStrength = float.IsFinite(settings.Brightness) ? Math.Clamp(settings.Brightness, 0.01f, 20f) : 1f;
             (b.EdgeSmoothness, b.TransitionCloseDistance) = rock; // where rock begins on either side
             // A tunnel has no rock: there the same numbers, and one more, say how the sky beyond its exit stands to it. Left as they

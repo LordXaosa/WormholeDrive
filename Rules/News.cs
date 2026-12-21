@@ -135,4 +135,6 @@ public sealed record RulesNews(bool ReplaceFastTravel)
     public Recipes? Recipes { get; init; }
     /// <summary>Whoever goes through an opening touches nothing behind it on this server. One older than 0.8.13 doesn't say so: there rock is solid, and has to be seen.</summary>
     public bool Untouched { get; init; }
+    /// <summary>How much of the web the tunnel is a strand of on this server, 0 to 2 (0: none; TunnelRoute.Web). One older than 0.8.27 doesn't say: the player's own counts.</summary>
+    public float? Web { get; init; }
 }

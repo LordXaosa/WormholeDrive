@@ -54,6 +54,7 @@ internal sealed class WormholeClient : IDisposable
 
     private readonly Session _session;
     private readonly EffectsFile _effects = new();
+    private float _webMade = float.NaN;
     private readonly SoundBoard _sounds = new(PluginPaths.Sounds);
     private readonly ScreenEffects _screen = new();
     private readonly Dictionary<long, ShownMouth> _mouths = new();
@@ -318,6 +319,8 @@ internal sealed class WormholeClient : IDisposable
             Running.Remove(session);
             GateOutline.Clear();
             ServerRules.Forget();
+            if (VisualChoices.File == leaving._effects)
+                VisualChoices.File = null;
             leaving.Dispose();
         }
     }
@@ -338,7 +341,18 @@ internal sealed class WormholeClient : IDisposable
         double now = _session.Get<IGameTime>().FrameTime.TotalSeconds;
         double seconds = Math.Clamp(now - _now, 0, 0.5);
         _now = now;
+        _effects.WriteChanges(); // (what was changed in the drive panel's Visuals)
         bool changed = _effects.Refresh(now); // first of all: what is made below is made with these settings
+        VisualChoices.File = _effects; // (what the drive panel's Visuals show and change)
+        // How much of the web the tunnel shows: the player's own, or as the server sets it (which it may say at any time). Only the
+        // tunnel is made again for it: the mouths and their hums stay as they are.
+        float web = FieldMaterial.WebNow(_effects.Current);
+        if (web != _webMade)
+        {
+            if (!float.IsNaN(_webMade) && !changed)
+                RemakeTunnel();
+            _webMade = web;
+        }
         if (_effects.Problem is { } problem && _session.Get<InGameUI>() is { } screen)
         {
             _effects.Problem = null;
@@ -464,7 +478,8 @@ internal sealed class WormholeClient : IDisposable
         _shipLights.Tick(Hooks.Flicker?.On == true ? _tearing : [], now);
         _sounds.Dip(_still > 3 ? 1f : hush); // (never held down through a pause)
         _screen.Rush(camera, _rushing, now, _effects.Current);
-        _screen.Bump(camera, _rushing, now, _effects.Current);
+        if (_screen.Bump(camera, _rushing, now, _effects.Current))
+            Bumped(now, eye);
         _screen.Tick(camera, seconds, _effects.Current);
         if (now != _soundsAt) // (a second camera must not seem a pause)
             _sounds.Tick((float)seconds, paused: false);
@@ -584,6 +599,7 @@ internal sealed class WormholeClient : IDisposable
         if (news.Rules is { } rules)
         {
             (ServerRules.ReplaceFastTravel, ServerRules.Untouched) = (rules.ReplaceFastTravel, rules.Untouched);
+            ServerRules.Web = rules.Web; // (the tunnel is made again with it: Tick)
             if (rules.Recipes is { } recipes)
                 BlockCosts.Apply(recipes.Sane());
             if (!_answered)
@@ -1020,6 +1036,21 @@ internal sealed class WormholeClient : IDisposable
         oldDark?.Dispose();
     }
 
+    /// <summary>The tunnel's materials made again with the settings now, the ride's too; nothing else.</summary>
+    private void RemakeTunnel()
+    {
+        FieldMaterial? old = _tunnelMaterial, oldDark = _darkMaterial;
+        _tunnelMaterial = _darkMaterial = null;
+        if (_ride != null)
+        {
+            _tunnelMaterial = FieldMaterial.Tunnel(_effects.Current);
+            _darkMaterial = FieldMaterial.Tunnel(_effects.Current, dark: true);
+            _ride.Use(_tunnelMaterial, _darkMaterial);
+        }
+        old?.Dispose();
+        oldDark?.Dispose();
+    }
+
     /// <summary>After a failed frame: the ship lights and the game's sound go back as they are.</summary>
     private void LetGo()
     {
@@ -1052,10 +1083,10 @@ internal sealed class WormholeClient : IDisposable
     {
         EffectSettings settings = _effects.Current;
         float target = DarkenTarget(now, eye, settings);
-        // Never a jump: it comes and goes at most two stops a second, also as the ride takes over just before the nose is in.
+        // Never a jump: it eases in and out, also as the ride takes over just before the nose is in.
         double dt = Math.Clamp(now - _darkAt, 0, 0.25);
         _darkAt = now;
-        _darkNow += (float)Math.Clamp(target - _darkNow, -2 * dt, 2 * dt);
+        _darkNow = (float)Darkening.Ease(_darkNow, target, ref _darkSpeed, dt);
         // (For the log: does the game take it? 0.8.21 was tested with no change seen.)
         if (_darkNow > 0.05f && now - _darkToldAt > 2 && Math.Abs(_darkNow - _darkTold) > 0.25f)
         {
@@ -1065,7 +1096,30 @@ internal sealed class WormholeClient : IDisposable
         return _darkNow;
     }
 
+    // The game's own metal: a hull under strain, scraping and knocking (Content: the sounds of damage and of metal hitting metal).
+    private static readonly string[] Strains =
+        ["event:/SFX/Explosions/DamageIncrementalMetal", "event:/SFX/Impacts/ImpactMetalMetalSide", "event:/SFX/Impacts/ImpactMetalMetal"];
+    private readonly Random _chance = new();
+    private double _strainAt = double.NegativeInfinity;
+
+    /// <summary>
+    /// A light bump in the tunnel: now and then the ship's lights stutter with it (LightFlicker), and less often its hull groans
+    /// (HullStrain), never more than every 12 seconds. Not every bump: it would soon be a beat.
+    /// </summary>
+    private void Bumped(double now, Vector3D eye)
+    {
+        EffectSettings settings = _effects.Current;
+        if (settings.LightFlicker && Hooks.Flicker?.On == true && _chance.NextDouble() < 0.25)
+            _shipLights.Stutter(eye, now);
+        if (settings.HullStrain && settings.Volume > 0 && now - _strainAt > 12 && _chance.NextDouble() < 0.3)
+        {
+            _strainAt = now;
+            _sounds.Play(Strains[_chance.Next(Strains.Length)], null, (float)(0.30 + 0.25 * _chance.NextDouble()) * settings.Volume); // (at the ears: the ship flies on)
+        }
+    }
+
     private float _darkNow;
+    private double _darkSpeed;
     private double _darkAt, _darkToldAt = double.NegativeInfinity;
     private float _darkTold; // (said again only when it changed: a player parked by a gate would fill the log)
 

@@ -13,11 +13,17 @@ public sealed class EffectSettings
     public float Streamers { get; set; } = 1f;
     /// <summary>
     /// The tunnel as one strand of a web: side branches open in its walls, now and then the ride banks hard into one, and its gas pours
-    /// away down drains in its walls, small wells to the mouths of tunnels. false draws the tunnel as it was without them.
+    /// away down drains in its walls, small wells to the mouths of tunnels, whose runs stream on beside it. false draws the tunnel as it
+    /// was without them. Counts only with WebFromServer false, or on a server that doesn't say.
     /// </summary>
     public bool TunnelBranches { get; set; } = true; // (on as it comes, to be seen: the operator, 21 Dec)
     /// <summary>How much of that web shows, 0 to 2: how many branches and drains, and how bright. 0 is the same as TunnelBranches false.</summary>
     public float TunnelWeb { get; set; } = 1f;
+    /// <summary>
+    /// The web as the server sets it (its TunnelWeb and TunnelWebDensity) rather than TunnelBranches and TunnelWeb above. Where a server
+    /// doesn't say (one older than 0.8.27), those above count. Set in the drive panel's Visuals too.
+    /// </summary>
+    public bool WebFromServer { get; set; } = true;
     /// <summary>0 turns the lights that mouths cast off.</summary>
     public float LightStrength { get; set; } = 1f;
     public float Volume { get; set; } = 1f;
@@ -42,9 +48,11 @@ public sealed class EffectSettings
     /// <summary>How far from a wormhole's opening the darkening begins, in its radii (1 to 50).</summary>
     public float DarkenFrom { get; set; } = 6f;
     /// <summary>How much of the light is gone at its horizon, 0 to 0.9.</summary>
-    public float DarkenMost { get; set; } = 0.8f; // (0.6 was too little to notice: the operator, 21 Dec)
+    public float DarkenMost { get; set; } = 0.3f; // (0.8 at first; "a little less dark, up to 30%": the operator, 21 Dec)
     /// <summary>A hush before a wormhole tears open nearby: the game's other sounds dip for half a second, then its crack breaks it.</summary>
     public bool SilenceBeforeTear { get; set; } = true;
+    /// <summary>Now and then, with one of the tunnel's light bumps, the ship's hull groans and scrapes: the game's own metal sounds, quietly.</summary>
+    public bool HullStrain { get; set; } = true;
     /// <summary>The lights of ships near a wormhole flicker and dim as it tears open (if its drive's panel allows it). false keeps them steady on this PC.</summary>
     public bool LightFlicker { get; set; } = true;
     /// <summary>The faint blue light as you pass a mouth, 0 to 1. Lower it if flashes bother you.</summary>
@@ -71,6 +79,43 @@ public sealed class EffectSettings
     public bool Benchmark { get; set; }
     /// <summary>Whether what each setting does is written into the file, above it (SettingNotes).</summary>
     public bool Comments { get; set; } = true;
+
+    /// <summary>
+    /// Whether a file from before WebFromServer had a web of the player's own: TunnelBranches or TunnelWeb set to something else than
+    /// they come as. Then WebFromServer goes in false, and what they chose stays what they see (an update never changes a setting).
+    /// </summary>
+    public static bool OwnWebIn(string json)
+    {
+        try
+        {
+            using var text = System.Text.Json.JsonDocument.Parse(json, new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (text.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return false;
+            bool own = false, told = false;
+            foreach (var p in text.RootElement.EnumerateObject())
+            {
+                if (p.Name.Equals(nameof(WebFromServer), StringComparison.OrdinalIgnoreCase))
+                    told = true;
+                else if (p.Name.Equals(nameof(TunnelBranches), StringComparison.OrdinalIgnoreCase))
+                    own |= p.Value.ValueKind == System.Text.Json.JsonValueKind.False;
+                else if (p.Name.Equals(nameof(TunnelWeb), StringComparison.OrdinalIgnoreCase))
+                    own |= p.Value.ValueKind != System.Text.Json.JsonValueKind.Number || !p.Value.TryGetDouble(out double v) || v != 1;
+            }
+            return own && !told;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A copy to change, leaving this one as it is.</summary>
+    public EffectSettings Copy()
+    {
+        var copy = (EffectSettings)MemberwiseClone();
+        copy.Colour = (float[])Colour.Clone();
+        return copy;
+    }
 
     /// <summary>The file as it is written for the player.</summary>
     public string ToJson(System.Text.Json.JsonSerializerOptions format) => Comments
