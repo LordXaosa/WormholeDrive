@@ -725,8 +725,12 @@ void __MaterialPixel(
                 && GoneIn(thing, side1, solidAt < surfaceAt ? min(Deep(entityInstanceCustomData.Scale) + 3.5f, HiddenTo) : pocket);
             if (solidAt < surfaceAt && !inside)
                 NOTHING_HERE;
-            // Just behind the opening; while a ship goes through, behind that.
-            further = Further(input.PositionScreenSpace.w + (passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w), input.PositionScreenSpace.w);
+            // Just behind the opening; while a ship goes through, behind that, and further by as much again as our own mask may be read
+            // nearer than it stands (as above: meant half a metre and half a percent of the way behind, it is read up to a percent before
+            // the opening). Standing just behind the ship without that, it was taken for a part of the ship in there, and the whole
+            // opening was cleared over it: only the rim was left, and the sky showed through.
+            float slack = passing ? 0.5f + 0.02f * input.PositionScreenSpace.w : 0.0f;
+            further = Further(input.PositionScreenSpace.w + slack + (passing ? pocket * 1.03f / max(abs(ray.z), 0.05f) * entityInstanceCustomData.Scale / length(screenRay) : 0.5f + 0.005f * input.PositionScreenSpace.w), input.PositionScreenSpace.w);
             look.sees.y = SeenUpTo(float3(at, 0.0f) - ray * surfaceAt, ray, solidAt, surfaceAt, passing, side1, look);
             float front = gate ? 1.0f : step(0.0f, ray.z);
             look.time *= gate && ray.z < 0.0f ? -1.0f : 1.0f;   // (which way an exit flows is look.way's to say)
