@@ -20,6 +20,9 @@ public enum Footfall
 /// ahead; and while a ship flies fast someone standing may creep a little over the deck by themselves. So for a few seconds after
 /// a move whoever stands still is put back exactly where they stood, and whoever walks keeps only what their own legs did.
 /// Whoever is in the air or flies is not held: only a throw is undone, as ever, and so for everyone once the seconds are over.
+/// The slide is over within a few steps of the move: anyone who has to be put back step after step after that is being moved
+/// by something else (their own legs, if the game didn't say they walk; a floor that isn't the one they are seen from) and is
+/// let go, as after the seconds: held fast every step, their body would be snapped back each step while their legs walk (#86).
 /// </summary>
 public sealed class Foothold
 {
@@ -28,9 +31,14 @@ public sealed class Foothold
     /// <summary>For this long after a move, in seconds, whoever stands is held in their place (as long as those just out are looked after).</summary>
     public const double Holding = 4;
 
+    /// <summary>After this many put-backs one step after another (outside the first steps after the move) they are let go.</summary>
+    public const int MostInARow = 3;
+
     private readonly double _movedAt;
     private Vector3D _place, _last;
     private double _teleportedAt = double.NegativeInfinity;
+    private int _inARow;   // put back on as many steps one after another
+    private bool _letGo;    // moved by something else step after step: no longer held
 
     /// <param name="place">Where they are as the ship is moved, seen from the ship.</param>
     /// <param name="movedAt">When the ship was moved.</param>
@@ -43,8 +51,8 @@ public sealed class Foothold
     /// <summary>Where they belong now, seen from the ship.</summary>
     public Vector3D Place => _place;
 
-    /// <summary>Whether whoever stands is still held in their place: in the seconds after the move.</summary>
-    public bool Watching(double now) => now - _movedAt < Holding;
+    /// <summary>Whether whoever stands is still held in their place: in the seconds after the move, unless they were let go.</summary>
+    public bool Watching(double now) => !_letGo && now - _movedAt < Holding;
 
     /// <summary>After a step of the world: what to do with them, and where to (seen from the ship).</summary>
     /// <param name="spot">Where they are now, seen from the ship.</param>
@@ -61,24 +69,43 @@ public sealed class Foothold
         {
             if (walking)
             {
-                if ((spot - _last).Length() <= Footing.WalkStep(seconds))
-                {
-                    _place = _last = spot;
-                    return (Footfall.Stay, spot);
-                }
-                return Back(spot, _place, now); // more than anyone walks in a step: the floor slipped away under them
+                // (Just after the move nobody walks faster than they get going from a standstill: the move took their own speed,
+                // and what more they go in those steps is the slide, the game's walking going by the floor as it was.)
+                if ((spot - _last).Length() <= (since < Footing.FirstSteps ? Footing.OwnStep(seconds, since) : Footing.WalkStep(seconds)))
+                    return Stays(spot, walked: true);
+                return Held(spot, now, since); // more than anyone walks in a step: the floor slipped away under them
             }
             if (off <= Exact)
-            {
-                _last = spot;
-                return (Footfall.Stay, spot);
-            }
-            return Back(spot, _place, now);
+                return Stays(spot, walked: false);
+            return Held(spot, now, since);
         }
         if (Footing.Thrown(_last, spot, seconds, since, shipSpeed))
             return Back(spot, _last, now);
         _place = _last = spot;
         return (Footfall.Stay, spot);
+    }
+
+    private (Footfall, Vector3D) Stays(Vector3D spot, bool walked)
+    {
+        _inARow = 0;
+        _last = spot;
+        if (walked)
+            _place = spot;
+        return (Footfall.Stay, spot);
+    }
+
+    /// <summary>Put back into their place; or, when they would be put back yet again, step after step, let go where they are.</summary>
+    private (Footfall, Vector3D) Held(Vector3D spot, double now, double since)
+    {
+        if (_inARow >= MostInARow && since >= Footing.FirstSteps)
+        {
+            _letGo = true;
+            _inARow = 0;
+            _place = _last = spot;
+            return (Footfall.Stay, spot);
+        }
+        _inARow++;
+        return Back(spot, _place, now);
     }
 
     private (Footfall, Vector3D) Back(Vector3D spot, Vector3D to, double now)

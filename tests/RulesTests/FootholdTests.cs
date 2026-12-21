@@ -136,6 +136,63 @@ public class FootholdTests
         Assert.Equal(at, to);
     }
 
+    /// <summary>#30: the bench's walker through an exit where the ship went 100 m/s in the lane and comes out at 84: the game's walking
+    /// slides them 0.21, 0.16, 0.10 and 0.05 m on the first four steps, each less than a running step. All of it was kept (0.5 m).</summary>
+    [Fact]
+    public void A_walker_does_not_keep_the_slide_of_the_first_steps()
+    {
+        var hold = new Foothold(Place, 0);
+        Vector3D walk = new(3 * Tick, 0, 0), at = Place;
+        double[] slide = [0.212, 0.158, 0.103, 0.048];
+        for (int i = 0; i < slide.Length; i++)
+        {
+            (Footfall what, Vector3D to) = hold.Step(at + walk + new Vector3D(0, 0, slide[i]), (i + 1) * Tick, Tick, footed: true, walking: true, shipSpeed: 84);
+            at = what == Footfall.Stay ? at + walk + new Vector3D(0, 0, slide[i]) : to;
+        }
+        Assert.True(Math.Abs(at.Z - Place.Z) < 0.05, $"left {at.Z - Place.Z:0.000} m along the way");
+        // Once the first steps are over, a walk is a walk again, as fast as anyone runs.
+        Vector3D run = new(8 * Tick, 0, 0);
+        for (double t = 10 * Tick; t < 40 * Tick; t += Tick)
+        {
+            at += run;
+            Assert.Equal(Footfall.Stay, hold.Step(at, t, Tick, footed: true, walking: true, shipSpeed: 84).What);
+        }
+    }
+
+    /// <summary>#86: someone moved over the deck by something the keeper doesn't see (in the log of 0.8.14: put back 240 times in the
+    /// 4 s after an exit, once a frame), is let go after a few put-backs instead of being snapped back every step.</summary>
+    [Fact]
+    public void Someone_moved_step_after_step_is_let_go_not_fought()
+    {
+        var hold = new Foothold(Place, 0);
+        Vector3D at = Place;
+        int backs = 0;
+        for (double t = Tick; t < Foothold.Holding; t += Tick)
+        {
+            at += new Vector3D(0, 0, -5 * Tick); // 5 m/s that aren't taken for a walk
+            (Footfall what, Vector3D to) = hold.Step(at, t, Tick, footed: true, walking: false, shipSpeed: 73);
+            if (what == Footfall.Stay)
+                continue;
+            backs++;
+            at = to;
+        }
+        Assert.InRange(backs, Foothold.MostInARow, (int)(Footing.FirstSteps / Tick) + Foothold.MostInARow + 1);
+        Assert.False(hold.Watching(1));
+        // A throw is still undone once they are let go.
+        (Footfall thrown, _) = hold.Step(at + new Vector3D(0, 0, 3), 2, Tick, footed: true, walking: false, shipSpeed: 73);
+        Assert.NotEqual(Footfall.Stay, thrown);
+    }
+
+    /// <summary>In the first steps after the move the slide may need a put-back on every step: nobody is let go then.</summary>
+    [Fact]
+    public void Nobody_is_let_go_in_the_first_steps()
+    {
+        var hold = new Foothold(Place, 0);
+        for (int i = 1; (i + 1) * Tick < Footing.FirstSteps; i++)
+            Assert.Equal(Footfall.Nudge, hold.Step(Place + new Vector3D(0, 0, 0.2), i * Tick, Tick, footed: true, walking: false, shipSpeed: 84).What);
+        Assert.True(hold.Watching(Footing.FirstSteps));
+    }
+
     [Fact]
     public void The_floor_goes_round_the_ships_centre_of_mass()
     {

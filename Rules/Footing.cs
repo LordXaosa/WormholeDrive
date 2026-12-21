@@ -30,6 +30,15 @@ public static class Footing
     /// <summary>The furthest someone walks or runs across a deck in a step of this long, in metres, whenever it is.</summary>
     public static double WalkStep(double seconds) => Running * Math.Clamp(seconds, 1 / 60.0, 0.25) + 0.03;
 
+    /// <summary>
+    /// For this long after a move, in seconds, the game's walking may still go by the floor as it was before (the speed the ship had
+    /// in the lane, the way it went): on the bench, with the game's own character controller, that slide lasts 4 steps.
+    /// </summary>
+    public const double FirstSteps = 0.1;
+
+    /// <summary>The furthest someone gets across a deck by themselves in a step of this long, <paramref name="since"/> seconds after a move.</summary>
+    public static double OwnStep(double seconds, double since) => Fastest(since) * Math.Clamp(seconds, 1 / 60.0, 0.25) + 0.03;
+
     /// <summary>A put-back this small is written in place; only a bigger one is a teleport (which makes the player's game start over).</summary>
     public const double NudgeMetres = 2.5;
     /// <summary>After someone on foot is teleported, they are left alone this long, unless they are further out than <see cref="NudgeMetres"/>.</summary>

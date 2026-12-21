@@ -117,9 +117,10 @@ internal sealed class Crew(Travellers group)
         ? state.State is CharacterState.OnGround or CharacterState.Climbing
         : person.TryGet<CharacterSupportTrackerComponent>() is { SupportingEntities.Count: > 0 };
 
-    /// <summary>Whether they walk, run or jump by themselves this moment.</summary>
+    /// <summary>Whether they walk, run or jump by themselves this moment: by what the player asks for, or by what the game's walking was given of it.</summary>
     private static bool Walking(Entity person) =>
         person.Data.TryGet(out ControlData input) && input.Movement.LengthSquared() > 1e-4f
+        || person.Data.TryGet(out CharacterPhysicsData legs) && (Math.Abs(legs.InputFB) > 1e-3f || Math.Abs(legs.InputLR) > 1e-3f)
         || person.Data.TryGet(out AdvancedCharacterControlData more) && more.IsJumping;
 
     /// <summary>Where a spot is, seen from a grid: from its own origin, in its own directions.</summary>
