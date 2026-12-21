@@ -892,18 +892,17 @@ float3 WallStars(float2 u, float flow, float t)
 }
 
 // ===== Citizen: a tunnel of its own design (TunnelStyle) =====
-// Not a tube of glowing cloud but a wide, dark cavern of bent space: its wall a deep blue-black membrane veined with fine threads of
-// light that stream along it, carved all over with funnels. Round each the membrane rolls over a smooth round lip and is drawn down
-// into a throat, dark, with the light of wherever it leads shining up from far down it: small wells everywhere (as many as the web's
-// density asks, up to a wall all but riddled with them) and now and then a great drain, its throat as wide as a tunnel. A thin haze
-// fills the space and far ahead burns the light of the way out. It is drawn wider than the lane's own tunnel, so the space feels
-// vast, and narrows to meet the openings at its ends. Holes, like everything else in it, depend on nothing but the trip.
+// Not a tube of glowing cloud but a wide, dark cavern of bent space: its wall a deep blue-black membrane that swells and sags and
+// slowly breathes, veined with fine threads of light, and carved all over with funnels that grow out of it: round each the membrane
+// curves away gently, ever steeper, into a throat. Tiny pinholes, small wells, middling and large ones, and now and then a great drain;
+// most are dark, with only a faint light far down, and some glow bright from within. Struts of the same membrane cross the cavern
+// where Classic's bridges stand. A thin haze fills the space and far ahead burns the light of the way out. It is drawn wider than the
+// lane's own tunnel, so the space feels vast, and narrows to meet the openings at its ends. Everything in it depends only on the trip.
 #define CIT_REACH 90.0        // how far a line of sight is followed in it
-#define WELL_ROW 1.1          // the small wells stand in rows this long along the way (in the cavern's measure),
-#define WELL_SECTORS 12       // each row cut into so many cells round the wall, at most one well in each (none reaches past its own)
 
 // A funnel in the wall: where its middle is along the way (in the cavern's measure), which way round, its throat's radius, how far
-// from its middle its lip begins (along the wall), how deep its throat is followed past the wall, and how big it is (0..1).
+// from its middle its lip begins (along the wall), how deep its throat is followed past the wall, how big it is (0..1), how brightly
+// it glows from within (0..1), and how it is drawn out (across, along; its long way turned by the third).
 struct Drain
 {
     float along;
@@ -912,40 +911,57 @@ struct Drain
     float lip;
     float deep;
     float big;
-    float3 shape;   // how it is drawn out: across and along (an oval, its long way turned by the third)
+    float glow;
+    float3 shape;
 };
+
+// The two grids of wells: large ones in big cells, and small ones (down to pinholes) in fine cells between them.
+#define WELL_BIG 0
+#define WELL_SMALL 1
 
 // How wide the cavern is drawn here, for a point this far from the nearer end: as the lane's own tunnel at the openings.
 float CitWide(float toEnd) { return 1.0 + (CIT_WIDE - 1.0) * smoothstep(3.0, 18.0, toEnd); }
 
+// How far the wall stands out here, as a share of its radius: broad swells and sags, smaller bulges on them, slowly breathing, so it
+// is never a pipe. round1: which way round; along: how far along (the cavern's measure).
+float CitWobble(float round1, float along, float time)
+{
+    // (Smooth waves, whole numbers of them round the wall so it closes on itself, at odd lengths along it so they never line up.)
+    return 0.13 * sin(2.0 * round1 + along * 0.29 + 1.3)
+         + 0.10 * sin(3.0 * round1 - along * 0.43 + 0.4 + time * 0.07)
+         + 0.08 * sin(along * 0.21 + 2.1) * cos(round1 + 0.7 + along * 0.11)
+         + 0.05 * sin(5.0 * round1 + along * 0.77 + time * 0.13)
+         + 0.03 * sin(time * 0.55 + along * 0.35 + 2.0 * round1);   // (and it breathes, slowly)
+}
+
 // How many of the cells hold a well, for the web's density (0..5): a few at 1, the wall all but riddled at 5.
 float WellChance() { return min(0.10 * BRANCHES + 0.03 * BRANCHES * BRANCHES, 0.97); }
 
-// A point against one funnel: true if it is within the funnel's lip. off: the point off the way (in the cavern's measure, its wall at
-// TUNNEL_WALL), along: how far along the way it is (the same measure). open: the room round it there, the wall and the funnel
-// together (below 0 inside the wall). at: how far from the funnel's middle along the wall (in its lip's radii), which way round its
-// middle, how far in over its lip (0 where the lip begins, 1 at the throat), and how much of the ripples round it reach there.
-// kind: how big it is, how deep its throat is followed, and how far below the wall the point is.
-bool Funnel(float2 off, float along, Drain d, float edge, out float open, out float4 at, out float3 kind)
+// A point against one funnel, on a wall that stands wallR out here: true if it is within the funnel's lip. off: the point off the way
+// (in the cavern's measure), along: how far along the way. open: the room round it there, the wall and the funnel together (below 0
+// inside the wall). at: how far from the funnel's middle along the wall (in its lip's radii), which way round its middle, how far in
+// over its lip (0 where the lip begins, 1 at the throat), and how much of what is drawn round it reaches there. kind: how big it is,
+// how deep its throat is followed, how far below the wall the point is, and how brightly it glows.
+bool Funnel(float2 off, float along, float wallR, Drain d, float edge, out float open, out float4 at, out float4 kind)
 {
-    open = 0.0; at = float4(9.0, 0.0, 0.0, 0.0); kind = float3(d.big, d.deep, 0.0);
+    open = 0.0; at = float4(9.0, 0.0, 0.0, 0.0); kind = float4(d.big, d.deep, 0.0, d.glow);
     float2 dir = float2(cos(d.round1), sin(d.round1));
     float R = length(off);
     float turned = atan2(dot(off, float2(-dir.y, dir.x)), dot(off, dir));
     if (abs(turned) > 1.6) return false;   // (the far side of the cavern)
     // Across it, measured round the wall, so it lies against it and curves with it; below the wall, its throat runs straight out.
-    float s = sin(turned), across = R * s + TUNNEL_WALL * (turned - s);
+    float s = sin(turned), across = R * s + wallR * (turned - s);
     float dz = along - d.along;
     // (An oval, not a circle: drawn out one way, turned.)
     float2 w = float2(across * cos(d.shape.z) + dz * sin(d.shape.z), dz * cos(d.shape.z) - across * sin(d.shape.z)) / d.shape.xy;
     float rho = length(w);
     at = float4(rho / d.lip, atan2(w.y, w.x), 0.0, 1.0 - smoothstep(0.0, 1.0, max((rho - d.lip) / (1.3 * d.lip), abs(dz) / max(edge, 1e-3))));
-    kind.z = max(R - TUNNEL_WALL, 0.0);
+    kind.z = max(R - wallR, 0.0);
     if (rho >= d.lip) return false;
-    // The wall and the throat (no deeper than it is followed) joined by a quarter round of the fillet's radius: flat where the lip
-    // begins, falling straight away at the throat.
+    // The wall and the throat (no deeper than it is followed) joined by a broad quarter round: it grows out of the wall, gently at
+    // first and ever steeper, falling straight away at the throat.
     float fillet = d.lip - d.throat;
-    float2 u = float2(R - TUNNEL_WALL, max(rho - d.throat, R - TUNNEL_WALL - d.deep));
+    float2 u = float2(R - wallR, max(rho - d.throat, R - wallR - d.deep));
     open = length(max(float2(fillet, fillet) - u, float2(0.0, 0.0))) - max(fillet, min(u.x, u.y));
     at.z = saturate((d.lip - rho) / fillet);
     return true;
@@ -954,7 +970,7 @@ bool Funnel(float2 off, float along, Drain d, float edge, out float open, out fl
 // The great drain noted in slot j, if there is one.
 bool BigDrain(int j, Route route, out Drain d)
 {
-    d.along = 0.0; d.round1 = 0.0; d.throat = 0.0; d.lip = 1.0; d.deep = 1.0; d.big = 0.0; d.shape = float3(1.0, 1.0, 0.0);
+    d.along = 0.0; d.round1 = 0.0; d.throat = 0.0; d.lip = 1.0; d.deep = 1.0; d.big = 0.0; d.glow = 1.0; d.shape = float3(1.0, 1.0, 0.0);
     int m = j - route.drainFrom;
     if (m < 0 || m >= DRAINS) return false;
     float4 A = route.drainA[m], B = route.drainB[m];
@@ -962,92 +978,169 @@ bool BigDrain(int j, Route route, out Drain d)
     d.along = A.x; d.round1 = A.y; d.throat = A.z; d.lip = A.w; d.deep = B.x; d.big = B.y;
     float h = frac(A.x * 7.31);
     d.shape = float3(1.0 + 0.25 * h, 1.0 - 0.15 * h, frac(A.x * 3.17) * 3.14159);
+    d.glow = frac(A.x * 5.13) < 0.7 ? 1.0 : 0.3;   // (most of the great ones glow)
     return true;
 }
 
-// The small well in the cell a point is in (along: how far along the way, ang: which way round), if there is one: none by the ends,
-// nor where one of the great drains is.
-bool WellIn(float along, float ang, Route route, WormholeLook look, out Drain d, out float edge, out float inCell)
+// The well in the cell of one grid a point is in (along: how far along the way, ang: which way round), if there is one: none by the
+// ends, nor where a great drain has the wall. inCell: how far the point is from its cell's sides.
+bool WellCell(int grid, float along, float ang, Route route, WormholeLook look, out Drain d, out float edge, out float inCell)
 {
-    d.along = 0.0; d.round1 = 0.0; d.throat = 0.0; d.lip = 1.0; d.deep = 1.0; d.big = 0.0; d.shape = float3(1.0, 1.0, 0.0); edge = 1.0; inCell = 0.0;
-    int seed = int(look.routeSeed + 0.5) + 64;
-    int row = int(floor(along / WELL_ROW));
-    float rot = KnotHash(seed, row, 500) * TAU, sector = TAU / float(WELL_SECTORS);
+    d.along = 0.0; d.round1 = 0.0; d.throat = 0.0; d.lip = 1.0; d.deep = 1.0; d.big = 0.0; d.glow = 0.0; d.shape = float3(1.0, 1.0, 0.0);
+    edge = 1.0; inCell = 0.0;
+    bool large = grid == WELL_BIG;
+    float rowLong = large ? 2.4 : 0.8;
+    int sectors = large ? 6 : 17;
+    int seed = int(look.routeSeed + 0.5) + (large ? 64 : 80);
+    int row = int(floor(along / rowLong));
+    float rot = KnotHash(seed, row, 500) * TAU, sector = TAU / float(sectors);
     float a = frac((ang - rot) / TAU) * TAU;
-    int s = min(int(floor(a / sector)), WELL_SECTORS - 1);
-    int cell = row * WELL_SECTORS + s;
+    int s = min(int(floor(a / sector)), sectors - 1);
+    int cell = row * sectors + s;
     // (How far the point is from its cell's sides: what is drawn round a well fades out before them, so no cell shows an edge.)
     float inSector = a - float(s) * sector;
-    inCell = min(min(along - float(row) * WELL_ROW, float(row + 1) * WELL_ROW - along), min(inSector, sector - inSector) * TUNNEL_WALL);
-    if (KnotHash(seed, cell, 501) > WellChance()) return false;
-    if (float(row) * WELL_ROW * CIT_WIDE < 30.0 || float(row + 1) * WELL_ROW * CIT_WIDE > look.cells * STRETCH - 45.0) return false;
+    inCell = min(min(along - float(row) * rowLong, float(row + 1) * rowLong - along), min(inSector, sector - inSector) * TUNNEL_WALL);
+    if (KnotHash(seed, cell, 501) > WellChance() * (large ? 0.55 : 1.0)) return false;
+    if (float(row) * rowLong * CIT_WIDE < 30.0 || float(row + 1) * rowLong * CIT_WIDE > look.cells * STRETCH - 45.0) return false;
     float h = KnotHash(seed, cell, 502);
-    float room = 0.46 * min(WELL_ROW, sector * TUNNEL_WALL);
-    float stretch = 0.75 + 0.55 * KnotHash(seed, cell, 507);
+    float room = 0.46 * min(rowLong, sector * TUNNEL_WALL);
+    float stretch = 0.7 + 0.65 * KnotHash(seed, cell, 507);
     d.shape = float3(stretch, 1.0 / stretch, KnotHash(seed, cell, 508) * 3.14159);
-    // (Some small, most filling much of their cell, their long way still inside it: between them the wall is a web of rounded ridges.)
-    d.lip = room * (0.50 + 0.50 * h) / max(stretch, 1.0 / stretch);
-    d.throat = d.lip * (0.50 + 0.15 * KnotHash(seed, cell, 506));
+    // Every size: pinholes to wells filling their cell, their long way still inside it.
+    d.lip = room * (large ? 0.40 + 0.60 * h : 0.22 + 0.78 * h * h) / max(stretch, 1.0 / stretch);
+    // (A broad lip: the throat a third of it or so, so it grows out of the wall.)
+    d.throat = d.lip * (0.28 + 0.16 * KnotHash(seed, cell, 506));
     float reach = d.lip * max(stretch, 1.0 / stretch);   // (how far its long way reaches from its middle)
-    d.along = (float(row) + 0.5) * WELL_ROW + (KnotHash(seed, cell, 504) - 0.5) * (WELL_ROW - 2.0 * reach);
+    d.along = (float(row) + 0.5) * rowLong + (KnotHash(seed, cell, 504) - 0.5) * (rowLong - 2.0 * reach);
     d.round1 = rot + (float(s) + 0.5) * sector + (KnotHash(seed, cell, 505) - 0.5) * (sector * TUNNEL_WALL - 2.0 * reach) / TUNNEL_WALL;
     d.deep = 0.4 + 3.0 * d.throat;
-    edge = min(d.along - float(row) * WELL_ROW, float(row + 1) * WELL_ROW - d.along);
+    d.big = large ? 0.25 : 0.0;
+    // Most are dark, with only a faint light far down; four in ten glow bright.
+    float g = KnotHash(seed, cell, 509);
+    d.glow = g < 0.4 ? 0.75 + 0.25 * g / 0.4 : 0.10 + 0.12 * (g - 0.4) / 0.6;
+    edge = min(d.along - float(row) * rowLong, float(row + 1) * rowLong - d.along);
     // (Where a great drain is, its lip has the wall to itself.)
     int j = int(floor(d.along / DRAIN_SLOT));
     for (int k = -1; k <= 1; k++)
     {
-        Drain g;
-        if (!BigDrain(j + k, route, g)) continue;
-        float apart = length(float2(abs(frac((d.round1 - g.round1) / TAU + 0.5) - 0.5) * TAU * TUNNEL_WALL, d.along - g.along));
-        if (apart < g.lip + d.lip + 0.15) return false;
+        Drain g1;
+        if (!BigDrain(j + k, route, g1)) continue;
+        float apart = length(float2(abs(frac((d.round1 - g1.round1) / TAU + 0.5) - 0.5) * TAU * TUNNEL_WALL, d.along - g1.along));
+        if (apart < g1.lip + reach + 0.15) return false;
     }
     return true;
 }
 
-// The funnel a point is at, if any (the great drain of its slot first, else the well of its cell). As Funnel, and hole: the funnel's
-// middle along the way, which way round, its lip and its throat.
-float HoleAt(float3 p, float2 off, Route route, WormholeLook look, out float open, out float4 at, out float3 kind, out float4 hole)
+// As WellCell, and a small well neither where a large one is: the one in the large cell its middle stands in.
+bool WellIn(int grid, float along, float ang, Route route, WormholeLook look, out Drain d, out float edge, out float inCell)
 {
-    open = 0.0; at = float4(9.0, 0.0, 0.0, 0.0); kind = float3(0.0, 1.0, 0.0); hole = float4(0.0, 0.0, 1.0, 0.5);
+    if (!WellCell(grid, along, ang, route, look, d, edge, inCell)) return false;
+    if (grid == WELL_SMALL)
+    {
+        Drain l;
+        float e1, c1;
+        if (WellCell(WELL_BIG, d.along, d.round1, route, look, l, e1, c1))
+        {
+            float apart = length(float2(abs(frac((d.round1 - l.round1) / TAU + 0.5) - 0.5) * TAU * TUNNEL_WALL, d.along - l.along));
+            if (apart < l.lip * max(l.shape.x, l.shape.y) + d.lip * max(d.shape.x, d.shape.y) + 0.05) return false;
+        }
+    }
+    return true;
+}
+
+// The funnel a point is at, if any (the great drain of its slot first, then the large well of its cell, then the small one). As Funnel,
+// and hole: the funnel's middle along the way, which way round, its lip and its throat. wallR: how far out the wall stands there.
+float HoleAt(float2 off, float along, float wallR, Route route, WormholeLook look, out float open, out float4 at, out float4 kind, out float4 hole)
+{
+    open = 0.0; at = float4(9.0, 0.0, 0.0, 0.0); kind = float4(0.0, 1.0, 0.0, 0.0); hole = float4(0.0, 0.0, 1.0, 0.5);
     if (BRANCHES <= 0.0 || look.path < 0.0) return 0.0;
-    float along = (p.z + look.path) / CIT_WIDE;
     Drain d;
     int j = int(floor(along / DRAIN_SLOT));
     if (BigDrain(j, route, d))
     {
         float edge = min(d.along - float(j) * DRAIN_SLOT, float(j + 1) * DRAIN_SLOT - d.along);
-        bool there = Funnel(off, along, d, edge, open, at, kind);
+        bool there = Funnel(off, along, wallR, d, edge, open, at, kind);
         hole = float4(d.along, d.round1, d.lip, d.throat);
         if (there) return 1.0;
+        if (at.x < 1.15) return 0.0;   // (close round a great drain, what is drawn round it goes on)
     }
-    float edge1, inCell;
-    if (!WellIn(along, atan2(off.y, off.x), route, look, d, edge1, inCell)) return 0.0;
-    float open1;
-    float4 at1;
-    float3 kind1;
-    bool there1 = Funnel(off, along, d, edge1, open1, at1, kind1);
-    if (!there1 && at.x < 1.15) return 0.0;   // (close round a great drain, what is drawn round it goes on)
-    open = open1; at = at1; kind = kind1;
-    at.w = smoothstep(0.0, 0.25, inCell);   // (what is drawn round a well fades out before its cell's sides)
-    hole = float4(d.along, d.round1, d.lip, d.throat);
-    return there1 ? 1.0 : 0.0;
+    float ang = atan2(off.y, off.x);
+    for (int grid = 0; grid < 2; grid++)
+    {
+        float edge1, inCell;
+        if (!WellIn(grid, along, ang, route, look, d, edge1, inCell)) continue;
+        float open1;
+        float4 at1;
+        float4 kind1;
+        bool there1 = Funnel(off, along, wallR, d, edge1, open1, at1, kind1);
+        if (!there1 && grid == WELL_SMALL && at.x < 9.0) continue;   // (round a large well, what is drawn round it goes on)
+        open = open1; at = at1; kind = kind1;
+        at.w = smoothstep(0.0, 0.2, inCell);   // (what is drawn round a well fades out before its cell's sides)
+        hole = float4(d.along, d.round1, d.lip, d.throat);
+        if (there1) return 1.0;
+    }
+    return 0.0;
 }
 
-// The room round a point in the cavern, in real radii (below 0 in its wall), with its funnels carved in it. off: the point off the way
-// in the cavern's own measure (its wall at TUNNEL_WALL).
-float CitRoom(float3 p, Route route, WormholeLook look, float backZ, float frontZ, out float2 off)
+// How far a point is from the struts that cross the cavern where Classic's bridges stand (in the cavern's measure; never more than
+// it really is). off: the point off the way, in the cavern's measure.
+float CitBridges(float3 p, float2 off, WormholeLook look)
+{
+    float along1 = p.z + look.path;
+    int i = int(floor(along1 / STRETCH));
+    bool crossed;
+    float3 bar = BridgeIn(i, look, crossed);
+    if (bar.z == 0.0) return 4.0;
+    float dz = (along1 - (float(i) + 0.5) * STRETCH) / CIT_WIDE;
+    bool second = crossed && dz > 1.6;
+    if (second) dz -= 3.2;
+    if (abs(dz) > 2.6) return abs(dz) - 1.6;
+    float2 across = second ? Turn(bar.xy, 0.52) : bar.xy;
+    float along = dot(off, across), up = dot(off, float2(-across.y, across.x));
+    float out1 = min(abs(along) / TUNNEL_WALL, 1.4);
+    up += bar.z * (0.30 - 0.18 * out1 * out1);   // (it bows away from the ship)
+    dz += (second ? -0.35 : 0.40) * along;
+    // Thin in the middle, flaring broad into the wall it grows from, the way the membrane is drawn out between two folds.
+    float thick = 0.09 + 0.30 * out1 * out1 * out1 * out1;
+    return (length(float2(up, dz * 0.7)) - thick) * 0.75;
+}
+
+// The room round a point in the cavern, in real radii (below 0 in its wall), with its funnels carved in it and its struts across it.
+// off: the point off the way, in the cavern's own measure. bridge: whether it is a strut that is nearest.
+float CitRoom(float3 p, Route route, WormholeLook look, float backZ, float frontZ, out float2 off, out bool bridge)
 {
     float toEnd = min(p.z - backZ, frontZ - p.z);
     float scale = Neck(toEnd) * CitWide(toEnd);
     off = (p.xy - OurWay(p.z, route, look)) / scale;
-    float R = length(off), open = TUNNEL_WALL - R;
+    float along = (p.z + look.path) / CIT_WIDE;
+    float wobble = CitWobble(atan2(off.y, off.x), along, look.time) * smoothstep(3.0, 18.0, toEnd);   // (round at the openings)
+    float wallR = TUNNEL_WALL * (1.0 + wobble);
+    float R = length(off), open = wallR - R;
     float atHole;
-    float4 at, hole;
-    float3 kind;
-    if (R > 0.55 && HoleAt(p, off, route, look, atHole, at, kind, hole) > 0.0)
+    float4 at, hole, kind;
+    if (R > 0.55 && HoleAt(off, along, wallR, route, look, atHole, at, kind, hole) > 0.0)
         open = atHole;
-    return open * scale;
+    // Where the way forks, the other way peels off: a cavern of its own, melting into ours where they meet. Side branches open in the
+    // wall as in Classic and curve away. (So it feels like a way through a maze, not a pipe.)
+    if (p.z - route.forkZ > -15.0)
+    {
+        float2 offO = (p.xy - OtherWay(p.z, route, look)) / scale;
+        float wallO = TUNNEL_WALL * (1.0 + CitWobble(atan2(offO.y, offO.x) + 1.7, along, look.time) * smoothstep(3.0, 18.0, toEnd));
+        open = SmoothMax(open, wallO - length(offO), 0.5);
+    }
+    if (BRANCHES > 0.0)
+        for (int k = 0; k < SIDES; k++)
+        {
+            if (k >= route.sides) break;
+            float2 qb;
+            float ob = SideOpen(p, off, route.sideA[k], route.sideB[k], qb);
+            if (ob > -0.5) open = SmoothMax(open, ob, 0.35 * route.sideA[k].z);
+        }
+    // (The wall swells and sags: what is measured straight out is more than the room there, so a little less is counted.)
+    open *= 0.8;
+    float strut = BRANCHES > 0.0 ? CitBridges(p, off, look) : 4.0;
+    bridge = strut < open;
+    return min(open, strut) * scale;
 }
 
 // The membrane: deep blue-black, in slow swells, with a silky sheen of fine fibres; round a funnel the fibres wrap round it, ring on
@@ -1055,6 +1148,7 @@ float CitRoom(float3 p, Route route, WormholeLook look, float backZ, float front
 // measures for the nearest funnel (at.x past 2 or so: none near), flow: how far it has streamed.
 float3 Membrane(float round1, float along, float4 at, float flow, float3 vein)
 {
+    float3 deep = lerp(float3(0.0020, 0.0060, 0.022), float3(0.020, 0.0012, 0.0010), STORM);   // (blood-black in the dark passage)
     float3 w = float3(cos(round1) * TUNNEL_WALL, sin(round1) * TUNNEL_WALL, along);   // (the point on the wall: no seam anywhere)
     float swell = Cloud(w * 0.22 + float3(0.37, 0.11, flow * 0.015));
     float silk = Threads(w * 0.45 + float3(0.0, 0.0, flow * 0.03), 3.5) * smoothstep(0.35, 0.9, Cloud(w * 0.3 + 0.71));
@@ -1064,56 +1158,49 @@ float3 Membrane(float round1, float along, float4 at, float flow, float3 vein)
     float fibre = lerp(silk, rings, wrap);
     // Here and there a bright strand of light runs through it, long and fine.
     float strand = Threads(w * 0.22 + float3(0.3, 0.0, flow * 0.02), 10.0) * smoothstep(0.55, 0.85, Cloud(w * 0.15 + 0.4));
-    return float3(0.0020, 0.0060, 0.022) * (0.25 + 1.6 * swell * swell) + vein * (0.12 * fibre + 0.45 * strand);
+    return deep * (0.25 + 1.6 * swell * swell) + vein * (0.12 * fibre + 0.45 * strand);
 }
 
-// What the wall is like where a line of sight meets it: the membrane, lit from the way ahead; in a funnel, drawn down into it and
-// streaked as it pours, and lit from below by the light far down its throat, so the funnels glow from within; the lips and folds
-// catching the light along their edges.
-float3 CitWall(float3 p, float2 off, float3 n, float3 ray, float3 ahead, Route route, WormholeLook look, float3 white)
+// What the wall is like where a line of sight meets it: the membrane, lit from the way ahead; in a funnel it runs on smoothly down
+// over the lip (no edge where the funnel begins), darkening as it falls, streaked as it pours, lit from below by what light the funnel
+// has (most a faint glow, some bright); the folds catching the light along their edges. A strut is the same membrane, drawn out.
+float3 CitWall(float3 p, float2 off, float3 n, float3 ray, float3 ahead, bool bridge, Route route, WormholeLook look, float3 white)
 {
+    float along = (p.z + look.path) / CIT_WIDE, round1 = atan2(off.y, off.x);
+    float wallR = TUNNEL_WALL * (1.0 + CitWobble(round1, along, look.time));
     float atHole;
-    float4 at, hole;
-    float3 kind;
-    bool inHole = HoleAt(p, off, route, look, atHole, at, kind, hole) > 0.0 && at.x < 1.0;
-    float along = (p.z + look.path) / CIT_WIDE;
-    float3 cyan = lerp(look.rimTint, float3(0.10, 0.62, 1.0), 0.7);
-    float3 glowTint = lerp(cyan, white, 0.35), vein = lerp(look.rimTint, cyan, 0.5);
+    float4 at, hole, kind;
+    bool inHole = !bridge && HoleAt(off, along, wallR, route, look, atHole, at, kind, hole) > 0.0 && at.x < 1.0;
+    if (bridge) { at = float4(9.0, 0.0, 0.0, 0.0); kind = float4(0.0, 1.0, 0.0, 0.0); }
+    // (Blue as it comes; in the dark passage, blood red.)
+    float3 cyan = lerp(lerp(look.rimTint, float3(0.10, 0.62, 1.0), 0.7), float3(0.85, 0.05, 0.03), STORM);
+    float3 glowTint = lerp(cyan, white, 0.35), vein = lerp(lerp(look.rimTint, cyan, 0.5), float3(0.55, 0.03, 0.02), STORM);
     float key = saturate(dot(n, ahead));
     // (A smooth sheet: a soft sheen where it turns the light of the way ahead towards the eye.)
     float sheen = pow(saturate(dot(reflect(ray, n), ahead)), 10.0);
-    float3 col;
+    float3 col = Membrane(round1, along, at, look.time, vein) * (0.55 + 1.3 * key) + vein * 0.05 * sheen;
+    float edge = pow(1.0 - saturate(dot(n, -ray)), 4.0);
     if (!inHole)
     {
-        col = Membrane(atan2(off.y, off.x), along, at, look.time, vein) * (0.55 + 1.3 * key) + vein * 0.05 * sheen;
-        // The light of a funnel near by spills out over its lip.
+        // The light of a funnel near by spills out over its lip, as much as it has.
         if (at.x < 2.5)
-            col += cyan * 0.07 * (0.35 + kind.x) * exp(-(at.x - 1.0) * 4.0) * (0.4 + 0.6 * key) * at.w;
+            col += cyan * 0.07 * (0.2 + kind.x) * kind.w * exp(-(at.x - 1.0) * 4.0) * (0.4 + 0.6 * key) * at.w;
+        col += lerp(vein, white, 0.4) * edge * 0.20;
     }
     else
     {
-        float depth = kind.z, fall = saturate(depth / max(kind.y, 0.1));   // (0 at the wall, 1 where its throat is no longer followed)
-        // The membrane from round its lip, drawn in and down, streaked the way it pours.
-        float srcRound = hole.y + hole.z * 1.05 * cos(at.y) / TUNNEL_WALL, srcAlong = hole.x + hole.z * 1.05 * sin(at.y);
-        float3 drawn = Membrane(srcRound, srcAlong, float4(9.0, 0.0, 0.0, 0.0), look.time, vein * 0.4);   // (its sheen gone as it falls)
+        float depth = kind.z, fall = saturate(depth / max(kind.y, 0.1)), glow = kind.w;   // (fall: 0 at the wall, 1 where its throat ends)
         float poured = (1.0 - at.x) * 1.4 + depth / max(hole.w, 0.05) * 0.6;
         float2 c = float2(cos(at.y), sin(at.y)) * (2.0 + 3.0 * kind.x);
         float streaks = Cloud(float3(c * 0.9, poured * 0.5 - look.time * 0.25));   // (soft wisps pouring in, no stripes)
-        // Lit from within: its light fills the bowl, a cyan glow up its walls, brightest down the throat; threads of it like lightning
-        // round the inner rim.
-        // (Dark in the bowl, blue light rising up the throat, white-hot far down.)
-        float rim = exp(-(at.z - 0.40) * (at.z - 0.40) / 0.06) * Threads(float3(c * 0.45 + 0.4, poured * 0.5 - look.time * 0.3 + hole.x), 7.0) * smoothstep(0.40, 0.8, Cloud(float3(c * 0.5, hole.x + look.time * 0.05)));
-        // (The far side of the bowl, turned to the eye, takes the light from below; the lip burns where that light meets it.)
+        float rim = exp(-(at.z - 0.45) * (at.z - 0.45) / 0.06) * Threads(float3(c * 0.45 + 0.4, poured * 0.5 - look.time * 0.3 + hole.x), 7.0) * smoothstep(0.40, 0.8, Cloud(float3(c * 0.5, hole.x + look.time * 0.05)));
         float facing = saturate(dot(n, -ray));
-        float lipGlow = exp(-(at.z - 0.18) * (at.z - 0.18) / 0.015);
-        col = drawn * (1.0 - 0.7 * at.z) * (0.6 + key)
-            + cyan * (0.04 + 0.50 * pow(fall, 0.8) + 0.25 * facing * pow(fall, 0.5)) * (0.7 + 0.5 * streaks) * (0.7 + 0.4 * kind.x)
-            + cyan * 0.05 * lipGlow
-            + glowTint * (2.3 * pow(fall, 1.6) + 0.10 * rim);
+        // The membrane runs on down into it, darkening as it falls; the funnel's own light rises up its throat.
+        float3 down = col * exp(-depth * 2.2) * (1.0 - 0.6 * at.z)
+                    + cyan * (0.02 + 0.50 * pow(fall, 0.8) + 0.25 * facing * pow(fall, 0.5)) * (0.7 + 0.5 * streaks) * glow
+                    + glowTint * (2.3 * pow(fall, 1.6) * glow + 0.10 * rim * glow + 0.02 * pow(fall, 2.0));
+        col = lerp(col + lerp(vein, white, 0.4) * edge * 0.20, down, smoothstep(0.0, 0.45, at.z));   // (no edge where it begins)
     }
-    // Edges of folds and lips catch the light: a fine bright line along each rim.
-    float edge = pow(1.0 - saturate(dot(n, -ray)), 4.0);
-    col += lerp(vein, white, 0.4) * edge * (inHole ? 0.30 : 0.22);
     return col;
 }
 
@@ -1123,15 +1210,15 @@ float3 CitizenTo(float3 origin, float3 ray, Route route, WormholeLook look, floa
     float endZ = ray.z < 0.0 ? backZ : frontZ;
     float tEnd = abs(endZ) < 900.0 && abs(ray.z) > 1e-4 ? (endZ - origin.z) / ray.z + lip / abs(ray.z) : 1e6;
     if (tEnd <= 0.0) tEnd = 1e6;
-    // Walk out along the ray as far each time as there is room, to where it meets the wall.
+    // Walk out along the ray as far each time as there is room, to where it meets the wall or a strut.
     float t = 0.0, tOut = -1.0;
     float2 off;
-    bool done = false;
-    for (int i = 0; i < 110; i++)
+    bool done = false, bridge = false;
+    for (int i = 0; i < 120; i++)
     {
-        float room = CitRoom(origin + ray * t, route, look, backZ, frontZ, off);
+        float room = CitRoom(origin + ray * t, route, look, backZ, frontZ, off, bridge);
         if (room < 0.0015 + 0.0008 * t) { tOut = t; done = true; break; }
-        t += room * 0.85;
+        t += room;
         if (t > CIT_REACH || t > tEnd) { done = true; break; }
     }
     if (!done) tOut = t;   // (all but there, along a wall it ran beside: near enough)
@@ -1142,8 +1229,8 @@ float3 CitizenTo(float3 origin, float3 ray, Route route, WormholeLook look, floa
     float3 ahead = normalize(float3(OurWay(40.0, route, look) - OurWay(0.0, route, look), 40.0));
     float toward = saturate(dot(ray, ahead));
     float fog = 1.0 - exp(-last * 0.032);
-    float3 haze = look.rimTint * 0.035 + float3(0.002, 0.004, 0.010);
-    float3 heart = lerp(look.rimTint, white, 0.65) * (1.3 * pow(toward, 70.0) + 0.10 * pow(toward, 12.0));
+    float3 haze = lerp(look.rimTint * 0.035 + float3(0.002, 0.004, 0.010), float3(0.020, 0.0015, 0.001), STORM);
+    float3 heart = lerp(lerp(look.rimTint, white, 0.65), float3(0.9, 0.12, 0.06), STORM) * (1.3 * pow(toward, 70.0) + 0.10 * pow(toward, 12.0));
     float3 light;
     clear = 0.0;
     if (wall)
@@ -1151,10 +1238,11 @@ float3 CitizenTo(float3 origin, float3 ray, Route route, WormholeLook look, floa
         float3 p = origin + ray * tOut;
         float2 e = float2(0.01, -0.01);
         float2 o1;
-        float3 n = normalize(e.xyy * CitRoom(p + e.xyy, route, look, backZ, frontZ, o1) + e.yyx * CitRoom(p + e.yyx, route, look, backZ, frontZ, o1)
-                           + e.yxy * CitRoom(p + e.yxy, route, look, backZ, frontZ, o1) + e.xxx * CitRoom(p + e.xxx, route, look, backZ, frontZ, o1));
-        CitRoom(p, route, look, backZ, frontZ, off);
-        light = lerp(CitWall(p, off, n, ray, ahead, route, look, white), haze, fog) + heart * fog;
+        bool b1;
+        float3 n = normalize(e.xyy * CitRoom(p + e.xyy, route, look, backZ, frontZ, o1, b1) + e.yyx * CitRoom(p + e.yyx, route, look, backZ, frontZ, o1, b1)
+                           + e.yxy * CitRoom(p + e.yxy, route, look, backZ, frontZ, o1, b1) + e.xxx * CitRoom(p + e.xxx, route, look, backZ, frontZ, o1, b1));
+        CitRoom(p, route, look, backZ, frontZ, off, bridge);
+        light = lerp(CitWall(p, off, n, ray, ahead, bridge, route, look, white), haze, fog) + heart * fog;
         seen = tEnd < 1e5 ? exp(-3.0 * max((tEnd - tOut) * abs(ray.z) - lip, 0.0)) * (1.0 - fog) : 0.0;
     }
     else
@@ -1164,17 +1252,15 @@ float3 CitizenTo(float3 origin, float3 ray, Route route, WormholeLook look, floa
         clear = tEnd < 1e5 ? 1.0 - fog : 0.0;
         seen = clear;
     }
-    return light * (1.0 - 0.86 * STORM);
+    return light * (1.0 - 0.35 * STORM);   // (darker in the dark passage, but red, not dimmed away)
 }
 
 // The whole tunnel from a point inside it. backZ, frontZ: where its ends are, planes across the axis (far off when there are
 // none). clear: how much of what is beyond an end gets through (0 where the ray meets the wall).
 // lip: how far on past an end the wall is followed, for a line of sight that misses the torn edge there. seen: how much of the
 // end's own ring is seen along it: what gets through the clouds, and nothing of it where the wall is in the way, round a bend.
-float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
+float3 ClassicTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
 {
-    if (CITIZEN > 0.5)
-        return CitizenTo(origin, ray, route, look, backZ, frontZ, lip, clear, seen);
     float endZ = ray.z < 0.0 ? backZ : frontZ;
     float tEnd = abs(endZ) < 900.0 && abs(ray.z) > 1e-4 ? (endZ - origin.z) / ray.z + lip / abs(ray.z) : 1e6;
     if (tEnd <= 0.0) tEnd = 1e6;
@@ -1315,6 +1401,21 @@ float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float
     light += Undercurrent(origin, ray, look);
     return light;
 }
+// The tunnel in its style. Citizen gives way to Classic's clouds, throat and light over the last lengths before an opening, so going
+// in and coming out flow on from the openings, which are the same in both.
+float3 TunnelTo(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, float lip, out float clear, out float seen)
+{
+    if (CITIZEN < 0.5)
+        return ClassicTo(origin, ray, route, look, backZ, frontZ, lip, clear, seen);
+    float classic = smoothstep(16.0, 5.0, min(origin.z - backZ, frontZ - origin.z));
+    float clearC = 0.0, seenC = 0.0, clearK = 0.0, seenK = 0.0;
+    float3 citizen = classic < 0.999 ? CitizenTo(origin, ray, route, look, backZ, frontZ, lip, clearC, seenC) : float3(0.0, 0.0, 0.0);
+    float3 cloud = classic > 0.001 ? ClassicTo(origin, ray, route, look, backZ, frontZ, lip, clearK, seenK) : float3(0.0, 0.0, 0.0);
+    clear = lerp(clearC, clearK, classic);
+    seen = lerp(seenC, seenK, classic);
+    return lerp(citizen, cloud, classic);
+}
+
 float3 Tunnel(float3 origin, float3 ray, Route route, WormholeLook look, float backZ, float frontZ, out float clear)
 {
     float seen;
