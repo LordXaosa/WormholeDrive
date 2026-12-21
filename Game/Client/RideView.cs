@@ -536,7 +536,7 @@ internal sealed class RideView : IDisposable
             // The server's ripple when it has reached us, otherwise one timed from the crossing, so the wave is seen from within whatever the netcode's timing.
             double? ripple = double.IsNaN(_wokeExitAt) ? null : Wake.Lasting(now - _wokeExitAt);
             // What lies beyond is really there from now on. The sky drawn in the opening until now lies over it and fades away over
-            // ExitFade, so that stations, rocks and ships come out of it; any light still left in there clears at once.
+            // ExitFade, so that stations, rocks and ships come out of it.
             Show(exit.Stands - exit.Axis * shift, exit.Axis, TunnelRoute.PackSize(_radius, TunnelAnchor.Exit, 0, _route, Indoors, flies: true, masked: Masked, outsideOnly: OutsideOnly),
                 TunnelRoute.PackOut(ripple, TunnelRoute.Cleared(since, _exitFade)));
             frame = new RideFrame(_ride.Exit, null, false, false);

@@ -56,7 +56,7 @@ public static class TunnelRoute
         age is { } a && a >= 0 && a < Wake.Seconds ? (uint)Math.Round(a * 1024) + 1 : 0;
 
     /// <summary>
-    /// The same on the way out of an exit, with the ship back in the world: the ripple's age, and how far the light in the opening
+    /// The same on the way out of an exit, with the ship back in the world: the ripple's age, and how far the sky drawn in the opening
     /// has cleared since (bits 18-31, 0 to 1). The size then says so with "flies" though nothing lies along the way.
     /// </summary>
     public static uint PackOut(double? rippleAge, double cleared) =>

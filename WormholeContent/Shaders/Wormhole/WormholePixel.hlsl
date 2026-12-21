@@ -876,30 +876,12 @@ float4 Passage(float3 origin, float3 ray, WormholeLook look, float backZ, float 
         {
             float soft = 0.006 + 0.0018 * t;
             hole = smoothstep(R + soft, R - soft, r);
-            // The exit from afar is light. Where the sky beyond it is known (look.farSky: the host draws that sky in the hole, turned as
-            // the view will be once the ship is out), the light clears from its middle outwards as the exit comes near, and is gone a
-            // moment before the ship is put back into the world (Doorway.Deep, look.clearAt): it begins soon after the exit comes into
-            // view (Flight.Sight, 100 radii), some five seconds before the ship is out, and is gone about one before. (It began at a sixth
-            // of that distance, three seconds before: the exit stayed white most of the way, and turned only at the last.)
-            // Where it isn't, what showed through the hole would be the lane's own sky, another: there it clears only once the ship is
-            // really out (look.cleared), as it always did.
-            float toExit = frontZ - origin.z, bright = 0.0;   // (in radii)
-            if (ray.z > 0.0 && look.clearAt > 0.0)
-            {
-                float gone = 1.25 * look.clearAt + 1.0, begins = gone + 48.0 + 2.0 * look.clearAt;
-                bright = look.farSky > 0.5 ? 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, saturate((begins - toExit) / (begins - gone)))
-                                            : smoothstep(0.55 * look.clearAt, 0.92 * look.clearAt, toExit + 0.6 * r);   // (by nearness, at the latest)
-            }
-            if (look.cleared >= 0.0) bright = min(bright, 1.0 - smoothstep(0.45 * r, 0.45 * r + 0.55, look.cleared));
-            if (bright > 0.0)
-            {
-                // Rays of it streaming out of the middle, where it is white (in the dark passage: ember), into the tunnel's own colour by the ring.
-                float rays = Cloud(float3(dir2(around + 0.35 * r) * 1.3 + 0.3, r * 0.55 - look.time * 0.55));
-                float core = exp(-r * r * 3.2);
-                light += clear * hole * bright * lerp(look.rimTint * 1.15, lerp(float3(0.90, 0.96, 1.0), float3(1.0, 0.52, 0.26), STORM), saturate(0.18 + 0.75 * core + 0.20 * rays))
-                       * (0.22 + 0.95 * core + 0.34 * rays * (1.0 - core));
-                hole *= 1.0 - bright;
-            }
+            // The exit holds no light of its own: from the moment it comes into view its hole is open, and the host draws in it the sky
+            // beyond (look.farSky: turned as the view will be once the ship is out, WormholePixel.hlsl FarSkyWay), with the surface's swell
+            // and the ship's ripple over it as over the entrance seen from outside. Once the ship is put back into the world that sky lies
+            // over what really stands beyond and fades away (FarCover), so stations, rocks and ships fade in out of it. (Until 0.8.16 a
+            // white light filled it from afar and cleared only in the last seconds before the ship was out: you saw white, not the far side.)
+            // Where that sky isn't known the hole shows what is really behind it: the lane's own sky until the ship is out, never white.
             float flick = 0.55 + 0.9 * Cloud(float3(cos(around) * 2.2, sin(around) * 2.2, look.time * 1.7));
             float line1 = exp(-(r - R) * (r - R) / (soft * soft * 2.0));
             float3 white = lerp(float3(0.85, 0.93, 1.0), float3(1.0, 0.55, 0.30), STORM);   // the rim's own light: ember in the dark passage
@@ -1955,10 +1937,16 @@ bool GoneIn(float3 p, float side, float to) { p.z *= side; return p.z > 0.0f && 
 // The game's OffsetDepth turns a distance into a depth with the far plane's share the wrong way round (HWDepth in
 // Common/Math/Projection.hlsli adds what LinearizeDepth adds too), so everything lands nearer, and the more the further off it
 // is: the mask stood before the tunnel's own wall, and was lit as if it were a ship. Here that is taken off beforehand.
+// And the pass the mask is drawn in has the surface's depth pushed nearer by MAGIC_Z_BIAS before it (Geometry/Template_Vertex.hlsli:
+// z times 1.008 against z-fighting), which OffsetDepth reads back as the surface standing 0.8% nearer than it does: so the mask
+// landed 0.8% of the surface's own distance short of where it was asked to stand. On the tunnel's far end wall, some 3.5 km off,
+// that put the mask at the exit (0.5% and half a metre behind its plane) some 25 m before the plane instead: the see-through pass
+// took it for a ship in there, lit it as a hull, and the end wall stood in the exit as a blue square while the far sky faded.
+#define MASK_Z_BIAS 1.008f
 float Further(float wanted, float w)
 {
     float share = 2.0f * Camera_.ProjectionMatrix._33 / Camera_.ProjectionMatrix._43;
-    return 1.0f / max(1.0f / wanted - share, 1e-7f) - w;
+    return 1.0f / max(1.0f / wanted - share, 1e-7f) - w / MASK_Z_BIAS;
 }
 
 // How well a ship inside is seen through the opening: not at all when that is seen so near edge on that it is a sliver.

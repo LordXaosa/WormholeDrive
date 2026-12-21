@@ -273,10 +273,16 @@ bool GoneIn(float3 p, float side, float to) { p.z *= side; return p.z > 0.0f && 
 // The game's OffsetDepth turns a distance into a depth with the far plane's share the wrong way round (HWDepth in
 // Common/Math/Projection.hlsli adds what LinearizeDepth adds too), so everything lands nearer, and the more the further off it
 // is: the mask stood before the tunnel's own wall, and was lit as if it were a ship. Here that is taken off beforehand.
+// And the pass the mask is drawn in has the surface's depth pushed nearer by MAGIC_Z_BIAS before it (Geometry/Template_Vertex.hlsli:
+// z times 1.008 against z-fighting), which OffsetDepth reads back as the surface standing 0.8% nearer than it does: so the mask
+// landed 0.8% of the surface's own distance short of where it was asked to stand. On the tunnel's far end wall, some 3.5 km off,
+// that put the mask at the exit (0.5% and half a metre behind its plane) some 25 m before the plane instead: the see-through pass
+// took it for a ship in there, lit it as a hull, and the end wall stood in the exit as a blue square while the far sky faded.
+#define MASK_Z_BIAS 1.008f
 float Further(float wanted, float w)
 {
     float share = 2.0f * Camera_.ProjectionMatrix._33 / Camera_.ProjectionMatrix._43;
-    return 1.0f / max(1.0f / wanted - share, 1e-7f) - w;
+    return 1.0f / max(1.0f / wanted - share, 1e-7f) - w / MASK_Z_BIAS;
 }
 
 // How well a ship inside is seen through the opening: not at all when that is seen so near edge on that it is a sliver.
