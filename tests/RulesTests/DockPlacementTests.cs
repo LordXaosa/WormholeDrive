@@ -9,6 +9,34 @@ namespace WormholeDrive.Tests;
 public class DockPlacementTests
 {
     [Fact]
+    public void Existing_and_new_sections_follow_the_same_rotated_grid_after_exit()
+    {
+        var motion = new WorldTransform(new Vector3D(1490050, -2148, -3837902), new Quaternion(.5f, -.5f, .5f, .5f));
+        var grid = new RelativeTransform(new Vector3(-6, 2, 7), new Quaternion(0, .70710677f, 0, .70710677f));
+        var section = new RelativeTransform(new Vector3(8, -4, 24), Quaternion.Identity);
+        var old = new RelativeTransform(grid.Position + new Vector3(10, 0, -5), grid.Orientation);
+        var stale = old * section;
+        var target = DockPlacement.SectionOffset(section, grid, stale);
+        var expected = section * (grid * motion);
+        Assert.True(Vector3D.Distance((target * motion).Position, expected.Position) < .001);
+        Assert.True(Docking.Aligned(0, (target * motion).Orientation, expected.Orientation));
+        Assert.Equal(target, DockPlacement.SectionOffset(section, grid, target));
+        var close = new RelativeTransform(target.Position + new Vector3(.001f, 0, 0), target.Orientation);
+        Assert.Equal(close, DockPlacement.SectionOffset(section, grid, close));
+    }
+
+    [Fact]
+    public void A_bad_or_unrelated_section_aborts_before_writing()
+    {
+        var id = RelativeTransform.Identity;
+        Assert.Throws<InvalidOperationException>(() => DockPlacement.SectionOffset(default, id, id));
+        Assert.Throws<InvalidOperationException>(() => DockPlacement.SectionOffset(id, default, id));
+        Assert.Throws<InvalidOperationException>(() => DockPlacement.SectionOffset(id, id, default));
+        var tooFar = new RelativeTransform(new Vector3(26, 0, 0), Quaternion.Identity);
+        Assert.Throws<InvalidOperationException>(() => DockPlacement.SectionOffset(id, id, tooFar));
+    }
+
+    [Fact]
     public void Move_only_the_carrier_in_the_rotated_motion_frame_of_trip_11244()
     {
         // Frame +16.23s. Positions measured in game, rotations varied for the test.

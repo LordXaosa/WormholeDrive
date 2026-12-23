@@ -45,20 +45,6 @@ internal static class Docking
     internal static bool Fresh(long now, long stamp, long frame, bool clear, int count, int expected) =>
         clear && count >= 2 && count == expected && frame == stamp && now - stamp is >= 0 and <= 150;
 
-    // The detector starts at the character, even with the camera behind them.
-    // Only re-query that same ray. Never redirect aim from a remote camera.
-    internal static bool RetryAim(bool freeLook, bool hasTargets, double rayHeight, double cameraDelta, double dot) =>
-        !freeLook && !hasTargets && rayHeight is >= .25 and <= 2.6 &&
-        double.IsFinite(cameraDelta) && cameraDelta >= 0 && dot is >= .995 and <= 1.001;
-
-    internal static bool VisibleHit(double candidate, double obstacle) =>
-        candidate is >= 0 and <= 1 && candidate < obstacle;
-
-    // The physics writer requires the exact constraint graph. Interaction
-    // uses only surviving trip entities, regardless of new docking links.
-    internal static bool KeepAim<T>(IReadOnlySet<T> original, IEnumerable<T> live) =>
-        original.Overlaps(live);
-
     internal static bool RefreshLayer(bool clear, long ageMs, string native, string scene) =>
         clear && ageMs is >= 0 and <= 150 && native.StartsWith("WormholePassage", StringComparison.Ordinal) &&
         scene is "HeavyGrids" or "Grids" or "Characters";

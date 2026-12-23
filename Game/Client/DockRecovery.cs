@@ -1,6 +1,4 @@
-using Keen.Game2.Client.GameSystems.Interaction;
 using Keen.Game2.Client.GameSystems.PlayerControl;
-using Keen.Game2.Simulation.WorldObjects.Characters;
 using Keen.VRage.Core.Game.Components;
 using Keen.VRage.Core.Game.Data;
 using Keen.VRage.Core.Game.Systems;
@@ -12,18 +10,13 @@ using WormholeDrive.Rules;
 
 namespace WormholeDrive.Game.Client;
 
-// Bind the original grids to in-process server snapshots. Only the client
-// session touches the local character and its interaction detector.
-internal sealed class DockRecovery(Session client, long trip, DockedGrids grids) : IDisposable
+// Bind the original client grids to their in-process server snapshots.
+internal sealed class DockRecovery(Session client, long trip, DockedGrids grids)
 {
-    private readonly DockInteraction _interaction = new(client, trip, grids);
     private readonly HashSet<Entity> _refreshed = [];
     private Entity? _serverRoot, _observed;
-    private bool _warned, _viewChanged;
-    private double _nextUse, _nextLayerCheck;
-
-    public bool HasInteractionTarget => _interaction.HasOriginal;
-    public void Dispose() => _interaction.Dispose();
+    private bool _warned;
+    private double _nextLayerCheck;
 
     internal Entity? Paired(Entity e) =>
         client.TryGet<IInProcessReplicationPairingProvider>()?.GetPairedObject(e);
@@ -38,43 +31,20 @@ internal sealed class DockRecovery(Session client, long trip, DockedGrids grids)
         catch (Exception ex) { Warn(ex); return null; }
     }
 
-    public void FollowInteraction(bool viewClear, double now)
+    public void ObservePlayer()
     {
-        var observed = viewClear
-            ? client.Get<ClientPlayersSessionComponent>()?.LocalPlayerController?.CameraSystem?.ObservedEntity
-            : null;
-        Watch(observed, now, released: true);
-    }
-
-    public void Watch(Entity? observed, double now, bool released = false)
-    {
-        if (_observed == observed && now < _nextUse) return;
-        _nextUse = now + .25;
-        if (_observed != observed)
-        {
-            _interaction.Clear();
-            _observed = observed;
-            _viewChanged = true;
-        }
-        try
-        {
-            if (observed != null && !observed.Gone() && observed.TryGet<CharacterComponent>() != null &&
-                observed.TryGet<InteractorEntityComponent>() is { } use && Hooks.DockInteraction?.On == true &&
-                (released || ServerClear() == true))
-                _interaction.Watch(use);
-            else
-                _interaction.Clear();
-        }
-        catch (Exception ex) { _interaction.Clear(); Warn(ex); }
+        var observed = client.Get<ClientPlayersSessionComponent>()?.LocalPlayerController?.CameraSystem?.ObservedEntity;
+        if (_observed == observed) return;
+        _observed = observed;
+        _nextLayerCheck = 0;
     }
 
     // A passage layer can survive in Havok after the scene layer is back to
     // normal. Re-submit the scene layer at most once per body after clearance.
     public void CheckLayers(double elapsed, bool force)
     {
-        if (!force && !_viewChanged && elapsed < _nextLayerCheck) return;
+        if (!force && elapsed < _nextLayerCheck) return;
         _nextLayerCheck = elapsed + (elapsed < 10 ? 1 : 10);
-        _viewChanged = false;
         try
         {
             var physics = client.Get<IPhysics>();

@@ -44,7 +44,6 @@ internal static class Hooks
     public static Feature NoFastTravel = null!;
     public static Feature NoFastTravelMap = null!;
     public static Feature EffectsGoIn = null!;
-    public static Feature DockInteraction = null!;
 
     private static readonly ConditionalWeakTable<Session, StrongBox<bool>> Simulates = new();
 
@@ -87,11 +86,6 @@ internal static class Hooks
             // session component first; those that don't override it run this empty base, so it runs as each world closes.
             f.Postfix(typeof(SessionComponent), "OnBeforeSessionUnloaded", typeof(Hooks), nameof(AfterComponentUnloaded));
             f.NeedMethod("Keen.VRage.Core.Game.Components.SessionComponent", "get_Session");
-        });
-        DockInteraction = Feature.Define("Docked ship interaction after exit (players)", f =>
-        {
-            f.Prefix("Keen.Game2.Client.GameSystems.Interaction.InteractorEntityComponent", "ProcessDummies",
-                typeof(Client.DockInteraction), nameof(Client.DockInteraction.BeforeBatch));
         });
         Camera = Feature.Define("Steady camera in wormholes (players)", f =>
         {

@@ -18,26 +18,32 @@ internal static class DockMotion
         where TWorld : unmanaged where TQ : unmanaged;
     private unsafe delegate TMotion GetMotion<TWorld, TId, TMotion>(TWorld* world, TId id)
         where TWorld : unmanaged;
-    private static readonly Lazy<Action<IPhysics, Entity[], WorldTransform[], WorldTransform[]>> Writer = new(Bind);
+    private delegate bool Check<TWorld, TId>(ref TWorld world, TId id);
+    private delegate bool ApplyPose(IPhysics physics, Entity[] grids,
+        WorldTransform[] before, WorldTransform[] goals, bool sectionsOnly);
+    private static readonly Lazy<ApplyPose> Writer = new(Bind);
 
     internal static void Apply(IPhysics physics, Entity[] members, WorldTransform[] before, WorldTransform[] goals)
     {
         if (members.Length != before.Length || members.Distinct().Count() != members.Length)
             throw new InvalidOperationException("Incomplete or duplicate client bodies");
-        Writer.Value(physics, members, before, goals);
+        Writer.Value(physics, members, before, goals, false);
     }
 
-    private static Action<IPhysics, Entity[], WorldTransform[], WorldTransform[]> Bind()
+    internal static bool Refresh(IPhysics physics, Entity[] members, WorldTransform[] before) =>
+        Writer.Value(physics, members, before, before, true);
+
+    private static ApplyPose Bind()
     {
         Type Havok(string name) => typeof(IPhysics).Assembly.GetType("Keen.VRage.Physics.Havok." + name, true)!;
         var factory = typeof(DockMotion).GetMethod(nameof(Create), BindingFlags.NonPublic | BindingFlags.Static)!;
-        return (Action<IPhysics, Entity[], WorldTransform[], WorldTransform[]>)factory.MakeGenericMethod(
+        return (ApplyPose)factory.MakeGenericMethod(
             Havok("BodyProxy"), Havok("Core.HknpWorld"), Havok("Core.HknpBodyId"), Havok("Core.HknpMotionId"),
             Havok("Core.HknpBody"), Havok("Core.HkQTransform"), Havok("Core.HknpWorldWriter+ActivationMode"))
             .Invoke(null, [Havok("HavokSessionComponent"), Havok("HkWorld")])!;
     }
 
-    private static unsafe Action<IPhysics, Entity[], WorldTransform[], WorldTransform[]> Create<TProxy, TWorld, TId, TMotion, TBody, TQ, TMode>(
+    private static unsafe ApplyPose Create<TProxy, TWorld, TId, TMotion, TBody, TQ, TMode>(
         Type session, Type hkWorld)
         where TProxy : unmanaged where TWorld : unmanaged where TId : unmanaged where TMotion : unmanaged
         where TBody : unmanaged where TQ : unmanaged where TMode : unmanaged, Enum
@@ -57,7 +63,9 @@ internal static class DockMotion
         var setLocal = hkWorld.GetMethod("SetBodyToMotionTransform",
             [ptr, typeof(TId), typeof(TQ).MakePointerType(), typeof(TMode)])!.CreateDelegate<SetLocal<TWorld, TId, TQ, TMode>>();
 
-        return (physics, bodies, before, goals) =>
+        var valid = typeof(TWorld).GetMethod("isBodyValid", [typeof(TId)])!.CreateDelegate<Check<TWorld, TId>>();
+        var added = typeof(TWorld).GetMethod("isBodyAdded", [typeof(TId)])!.CreateDelegate<Check<TWorld, TId>>();
+        return (physics, bodies, before, goals, sectionsOnly) =>
         {
             var share = shared.CreateDelegate<Func<DEntity, DEntity, bool>>(physics);
             TWorld* World(Entity body)
@@ -98,17 +106,47 @@ internal static class DockMotion
             for (int i = 0; i < bodies.Length; ++i) original[i] = Offset(i);
             var offsets = DockPlacement.MotionOffsets(before, goals, original);
 
-            void Write(int i, WorldTransform target)
+            void Set(int i, TId id, RelativeTransform offset)
             {
-                Read(i);
-                // On rollback restore the precise original local pose, never
-                // recompute it from a group that may have shifted.
-                var offset = target.Equals(before[i]) ? original[i] : offsets[i];
                 byte* buffer = stackalloc byte[sizeof(TQ) + 15];
                 TQ* packed = (TQ*)(((nuint)buffer + 15) & ~(nuint)15);
                 *packed = default;
                 pack(ref *packed, offset);
-                setLocal(World(bodies[i]), idOf(bodies[i].DEntity), packed, activate);
+                setLocal(World(bodies[i]), id, packed, activate);
+            }
+
+            TId MainId(int i) => idOf(bodies[i].DEntity);
+            if (sectionsOnly)
+            {
+                var origin = (nint)World(bodies[0]);
+                var motion = getMotion((TWorld*)origin, MainId(0));
+                RelativeTransform Section(int i, TId id)
+                {
+                    var current = World(bodies[i]);
+                    if ((nint)current != origin || !valid(ref *current, id) || !added(ref *current, id) ||
+                        !getMotion(current, id).Equals(motion) || !getMotion(current, MainId(i)).Equals(motion))
+                        throw new InvalidOperationException("Inactive section or shared motion changed");
+                    var part = bodyOf(ref *current, id);
+                    if (part == null) throw new InvalidOperationException("Missing grid section");
+                    return localOf(ref *part);
+                }
+                void MoveSection(int i, TId id, RelativeTransform target)
+                {
+                    Section(i, id);
+                    Set(i, id, target);
+                    var actual = Section(i, id);
+                    if ((target.Position - actual.Position).Length() > .005 ||
+                        !WormholeDrive.Rules.Docking.Aligned(0, target.Orientation, actual.Orientation))
+                        throw new InvalidOperationException("Grid section readback mismatch");
+                }
+                return DockSections.Refresh<TProxy, TId>(physics, bodies, original, Section, MoveSection, MainId);
+            }
+
+            void Write(int i, WorldTransform target)
+            {
+                Read(i);
+                var offset = target.Equals(before[i]) ? original[i] : offsets[i];
+                Set(i, MainId(i), offset);
                 var actual = Offset(i);
                 var delta = (actual.Position - offset.Position).Length();
                 if (!WormholeDrive.Rules.Docking.Aligned(delta, actual.Orientation, offset.Orientation))
@@ -116,6 +154,7 @@ internal static class DockMotion
             }
 
             DockPlacement.Commit(before, goals, Read, Write);
+            return true;
         };
     }
 }

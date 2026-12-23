@@ -18,15 +18,17 @@ namespace WormholeDrive.Game.Client;
 internal sealed class DockRepair(Session client, long trip, DockedGrids assembly, DockRecovery recovery, double arrival)
 {
     private const int MaxWrites = 4;
+    private const int MaxSectionAttempts = 2;
     private readonly Entity[] _members = assembly.Members.ToArray();
     private double _next = arrival + .25, _queued;
     private bool _pending, _cancelled, _verify;
     private int _writes;
-    public bool Corrected => _writes > 0;
+    private bool _sectionsQueued;
+    private int _sectionAttempts;
     private Scene? _scene;
     private int _slot, _input;
     private Entity[] _suspect = [];
-    private bool _writeWarning;
+    private bool _writeWarning, _sectionWarning;
 
     public void Cancel() => _cancelled = true;
 
@@ -111,7 +113,7 @@ internal sealed class DockRepair(Session client, long trip, DockedGrids assembly
             }
             _queued = now;
             _pending = true;
-            if (_suspect.Length != 0 && _input >= 0 && _input < slot && _writes < MaxWrites)
+            if ((_sectionsQueued || (_suspect.Length != 0 && _writes < MaxWrites)) && _input >= 0 && _input < slot)
             {
                 new Scene.DCSToken(scene, _input).OnCompleted(() =>
                 {
@@ -125,12 +127,16 @@ internal sealed class DockRepair(Session client, long trip, DockedGrids assembly
                         }
                         if (Plan(keys, out var moves, out var before, out var goals))
                         {
-                            if (_suspect.SequenceEqual(moves))
+                            if (_sectionsQueued && moves.Count == 0)
+                            {
+                                RefreshSections(before);
+                            }
+                            else if (_suspect.Length > 0 && _suspect.SequenceEqual(moves))
                             {
                                 try { DockMotion.Apply(client.Get<IPhysics>(), _members, before, goals); }
                                 catch (Exception ex)
                                 {
-                                    // Disable writes but keep checking layers and local interaction.
+                                    // Disable writes but keep checking layers.
                                     _input = -1;
                                     string failure = ex is AggregateException ? ex.Message : ex.GetBaseException().Message;
                                     WarnWrite(failure);
@@ -139,6 +145,7 @@ internal sealed class DockRepair(Session client, long trip, DockedGrids assembly
                                     return;
                                 }
                                 _writes++;
+                                _sectionAttempts = 0;
                                 _verify = true;
                                 _suspect = [];
                                 _next = now;
@@ -168,6 +175,8 @@ internal sealed class DockRepair(Session client, long trip, DockedGrids assembly
                     recovery.CheckLayers(elapsed, applied || verify);
                     if (!Plan(keys, out var live, out _, out _)) return;
                     if (applied) return; // Always check the next complete physics tick too.
+                    _sectionsQueued = live.Count == 0 && _sectionAttempts < MaxSectionAttempts && _input >= 0 && _input < slot;
+                    if (_sectionsQueued) _next = now;
                     if (live.Count == 0 || _writes >= MaxWrites || _input < 0 || _input >= slot)
                     {
                         if (live.Count > 0 && _writes >= MaxWrites)
@@ -183,6 +192,28 @@ internal sealed class DockRepair(Session client, long trip, DockedGrids assembly
             });
         }
         catch (Exception ex) { Stop(ex.Message); }
+    }
+
+    // A grid correction can leave its pre-existing sections in the previous
+    // motion frame. Check on a stable tick and verify any change once.
+    private void RefreshSections(WorldTransform[] before)
+    {
+        _sectionsQueued = false;
+        ++_sectionAttempts;
+        try
+        {
+            if (!DockMotion.Refresh(client.Get<IPhysics>(), _members, before))
+                _sectionAttempts = MaxSectionAttempts;
+        }
+        catch (Exception ex)
+        {
+            if (ex is AggregateException) _sectionAttempts = MaxSectionAttempts;
+            if (_sectionAttempts >= MaxSectionAttempts && !_sectionWarning)
+            {
+                _sectionWarning = true;
+                Log.Write($"Trip {trip} dock section correction unavailable: {ex.GetBaseException().Message}");
+            }
+        }
     }
 
     private bool Plan(Entity?[] keys, out List<Entity> moves, out WorldTransform[] original, out WorldTransform[] goals)
@@ -228,6 +259,7 @@ internal sealed class DockRepair(Session client, long trip, DockedGrids assembly
     private bool Defer()
     {
         _suspect = [];
+        _sectionsQueued = false;
         return false;
     }
 

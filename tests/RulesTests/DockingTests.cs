@@ -7,51 +7,6 @@ namespace WormholeDrive.Tests;
 public class DockingTests
 {
     [Fact]
-    public void Docking_to_station_keeps_both_original_interaction_targets()
-    {
-        HashSet<string> trip = ["ship", "bullfrog"];
-        Assert.True(Docking.KeepAim(trip, ["ship", "bullfrog", "station"]));
-        Assert.True(Docking.KeepAim(trip, ["ship", "bullfrog"]));
-        Assert.DoesNotContain("station", trip);
-    }
-
-    [Fact]
-    public void Either_original_ship_can_remain_without_the_other()
-    {
-        HashSet<string> trip = ["ship", "bullfrog"];
-        Assert.True(Docking.KeepAim(trip, ["ship"]));
-        Assert.True(Docking.KeepAim(trip, ["bullfrog"]));
-        Assert.False(Docking.KeepAim(trip, ["station"]));
-        Assert.False(Docking.KeepAim(trip, []));
-    }
-
-    [Fact]
-    public void Retry_world_misses_with_aligned_aim_in_both_camera_modes()
-    {
-        Assert.True(Docking.RetryAim(false, false, 1.615, .986, 1));
-        Assert.True(Docking.RetryAim(false, false, 1.615, 0, 1));
-        Assert.False(Docking.RetryAim(false, true, 1.615, 0, 1));
-        Assert.False(Docking.RetryAim(true, false, 1.615, 0, 1));
-        Assert.False(Docking.RetryAim(false, false, 12, 0, 1));
-        Assert.False(Docking.RetryAim(false, false, 1.615, double.NaN, 1));
-        Assert.False(Docking.RetryAim(false, false, 1.615, .986, .4));
-    }
-
-    [Theory]
-    [InlineData(.5, .9, true)]
-    [InlineData(.5, .2, false)]
-    [InlineData(.3, .3, false)]
-    [InlineData(.99, double.PositiveInfinity, true)]
-    [InlineData(1.01, double.PositiveInfinity, false)]
-    [InlineData(double.NaN, .9, false)]
-    [InlineData(.1, double.NaN, false)]
-    [InlineData(-.1, .9, false)]
-    public void Restore_only_within_reach_before_other_bodies(double candidate, double obstacle, bool expected)
-    {
-        Assert.Equal(expected, Docking.VisibleHit(candidate, obstacle));
-    }
-
-    [Fact]
     public void Refresh_only_a_stale_passage_filter_after_clearance()
     {
         Assert.True(Docking.RefreshLayer(true, 16, "WormholePassage1", "HeavyGrids"));

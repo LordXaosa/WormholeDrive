@@ -19,6 +19,22 @@ internal static class DockPlacement
 
     internal static bool Solve(Grid[] grids, out WorldTransform[] goals) => Solve(grids, out goals, out _);
 
+    // The section supplied by the grid is grid-local. Havok expects a pose
+    // relative to the shared motion, even for a section on the second ship.
+    internal static RelativeTransform SectionOffset(RelativeTransform section, RelativeTransform grid,
+        RelativeTransform actual)
+    {
+        // Relative * Relative uses parent first, unlike Relative * World.
+        var expected = grid * section;
+        double error = (actual.Position - expected.Position).Length();
+        if (!Valid(section * WorldTransform.Identity) || !Valid(grid * WorldTransform.Identity) ||
+            !Valid(actual * WorldTransform.Identity) || !Valid(expected * WorldTransform.Identity) ||
+            !Docking.Bounded(error, actual.Orientation, expected.Orientation))
+            throw new InvalidOperationException($"Invalid grid section transform, delta={error:F4}m");
+        return error <= .005 && Math.Abs(Quaternion.Dot(actual.Orientation, expected.Orientation)) >= .9999995
+            ? actual : expected;
+    }
+
     // Recover the shared motion frame from an unmoved member. Havok stores
     // each body's pose relative to that frame, not relative to the pilot grid.
     internal static RelativeTransform[] MotionOffsets(WorldTransform[] before, WorldTransform[] goals,

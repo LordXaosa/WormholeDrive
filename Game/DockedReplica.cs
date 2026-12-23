@@ -31,13 +31,9 @@ internal sealed class DockedReplica(Entity shipRoot, double started, long mouth)
     private double _outside;
     private DockRecovery? _recovery;
     private bool? _viewClear;
-    private Entity? _observed;
     private int _frames;
     private int _exitFrame;
     private bool _released;
-    private bool _interactionOnly;
-    private double _nextDockCheck;
-    private double? _missingSince;
     private bool _inLane;
     private Action? _restore;
     private double _retry;
@@ -90,17 +86,15 @@ internal sealed class DockedReplica(Entity shipRoot, double started, long mouth)
             Active.Remove(client);
             watch._repair?.Cancel();
             watch.Restore();
-            watch._recovery?.Dispose();
         }
     }
 
-    internal static void View(Session client, bool clear, Entity? observed)
+    internal static void View(Session client, bool clear)
     {
         if (!Active.TryGetValue(client, out var watch))
             return;
         watch._frames++;
         watch._viewClear = clear;
-        watch._observed = observed;
     }
 
     public static void Tick(Session client)
@@ -122,20 +116,9 @@ internal sealed class DockedReplica(Entity shipRoot, double started, long mouth)
     private bool Finished(Session client, double now)
     {
         if (now < started) return true;
-        if (_interactionOnly)
-        {
-            if (now >= _nextDockCheck)
-            {
-                _nextDockCheck = now + 1;
-                if (_recovery!.HasInteractionTarget) _missingSince = null;
-                else if (now - (_missingSince ??= now) >= 5) return true;
-            }
-            _recovery!.FollowInteraction(_viewClear == true, now);
-            return false;
-        }
         var root = _root;
         if (root.Gone() || !client.IsEntityInScene(root))
-            return FinishPhysics();
+            return true;
         if (_assembly == null && now >= _retry)
         {
             _retry = now + .25;
@@ -152,7 +135,7 @@ internal sealed class DockedReplica(Entity shipRoot, double started, long mouth)
             return now - _began > 2;
         if (_check != null)
         {
-            _recovery!.Watch(_observed, now);
+            _recovery!.ObservePlayer();
             _repair?.Tick(now);
             if (!_released)
             {
@@ -165,7 +148,7 @@ internal sealed class DockedReplica(Entity shipRoot, double started, long mouth)
                     Restore();
                 }
             }
-            return _check.Finished(client, now) && FinishPhysics();
+            return _check.Finished(client, now);
         }
         bool inside = TransitLanes.LaneAt(root.Data.GetWorldTransform().Position) == ride.Lane;
         if (_inLane && !inside)
@@ -179,17 +162,6 @@ internal sealed class DockedReplica(Entity shipRoot, double started, long mouth)
         }
         _inLane |= inside;
         return now - _began > (_inLane ? Math.Max(0, ride.Seconds - ride.Age) + 60 : 5);
-    }
-
-    // False keeps only the client-side interaction observer. No new member
-    // of the physics group is ever added to the original trip's ray queries.
-    private bool FinishPhysics()
-    {
-        if (!_released || _repair?.Corrected != true || _recovery?.ServerClear() != true ||
-            Hooks.DockInteraction?.On != true || !_recovery.HasInteractionTarget) return true;
-        _repair.Cancel();
-        _interactionOnly = true;
-        return false;
     }
 
     private void Follow(IPhysics physics)

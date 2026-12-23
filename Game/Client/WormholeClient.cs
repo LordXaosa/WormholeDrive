@@ -997,7 +997,7 @@ internal sealed class WormholeClient : IDisposable
             _ownPassage.Tick(own.Key, Vector3D.Dot(eye - through.Stands, through.Backwards ? -through.Inwards : through.Inwards), _followed, now);
         else
             _ownPassage.Tick(null, 0, _followed, now);
-        DockedReplica.View(_session, _ride == null && _ownExit < 0 && frame.Hidden == null && !_ownPassage.Active, _followed);
+        DockedReplica.View(_session, _ride == null && _ownExit < 0 && frame.Hidden == null && !_ownPassage.Active);
         _bodyWatch.Tick(_followed, now);
         if (frame.Crossed || frame.Cut)
         {
