@@ -43,7 +43,7 @@ public sealed class WormholePlugin : IPlugin, IDisposable
             return;
         }
         AppDomain.CurrentDomain.SetData(LoadedKey, PluginPaths.Home);
-        Say($"{typeof(WormholePlugin).Assembly.GetName().Version} loaded from {PluginPaths.Home}; settings and trips in {PluginPaths.Data}.");
+        Say($"{PluginVersion.Text} loaded from {PluginPaths.Home}; settings and trips in {PluginPaths.Data}.");
         RegisterTypes();
         AddContent(host);
         try

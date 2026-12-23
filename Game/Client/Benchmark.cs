@@ -103,7 +103,7 @@ internal sealed class Benchmark : IVRageRenderStatsRecorder, IDisposable
     {
         CultureInfo c = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
-        text.AppendLine(c, $"WormholeDrive {typeof(Benchmark).Assembly.GetName().Version?.ToString(3)} benchmark, {DateTime.Now:yyyy-MM-dd HH:mm}");
+        text.AppendLine(c, $"WormholeDrive {PluginVersion.Text} benchmark, {DateTime.Now:yyyy-MM-dd HH:mm}");
         try
         {
             var system = RenderEngineComponent.Instance.RenderContracts.GetRenderSystem();

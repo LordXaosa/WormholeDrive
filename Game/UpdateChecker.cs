@@ -18,7 +18,7 @@ internal sealed class UpdateChecker
 
     public static UpdateChecker Shared { get; } = new();
 
-    public Version? Running { get; } = typeof(UpdateChecker).Assembly.GetName().Version;
+    public Version? Running => PluginVersion.Running;
     private Task<string?>? _asking;
     private DateTime _askedAt = DateTime.MinValue;
     private string? _newer;
